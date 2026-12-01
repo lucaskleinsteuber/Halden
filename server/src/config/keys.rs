@@ -264,6 +264,18 @@ pub const KEYS: &[Key] = &[
         "Processor threads a model may use (0: half of them).",
     ),
     key(
+        "ai.faces",
+        Bool,
+        Owner,
+        "Find faces in the photos and group them into people.",
+    ),
+    key(
+        "ai.imagegen",
+        OptionalPath,
+        Terminal,
+        "Program for editing by text (empty: halden-imagegen that comes with Halden).",
+    ),
+    key(
         "ai.prompt_timeout_minutes",
         Number,
         Owner,

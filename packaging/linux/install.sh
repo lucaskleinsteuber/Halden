@@ -33,11 +33,17 @@ fi
 echo "Installing the program..."
 install -m 755 "$here/halden" /usr/local/bin/.halden.new
 mv -f /usr/local/bin/.halden.new /usr/local/bin/halden
-# ONNX Runtime, for editing photos with models (the server finds it in ../lib/halden).
-if [ -f "$here/lib/libonnxruntime.so" ]; then
+# ONNX Runtime and halden-imagegen, for editing photos with models (the server finds them in
+# ../lib/halden).
+if [ -d "$here/lib" ]; then
   mkdir -p /usr/local/lib/halden
-  install -m 644 "$here/lib/libonnxruntime.so" /usr/local/lib/halden/.libonnxruntime.so.new
-  mv -f /usr/local/lib/halden/.libonnxruntime.so.new /usr/local/lib/halden/libonnxruntime.so
+  rm -rf /usr/local/lib/halden/.new
+  cp -r "$here/lib" /usr/local/lib/halden/.new
+  for item in /usr/local/lib/halden/.new/*; do
+    rm -rf "/usr/local/lib/halden/$(basename "$item")"
+    mv "$item" /usr/local/lib/halden/
+  done
+  rmdir /usr/local/lib/halden/.new
 fi
 
 for unit in "$here"/systemd/halden*; do

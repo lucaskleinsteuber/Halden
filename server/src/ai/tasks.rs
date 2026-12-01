@@ -223,6 +223,14 @@ impl Runner {
                 }
             };
             let Some(task) = claimed else {
+                // Nothing asked for: look for faces in photos not looked at yet.
+                match self.find_faces().await {
+                    Ok(true) => continue,
+                    Ok(false) => {}
+                    Err(error) => {
+                        tracing::warn!(error = %format!("{error:#}"), "finding faces failed")
+                    }
+                }
                 let notified = wake.notified();
                 tokio::select! {
                     () = notified => {}
@@ -253,6 +261,206 @@ impl Runner {
             .execute(self.jobs.db.write())
             .await;
         }
+    }
+
+    /// Looks at a few photos for faces. Returns true when it did (there may be more).
+    async fn find_faces(&self) -> Result<bool> {
+        if !self.config.enabled || !self.config.faces {
+            return Ok(false);
+        }
+        let Some(model) = super::model_for(&self.config, &self.store, Task::Faces) else {
+            self.fetch_builtin_face_model();
+            return Ok(false);
+        };
+        if super::onnx::library_path().is_none() {
+            return Ok(false);
+        }
+        let waiting = crate::library::people::waiting(&self.jobs.db, 8).await?;
+        if waiting.is_empty() {
+            return Ok(false);
+        }
+        let (Some(finder), Some(recogniser)) = (
+            model.file(self.store.dir(), Role::Main),
+            model.file(self.store.dir(), Role::Second),
+        ) else {
+            bail!("the face model needs two files");
+        };
+        let threads = super::threads(&self.config);
+        let finder = self.sessions.get(&finder, threads)?;
+        let recogniser = self.sessions.get(&recogniser, threads)?;
+        let mut known: Option<(String, crate::library::people::Known)> = None;
+        for (user, asset) in waiting {
+            let ctx = &self.jobs;
+            let image = match self.photo(&user, &asset).await {
+                Ok(image) => image,
+                Err(error) => {
+                    tracing::debug!(%asset, error = %format!("{error:#}"), "no faces: photo unreadable");
+                    crate::library::people::skip(&ctx.db, &asset, &model.id).await?;
+                    continue;
+                }
+            };
+            let (finder, recogniser) = (finder.clone(), recogniser.clone());
+            let found = ctx
+                .background
+                .run(move || -> Result<Vec<super::faces::Face>> {
+                    let rgb = image.to_rgb8();
+                    let mut finder = finder.lock().map_err(|_| anyhow::anyhow!("model busy"))?;
+                    let mut recogniser = recogniser
+                        .lock()
+                        .map_err(|_| anyhow::anyhow!("model busy"))?;
+                    super::faces::faces(&mut finder, &mut recogniser, &rgb)
+                })
+                .await
+                .context("the face model crashed")??;
+            if known.as_ref().is_none_or(|(u, _)| *u != user) {
+                known = Some((
+                    user.clone(),
+                    crate::library::people::Known::load(&ctx.db, &user).await?,
+                ));
+            }
+            let (_, people) = known.as_mut().expect("loaded above");
+            crate::library::people::store_faces(&ctx.db, people, &user, &asset, &model.id, &found)
+                .await?;
+        }
+        Ok(true)
+    }
+
+    /// The small face model is built in: fetched once by itself (not in test builds).
+    fn fetch_builtin_face_model(&self) {
+        if cfg!(debug_assertions) && std::env::var_os("HALDEN_FETCH_BUILTIN").is_none() {
+            return;
+        }
+        if let Some(model) = super::catalog::MODELS
+            .iter()
+            .find(|m| m.builtin && m.task == Task::Faces)
+            && self.store.get(model.id).is_none()
+            && !self.store.progress().contains_key(model.id)
+        {
+            let _ = self.store.start(super::store::Plan::from_catalog(model));
+        }
+    }
+
+    /// A photo of the account, decoded and upright.
+    async fn photo(&self, user: &str, asset: &str) -> Result<DynamicImage> {
+        let ctx = &self.jobs;
+        let original = assets::stored_file(&ctx.db, user, asset, "original")
+            .await?
+            .context("no original")?;
+        let path = original
+            .resolve(&ctx.library, &ctx.derived)
+            .context("the original's path is invalid")?;
+        let media = MediaType::from_mime(&original.mime).context("unknown file type")?;
+        if media.kind != MediaKind::Photo {
+            bail!("not a photo");
+        }
+        crate::jobs::thumbnail::decode(ctx, &path, media, None)
+            .await
+            .map_err(anyhow::Error::msg)
+    }
+
+    /// Editing by text with `halden-imagegen`; returns the id of the version it made.
+    async fn edit_by_text(
+        &self,
+        claimed: &Claimed,
+        params: &Params,
+        model: &super::store::Installed,
+    ) -> Result<Option<String>> {
+        let program = super::prompt::program(self.config.imagegen.as_deref()).context(
+            "halden-imagegen is not installed on the server (it comes with the release package)",
+        )?;
+        let prompt = params.prompt.as_deref().unwrap_or("").trim().to_owned();
+        let image = self.photo(&claimed.user_id, &claimed.asset_id).await?;
+        let original = image.to_rgb8();
+        let size = super::prompt::working_size(original.width(), original.height());
+        let ctx = &self.jobs;
+        let input = ctx.scratch().join(format!("{}-in.png", claimed.id));
+        let output = ctx.scratch().join(format!("{}-out.png", claimed.id));
+        let small = image::imageops::resize(
+            &original,
+            size.0,
+            size.1,
+            image::imageops::FilterType::Triangle,
+        );
+        small.save(&input)?;
+        let extra: Vec<&str> = super::catalog::find(&model.id)
+            .map(|m| m.args.to_vec())
+            .filter(|args| !args.is_empty())
+            .unwrap_or_else(|| {
+                vec![
+                    "--steps",
+                    "20",
+                    "--cfg-scale",
+                    "4.0",
+                    "--sampling-method",
+                    "euler",
+                ]
+            });
+        let args = super::prompt::arguments(
+            model,
+            self.store.dir(),
+            &extra,
+            &input,
+            &output,
+            &prompt,
+            size,
+            super::threads(&self.config),
+        )?;
+        self.set_progress(&claimed.id, 0.1).await;
+        let timeout =
+            Duration::from_secs(u64::from(self.config.prompt_timeout_minutes.max(1)) * 60);
+        let ran = ctx
+            .tools
+            .run("halden-imagegen", &program, &args, timeout)
+            .await;
+        let _ = std::fs::remove_file(&input);
+        if let Err(error) = ran {
+            let _ = std::fs::remove_file(&output);
+            bail!("the model could not edit the photo: {error}");
+        }
+        let result = image::open(&output).context("the model gave no picture back");
+        let _ = std::fs::remove_file(&output);
+        let result = result?.to_rgba8();
+        self.set_progress(&claimed.id, 0.85).await;
+        if !self.still_wanted(&claimed.id).await {
+            return Ok(None);
+        }
+        let limit = match &params.mask {
+            Some(text) => Some(decode_mask(text, original.width(), original.height())?),
+            None => None,
+        };
+        let made = ctx
+            .background
+            .run(move || -> Result<(Vec<u8>, &'static str, u32, u32)> {
+                match super::prompt::merge(&original, &result, limit.as_ref()) {
+                    super::prompt::MergedEdit::Transparent(rgba) => {
+                        encode(DynamicImage::ImageRgba8(rgba), image::ImageFormat::Png)
+                    }
+                    super::prompt::MergedEdit::Whole(rgb)
+                    | super::prompt::MergedEdit::Parts { image: rgb, .. } => {
+                        encode(DynamicImage::ImageRgb8(rgb), image::ImageFormat::Jpeg)
+                    }
+                }
+            })
+            .await
+            .context("putting the edit together crashed")??;
+        let (data, mime, width, height) = made;
+        let version = versions::add(
+            &ctx.db,
+            &ctx.derived,
+            &claimed.user_id,
+            &claimed.asset_id,
+            NewVersion {
+                kind: VersionKind::Prompt,
+                prompt: Some(&prompt),
+                model: &model.id,
+                mime,
+                data,
+                width,
+                height,
+            },
+        )
+        .await?;
+        Ok(version.map(|v| v.id))
     }
 
     async fn claim(&self) -> Result<Option<Claimed>, sqlx::Error> {
@@ -291,8 +499,11 @@ impl Runner {
         let params: Params = serde_json::from_str(&claimed.params_json)?;
         let model = super::model_for(&self.config, &self.store, task)
             .context("no model is installed for this; install one in Settings › Photo Editing")?;
-        if task == Task::Prompt || model.format == Format::Gguf {
-            bail!("editing by text comes with the next step of this round");
+        if task == Task::Prompt {
+            return self.edit_by_text(claimed, &params, &model).await;
+        }
+        if model.format == Format::Gguf {
+            bail!("this model is for editing by text");
         }
         let model_file = model
             .file(self.store.dir(), Role::Main)

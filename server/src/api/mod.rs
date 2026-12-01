@@ -11,6 +11,7 @@ mod extract;
 mod folders;
 mod library;
 mod manage;
+mod people;
 mod shares;
 mod uploads;
 
@@ -251,6 +252,15 @@ pub fn router(state: AppState) -> Router {
                 .patch(folders::change)
                 .delete(folders::delete),
         )
+        .route("/api/v1/people", get(people::list))
+        .route(
+            "/api/v1/people/{id}",
+            get(people::photos).patch(people::change),
+        )
+        .route("/api/v1/people/{id}/merge", post(people::merge))
+        .route("/api/v1/assets/{id}/faces", get(people::faces))
+        .route("/api/v1/faces", post(people::add))
+        .route("/api/v1/faces/{id}", put(people::assign))
         .route("/api/v1/ai", get(ai::overview))
         .route("/api/v1/ai/tasks", get(ai::tasks))
         .route(

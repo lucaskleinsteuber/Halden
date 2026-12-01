@@ -145,6 +145,7 @@ pub async fn run(config_path: &Path, command: AiCommand) -> Result<()> {
                         Fit::Good => "fits",
                         Fit::Slow => "slow here",
                         Fit::TooBig => "too big here",
+                        Fit::TooSlow => "too slow here",
                     }
                 };
                 println!(

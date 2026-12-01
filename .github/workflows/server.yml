@@ -62,3 +62,18 @@ jobs:
       - name: Docker smoke test
         working-directory: .
         run: packaging/docker/smoke-test.sh halden:ci
+
+  imagegen:
+    # halden-imagegen (editing by text) builds and starts on the oldest Ubuntu the releases use.
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build halden-imagegen
+        run: packaging/imagegen.sh /tmp/imagegen
+      - name: It starts, and finds its processor variant
+        run: |
+          ls -la /tmp/imagegen
+          /tmp/imagegen/halden-imagegen --help | head -3

@@ -4,8 +4,10 @@
 
 pub mod catalog;
 pub mod edit;
+pub mod faces;
 pub mod hardware;
 pub mod onnx;
+pub mod prompt;
 pub mod store;
 pub mod tasks;
 

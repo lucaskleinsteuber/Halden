@@ -42,6 +42,8 @@ pub enum Fit {
     Slow,
     /// Not enough memory.
     TooBig,
+    /// Would take hours: a big image model on a small processor without a graphics card.
+    TooSlow,
 }
 
 impl Hardware {
@@ -68,7 +70,9 @@ impl Hardware {
             return Fit::TooBig;
         }
         match model.format {
-            // Big image models on the processor: they run, slowly.
+            // Big image models on a small processor (a Celeron, a Raspberry Pi): hours a photo.
+            Format::Gguf if self.cpu_threads <= 4 => Fit::TooSlow,
+            // On a bigger processor: they run, slowly.
             Format::Gguf => Fit::Slow,
             Format::Onnx => Fit::Good,
         }
@@ -219,7 +223,7 @@ mod tests {
             gpu: None,
         };
         let small = catalog::find("lama").unwrap();
-        let big = catalog::find("qwen-image-edit-q4").unwrap();
+        let big = catalog::find("qwen-image-2.1-24gb").unwrap();
         assert_eq!(cpu_only.fit(small), Fit::Good);
         assert_eq!(cpu_only.fit(big), Fit::Slow);
 
@@ -238,5 +242,14 @@ mod tests {
             ..tiny
         };
         assert_eq!(gaming.fit(big), Fit::Good);
+
+        let celeron = Hardware {
+            memory_bytes: 8 * GB,
+            cpu_threads: 4,
+            gpu: None,
+        };
+        let smallest = catalog::find("qwen-image-2.1-8gb").unwrap();
+        assert_eq!(celeron.fit(smallest), Fit::TooSlow);
+        assert_eq!(celeron.fit(small), Fit::Good, "erasing still runs");
     }
 }

@@ -388,23 +388,42 @@ pub async fn install(
     Ok(Outcome::RolledBack)
 }
 
-/// Puts the package's ONNX Runtime (for editing with models) into `../lib/halden` next to the
-/// program, where the server looks for it. A failure only costs the editing, not the update.
+/// Puts the package's `lib` folder (ONNX Runtime, halden-imagegen) into `../lib/halden` next to
+/// the program, where the server looks for them. A failure only costs the editing with models,
+/// not the update.
 fn install_runtime(package: &Path, binary: &Path) {
-    let Some(source) = find_dir(package, "lib").map(|dir| dir.join("libonnxruntime.so")) else {
-        return;
-    };
-    let Ok(bytes) = std::fs::read(&source) else {
+    let Some(source) = find_dir(package, "lib") else {
         return;
     };
     let Some(target) = binary.parent().map(|bin| bin.join("../lib/halden")) else {
         return;
     };
-    let result = crate::fsutil::create_dir(&target, 0o755)
-        .and_then(|()| fsutil::write_atomic(&target.join("libonnxruntime.so"), &bytes, 0o644));
-    if let Err(error) = result {
-        tracing::warn!(%error, "could not install ONNX Runtime; editing with models won't work");
+    if let Err(error) = copy_tree(&source, &target) {
+        tracing::warn!(%error, "could not install the libraries for editing with models");
     }
+}
+
+/// Copies files and folders, each file put in place atomically, keeping executables executable.
+fn copy_tree(from: &Path, to: &Path) -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    crate::fsutil::create_dir(to, 0o755)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        let target = to.join(entry.file_name());
+        if kind.is_dir() {
+            copy_tree(&entry.path(), &target)?;
+        } else if kind.is_file() {
+            let mode = if entry.metadata()?.permissions().mode() & 0o111 != 0 {
+                0o755
+            } else {
+                0o644
+            };
+            let bytes = std::fs::read(entry.path())?;
+            fsutil::write_atomic(&target, &bytes, mode)?;
+        }
+    }
+    Ok(())
 }
 
 /// Installs the package's systemd units when they differ from the installed ones.

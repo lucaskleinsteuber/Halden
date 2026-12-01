@@ -98,6 +98,8 @@ pub struct Model {
     pub steps: u32,
     /// Fetched without asking and used unless the owner picks another (the face model).
     pub builtin: bool,
+    /// Extra options for `halden-imagegen` (sampling), for GGUF image models.
+    pub args: &'static [&'static str],
 }
 
 impl Model {
@@ -125,27 +127,129 @@ const fn file(
     }
 }
 
-const QWEN_TEXT: File = file(
-    Role::TextEncoder,
-    "qwen2.5-vl-7b-instruct-q4_k_m.gguf",
-    "https://huggingface.co/unsloth/Qwen2.5-VL-7B-Instruct-GGUF/resolve/main/Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf",
-    "d16776dcd9a28d42758c2958ed3a752aabf20a305252cd64ff2be72b4a78c503",
-    4_683_072_384,
-);
-const QWEN_VISION: File = file(
-    Role::Vision,
-    "qwen2.5-vl-7b-mmproj-f16.gguf",
-    "https://huggingface.co/unsloth/Qwen2.5-VL-7B-Instruct-GGUF/resolve/main/mmproj-F16.gguf",
-    "987dd0733033fb5dd9b124d1ca926ae865572e432384eee7618b2eec3e735e17",
-    1_354_163_040,
-);
+macro_rules! hf {
+    ($repo:literal, $file:literal) => {
+        concat!("https://huggingface.co/", $repo, "/resolve/main/", $file)
+    };
+}
+
 const QWEN_VAE: File = file(
     Role::Decoder,
-    "qwen-image-vae.safetensors",
-    "https://huggingface.co/Comfy-Org/Qwen-Image/resolve/main/split_files/vae/qwen_image_vae.safetensors",
-    "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f",
-    253_806_246,
+    "qwen-image-2.1-vae.safetensors",
+    hf!(
+        "Comfy-Org/Qwen-Image-2.1",
+        "vae/qwen_image_2.1_vae_bf16.safetensors"
+    ),
+    "bb21f7473051e1ac368515dd3f2e15cd44d7a11748ee8823e1ddca3e4876b7c9",
+    675_509_688,
 );
+const QWEN_VISION_F16: File = file(
+    Role::Vision,
+    "qwen3-vl-8b-mmproj-f16.gguf",
+    hf!(
+        "Qwen/Qwen3-VL-8B-Instruct-GGUF",
+        "mmproj-Qwen3VL-8B-Instruct-F16.gguf"
+    ),
+    "ca524100ebf825c9a870db1c580d03879e0da0ab2541697e2458e64891cf9d38",
+    1_159_029_824,
+);
+const QWEN_VISION_Q8: File = file(
+    Role::Vision,
+    "qwen3-vl-8b-mmproj-q8_0.gguf",
+    hf!(
+        "Qwen/Qwen3-VL-8B-Instruct-GGUF",
+        "mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf"
+    ),
+    "c6ba85508d82f42590e6eb77d5340369ab6fecf107a7561d809523d8aa5f3bfd",
+    752_289_728,
+);
+const QWEN_TEXT_Q2: File = file(
+    Role::TextEncoder,
+    "qwen3-vl-8b-q2_k.gguf",
+    hf!(
+        "unsloth/Qwen3-VL-8B-Instruct-GGUF",
+        "Qwen3-VL-8B-Instruct-Q2_K.gguf"
+    ),
+    "28d318051c511f78d9584093b1d54ce3e5e380df7896d5d451310f600ccf8220",
+    3_281_734_496,
+);
+const QWEN_TEXT_Q4: File = file(
+    Role::TextEncoder,
+    "qwen3-vl-8b-q4_k_m.gguf",
+    hf!(
+        "Qwen/Qwen3-VL-8B-Instruct-GGUF",
+        "Qwen3VL-8B-Instruct-Q4_K_M.gguf"
+    ),
+    "67d1659bfe71b89d50b45a4ad1a9e5b997e5bb16ce5da66a6a6167abd569e9e2",
+    5_027_784_800,
+);
+const QWEN_TEXT_Q8: File = file(
+    Role::TextEncoder,
+    "qwen3-vl-8b-q8_0.gguf",
+    hf!(
+        "Qwen/Qwen3-VL-8B-Instruct-GGUF",
+        "Qwen3VL-8B-Instruct-Q8_0.gguf"
+    ),
+    "0d264b3941185d00a74f75c4245521dae088ff1efc90ab8d1754e83f5844adb0",
+    8_709_519_456,
+);
+const QWEN_TEXT_F16: File = file(
+    Role::TextEncoder,
+    "qwen3-vl-8b-f16.gguf",
+    hf!(
+        "Qwen/Qwen3-VL-8B-Instruct-GGUF",
+        "Qwen3VL-8B-Instruct-F16.gguf"
+    ),
+    "2715c1a097f1943fb88ad59c7c0e9288a7a50c84d60cf18c6227bd9a40520972",
+    16_388_044_896,
+);
+
+/// Sampling for Qwen Image 2.1 Turbo (8 steps) and the full model.
+const TURBO_ARGS: &[&str] = &[
+    "--sigmas",
+    "qwen-image-2.1-turbo",
+    "--steps",
+    "8",
+    "--cfg-scale",
+    "1.0",
+    "--sampling-method",
+    "euler",
+];
+const FULL_ARGS: &[&str] = &[
+    "--steps",
+    "30",
+    "--cfg-scale",
+    "6.0",
+    "--sampling-method",
+    "euler",
+];
+const QWEN_LICENSE: &str = "Qwen Research License";
+
+const fn qwen(
+    id: &'static str,
+    name: &'static str,
+    about: &'static str,
+    files: &'static [File],
+    ram_gb: u64,
+    steps: u32,
+    args: &'static [&'static str],
+) -> Model {
+    Model {
+        id,
+        task: Task::Prompt,
+        name,
+        about,
+        license: QWEN_LICENSE,
+        commercial_use: false,
+        format: Format::Gguf,
+        files,
+        ram_bytes: ram_gb * GB,
+        gpu_bytes: Some(ram_gb * GB * 3 / 4),
+        steps,
+        builtin: false,
+        args,
+    }
+}
 
 /// Everything Halden suggests, best first within each task.
 pub const MODELS: &[Model] = &[
@@ -168,6 +272,7 @@ pub const MODELS: &[Model] = &[
         gpu_bytes: Some(2 * GB),
         steps: 1,
         builtin: false,
+        args: &[],
     },
     Model {
         id: "lama",
@@ -188,66 +293,122 @@ pub const MODELS: &[Model] = &[
         gpu_bytes: Some(2 * GB),
         steps: 1,
         builtin: false,
+        args: &[],
     },
-    Model {
-        id: "qwen-image-edit-q4",
-        task: Task::Prompt,
-        name: "Qwen-Image-Edit (Q4)",
-        about: "Changes a photo by what you write, keeping the rest. Needs a graphics card with \
-                16 GB, or much patience on a processor.",
-        license: "Apache-2.0",
-        commercial_use: true,
-        format: Format::Gguf,
-        files: &[
+    qwen(
+        "qwen-image-2.1-8gb",
+        "Qwen Image 2.1 Turbo · for 8 GB",
+        "Edits by what you write. The smallest version: rough, but it runs with 8 GB of memory \
+         (slowly).",
+        &[
             file(
                 Role::Main,
-                "qwen-image-edit-2509-q4_k_m.gguf",
-                "https://huggingface.co/QuantStack/Qwen-Image-Edit-2509-GGUF/resolve/main/Qwen-Image-Edit-2509-Q4_K_M.gguf",
-                "08f27cdf3e760edef5136ab0afdb9d3ed7a2799bd730b8d5cd9ecb291d808425",
-                13_065_746_976,
+                "qwen-image-2.1-turbo-q2_k.gguf",
+                hf!(
+                    "unsloth/Qwen-Image-2.1-Turbo-GGUF",
+                    "qwen-image-2.1-turbo-Q2_K.gguf"
+                ),
+                "19c0c8aba44d7dbd760e0d916e3eae8dcc285244cbeca98c34aa0e59c32fb709",
+                2_466_137_920,
             ),
-            QWEN_TEXT,
-            QWEN_VISION,
+            QWEN_TEXT_Q2,
+            QWEN_VISION_Q8,
             QWEN_VAE,
         ],
-        ram_bytes: 24 * GB,
-        gpu_bytes: Some(16 * GB),
-        steps: 20,
-        builtin: false,
-    },
-    Model {
-        id: "qwen-image-edit-q3-fast",
-        task: Task::Prompt,
-        name: "Qwen-Image-Edit (Q3, fast)",
-        about: "Smaller and with a speed-up add-on (8 steps): the one for a server without a \
-                graphics card. A little less exact.",
-        license: "Apache-2.0",
-        commercial_use: true,
-        format: Format::Gguf,
-        files: &[
+        8,
+        8,
+        TURBO_ARGS,
+    ),
+    qwen(
+        "qwen-image-2.1-16gb",
+        "Qwen Image 2.1 Turbo · for 16 GB",
+        "Edits by what you write, in 8 steps (4-bit). Good results with 16 GB of memory.",
+        &[
             file(
                 Role::Main,
-                "qwen-image-edit-2509-q3_k_m.gguf",
-                "https://huggingface.co/QuantStack/Qwen-Image-Edit-2509-GGUF/resolve/main/Qwen-Image-Edit-2509-Q3_K_M.gguf",
-                "8fc24bbc4f818dd767f5219f38b8011bf1f2d196b9d1c3cab8df51f8e9f3bd43",
-                9_764_502_048,
+                "qwen-image-2.1-turbo-q4_k_m.gguf",
+                hf!(
+                    "unsloth/Qwen-Image-2.1-Turbo-GGUF",
+                    "qwen-image-2.1-turbo-Q4_K_M.gguf"
+                ),
+                "8940e8b522af886e0c0f5afddf720e82dd223cb9a43580b5f61c4d740452ac20",
+                4_199_565_120,
             ),
-            QWEN_TEXT,
-            QWEN_VISION,
+            QWEN_TEXT_Q4,
+            QWEN_VISION_F16,
             QWEN_VAE,
-            file(
-                Role::Lora,
-                "qwen-image-edit-2509-lightning-8steps.safetensors",
-                "https://huggingface.co/lightx2v/Qwen-Image-Lightning/resolve/main/Qwen-Image-Edit-2509/Qwen-Image-Edit-2509-Lightning-8steps-V1.0-bf16.safetensors",
-                "b5c48ba90d22294cc4e20ea4a347496e2136295ad438ff79ad4fe841f28d7f72",
-                849_608_296,
-            ),
         ],
-        ram_bytes: 20 * GB,
-        gpu_bytes: Some(12 * GB),
-        steps: 8,
-        builtin: false,
-    },
+        16,
+        8,
+        TURBO_ARGS,
+    ),
+    qwen(
+        "qwen-image-2.1-24gb",
+        "Qwen Image 2.1 Turbo · for 24 GB",
+        "Edits by what you write, in 8 steps (6-bit): finer detail with 24 GB of memory.",
+        &[
+            file(
+                Role::Main,
+                "qwen-image-2.1-turbo-q6_k.gguf",
+                hf!(
+                    "unsloth/Qwen-Image-2.1-Turbo-GGUF",
+                    "qwen-image-2.1-turbo-Q6_K.gguf"
+                ),
+                "f4560fb47ad863ffed7e32737d3c42988c44bd0c459606777d7ffe2e895d0a70",
+                6_271_551_296,
+            ),
+            QWEN_TEXT_Q8,
+            QWEN_VISION_F16,
+            QWEN_VAE,
+        ],
+        24,
+        8,
+        TURBO_ARGS,
+    ),
+    qwen(
+        "qwen-image-2.1-32gb",
+        "Qwen Image 2.1 · for 32 GB",
+        "The full model (8-bit, 30 steps): the best edits for a strong machine, best with a \
+         graphics card.",
+        &[
+            file(
+                Role::Main,
+                "qwen-image-2.1-q8_0.gguf",
+                hf!("leejet/Qwen-Image-2.1-GGUF", "qwen_image_2.1-Q8_0.gguf"),
+                "f8b244b00937f0e444a40dbf7866460871b89b30142594973b6012d1b471dc0a",
+                7_687_155_744,
+            ),
+            QWEN_TEXT_Q8,
+            QWEN_VISION_F16,
+            QWEN_VAE,
+        ],
+        32,
+        30,
+        FULL_ARGS,
+    ),
+    qwen(
+        "qwen-image-2.1-64gb",
+        "Qwen Image 2.1 · for 64 GB",
+        "The full model in full precision (30 steps), for big graphics cards.",
+        &[
+            file(
+                Role::Main,
+                "qwen-image-2.1-bf16.safetensors",
+                hf!(
+                    "Comfy-Org/Qwen-Image-2.1",
+                    "diffusion_models/qwen_image_2.1_bf16.safetensors"
+                ),
+                "89f4158d066cc33906a199fca85634f766892dd78f49b6698dabf187ac86c4bc",
+                14_230_280_616,
+            ),
+            QWEN_TEXT_F16,
+            QWEN_VISION_F16,
+            QWEN_VAE,
+        ],
+        64,
+        30,
+        FULL_ARGS,
+    ),
     Model {
         id: "yunet-sface",
         task: Task::Faces,
@@ -277,6 +438,7 @@ pub const MODELS: &[Model] = &[
         gpu_bytes: None,
         steps: 1,
         builtin: true,
+        args: &[],
     },
 ];
 

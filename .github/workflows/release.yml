@@ -64,6 +64,8 @@ jobs:
           # ONNX Runtime for editing photos with models (Microsoft's build, glibc 2.28+).
           case "${{ matrix.arch }}" in x86_64) ort=linux-x64 ;; aarch64) ort=linux-arm64 ;; esac
           packaging/onnxruntime.sh "$ort" "dist/$folder/lib"
+          # halden-imagegen for editing by text (stable-diffusion.cpp, all processor variants).
+          packaging/imagegen.sh "dist/$folder/lib/imagegen"
           cp packaging/linux/install.sh "dist/$folder/"
           cp packaging/systemd/halden*.service packaging/systemd/halden*.path "dist/$folder/systemd/"
           cp LICENSE README.md "dist/$folder/"

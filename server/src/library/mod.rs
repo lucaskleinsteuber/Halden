@@ -9,6 +9,7 @@ pub mod folders;
 pub mod journal;
 pub mod metadata;
 pub mod paths;
+pub mod people;
 pub mod settings;
 pub mod space;
 pub mod sync;

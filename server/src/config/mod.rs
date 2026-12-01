@@ -229,6 +229,11 @@ pub struct AiConfig {
     pub threads: u32,
     /// An edit by text is stopped after this many minutes.
     pub prompt_timeout_minutes: u32,
+    /// Find faces in the photos and group them into people.
+    pub faces: bool,
+    /// The program for editing by text (empty: `halden-imagegen` that comes with Halden). For
+    /// your own build of stable-diffusion.cpp, e.g. one for your graphics card.
+    pub imagegen: Option<PathBuf>,
 }
 
 impl Default for AiConfig {
@@ -242,6 +247,8 @@ impl Default for AiConfig {
             faces_model: String::new(),
             threads: 0,
             prompt_timeout_minutes: 60,
+            faces: true,
+            imagegen: None,
         }
     }
 }
