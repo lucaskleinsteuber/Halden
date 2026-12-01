@@ -8,6 +8,7 @@ struct RetouchView: View {
     enum Tool: String, CaseIterable, Identifiable {
         case background = "Background"
         case erase = "Erase"
+        case describe = "Describe"
         case versions = "Versions"
         var id: String { rawValue }
     }
@@ -37,6 +38,7 @@ struct RetouchView: View {
     @State private var picture: CGImage?
     @State private var strokes: [[CGPoint]] = []
     @State private var brush: CGFloat = 0.05
+    @State private var request = ""
 
     private var asset: LocalAsset? { app.asset(assetId) }
     private var running: ModelTask? { app.retouching[assetId] }
@@ -101,11 +103,12 @@ struct RetouchView: View {
                 let size = EditView.fit(CGSize(width: picture.width, height: picture.height), in: geometry.size)
                 ZStack {
                     Image(decorative: picture, scale: 1).resizable()
-                    if tool == .erase {
+                    if tool == .erase || tool == .describe {
                         Canvas { context, canvasSize in
                             for stroke in strokes {
                                 var path = Path()
-                                path.addLines(stroke.map { CGPoint(x: $0.x * canvasSize.width, y: $0.y * canvasSize.height) })
+                                path.addLines(
+                                    stroke.map { CGPoint(x: $0.x * canvasSize.width, y: $0.y * canvasSize.height) })
                                 context.stroke(
                                     path, with: .color(.red.opacity(0.5)),
                                     style: StrokeStyle(
@@ -174,6 +177,7 @@ struct RetouchView: View {
         switch tool {
         case .background: backgroundControls
         case .erase: eraseControls
+        case .describe: describeControls
         case .versions: versionList
         }
     }
@@ -235,6 +239,46 @@ struct RetouchView: View {
             Text(
                 app.serverEdits["erase"].map { _ in "Paint over what should go. The server fills it in." }
                     ?? "The server has no model for erasing. Install one in Settings › Photo Editing."
+            )
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal)
+    }
+
+    private var describeControls: some View {
+        VStack(spacing: 10) {
+            TextField("What should change? E.g. “make her dress yellow”", text: $request, axis: .vertical)
+                .lineLimit(1...3)
+                .textFieldStyle(.roundedBorder)
+                .accessibilityIdentifier("describe-text")
+            HStack {
+                Button {
+                    guard let asset else { return }
+                    let mask = strokes.isEmpty ? nil : maskPNG()
+                    app.retouchOnServer(
+                        asset, .prompt(request.trimmingCharacters(in: .whitespacesAndNewlines), mask: mask))
+                    strokes = []
+                } label: {
+                    Label("Change", systemImage: "text.badge.checkmark").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(
+                    request.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || running != nil
+                        || app.serverEdits["prompt"] == nil
+                )
+                .accessibilityIdentifier("describe-change")
+                if !strokes.isEmpty {
+                    Button("Clear") { strokes = [] }
+                }
+            }
+            Text(
+                app.serverEdits["prompt"].map {
+                    strokes.isEmpty
+                        ? "With \($0) on the server. Paint on the photo to change only that part."
+                        : "Only the painted part changes."
+                }
+                    ?? "The server has no model for this. Owners can install one in Settings › Photo Editing Models (it needs a strong computer)."
             )
             .font(.footnote)
             .foregroundStyle(.secondary)

@@ -26,7 +26,8 @@ import Testing
             asset("slow", kind: "video", mode: "slowmo"), asset("lapse", kind: "video", mode: "timelapse"),
             asset("screen", kind: "video", mode: "screen_recording"), asset("movie", kind: "video"),
         ]
-        let groups = Dictionary(uniqueKeysWithValues: MediaKind.groups(in: library).map { ($0.kind, $0.assets.map(\.id)) })
+        let groups = Dictionary(
+            uniqueKeysWithValues: MediaKind.groups(in: library).map { ($0.kind, $0.assets.map(\.id)) })
         #expect(groups[.selfies] == ["selfie", "front"], "hidden photos are in no kind")
         #expect(groups[.livePhotos] == ["live"])
         #expect(groups[.bursts] == ["burst"])
@@ -88,5 +89,21 @@ import Testing
         try actions.unhide(["p1"])
         #expect(try database.hidden().isEmpty)
         #expect(try database.library().count == 3)
+    }
+}
+
+@Suite struct PeopleTests {
+    /// What `GET /people` answers reads as people with their cover face.
+    @Test func peopleFromTheServerRead() throws {
+        let json = """
+            {"people":[{"id":"p1","name":"Buzz","hidden":false,"photoCount":2,"updatedAt":5,
+              "cover":{"id":"f1","assetId":"A1","personId":"p1","x":0.1,"y":0.2,"width":0.05,"height":0.07,"manual":false}},
+             {"id":"p2","name":null,"hidden":false,"photoCount":1,"updatedAt":4,"cover":null}]}
+            """
+        struct List: Decodable { var people: [Person] }
+        let people = try JSONDecoder().decode(List.self, from: Data(json.utf8)).people
+        #expect(people.map(\.title) == ["Buzz", "Unnamed"])
+        #expect(people[0].cover?.width == 0.05)
+        #expect(people[1].cover == nil)
     }
 }

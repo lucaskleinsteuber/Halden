@@ -698,7 +698,9 @@ final class AppModel {
         return id
     }
 
-    func renameFolder(_ id: String, to name: String) { albumChange("renamed") { try actions.renameFolder(id, to: name) } }
+    func renameFolder(_ id: String, to name: String) {
+        albumChange("renamed") { try actions.renameFolder(id, to: name) }
+    }
     func moveFolder(_ id: String, into parentId: String?) {
         albumChange("moved") { try actions.moveFolder(id, into: parentId) }
     }
@@ -785,6 +787,60 @@ final class AppModel {
                 problem = "The version could not be removed: \(error.localizedDescription)"
             }
         }
+    }
+
+    // MARK: People
+
+    /// The people the server found, named ones first.
+    private(set) var people: [Person] = []
+
+    func loadPeople() async {
+        guard let client else { return }
+        if let found = try? await client.people() { people = found }
+    }
+
+    func photos(ofPerson id: String) async -> [String] {
+        guard let client else { return [] }
+        return (try? await client.photos(ofPerson: id)) ?? []
+    }
+
+    /// The face, cut from the photo's thumbnail with some room around it.
+    func faceImage(_ face: FaceSpot?) async -> CGImage? {
+        guard let face, let asset = asset(face.assetId),
+            let picture = await pipeline.image(for: asset, pixels: 1024)?.cgImage
+        else { return nil }
+        let (w, h) = (Double(picture.width), Double(picture.height))
+        let side = max(face.width * w, face.height * h) * 1.6
+        let cx = (face.x + face.width / 2) * w
+        let cy = (face.y + face.height / 2) * h
+        let rect = CGRect(x: cx - side / 2, y: cy - side / 2, width: side, height: side)
+            .intersection(CGRect(x: 0, y: 0, width: w, height: h))
+        return picture.cropping(to: rect.integral)
+    }
+
+    private func peopleChange(_ what: String, _ change: @escaping @Sendable (APIClient) async throws -> Void) {
+        guard let client else { return }
+        Task {
+            do {
+                try await change(client)
+            } catch {
+                problem = "Could not \(what): \(error.localizedDescription)"
+            }
+            await loadPeople()
+        }
+    }
+
+    func changePerson(_ id: String, name: String?? = nil, hidden: Bool? = nil) {
+        let name: String?? = name.map { $0.flatMap { $0.isEmpty ? nil : $0 } }
+        peopleChange("change the person") { try await $0.changePerson(id, name: name, hidden: hidden) }
+    }
+
+    func mergePeople(into id: String, from others: [String]) {
+        peopleChange("put the people together") { try await $0.mergePeople(into: id, from: others) }
+    }
+
+    func notThisPerson(_ id: String, _ assets: [String]) {
+        peopleChange("take the photos away") { try await $0.notThisPerson(id, in: assets) }
     }
 
     // MARK: Hidden

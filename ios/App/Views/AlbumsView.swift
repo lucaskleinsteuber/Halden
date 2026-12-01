@@ -17,7 +17,8 @@ struct AlbumsView: View {
     private let columns = [GridItem(.adaptive(minimum: 150), spacing: 14)]
 
     enum Naming: Identifiable {
-        case album, folder, renameFolder(LocalFolder)
+        case album, folder
+        case renameFolder(LocalFolder)
         var id: String {
             switch self {
             case .album: "album"
@@ -36,7 +37,10 @@ struct AlbumsView: View {
 
     /// An album or folder on its way into another folder.
     struct Moving: Identifiable {
-        enum Item { case album(String), folder(String) }
+        enum Item {
+            case album(String)
+            case folder(String)
+        }
         let item: Item
         let name: String
         var id: String {
@@ -99,6 +103,7 @@ struct AlbumsView: View {
                 .accessibilityIdentifier("no-albums")
             }
             if isTop {
+                PeopleSection(go: go)
                 MediaKindsSection(go: go)
                 UtilitiesSection(go: go)
                 if !app.trips.isEmpty {
@@ -136,6 +141,7 @@ struct AlbumsView: View {
             }
         }
         .task(id: app.libraryVersion) { if isTop { app.findTrips() } }
+        .task { if isTop { await app.loadPeople() } }
         .alert(naming?.title ?? "", isPresented: .constant(naming != nil), presenting: naming) { what in
             TextField("Name", text: $newName).accessibilityIdentifier("album-name")
             Button(confirmTitle(what)) {

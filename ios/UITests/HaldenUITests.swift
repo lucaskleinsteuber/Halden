@@ -1746,6 +1746,10 @@ final class HaldenUITests: XCTestCase {
         let erase = app.buttons["erase-painted"]
         XCTAssertTrue(erase.waitForExistence(timeout: 5))
         XCTAssertFalse(erase.isEnabled, "nothing painted yet")
+        app.segmentedControls["retouch-tool"].buttons["Describe"].tap()
+        let change = app.buttons["describe-change"]
+        XCTAssertTrue(change.waitForExistence(timeout: 5))
+        XCTAssertFalse(change.isEnabled, "nothing written yet")
         app.segmentedControls["retouch-tool"].buttons["Versions"].tap()
         XCTAssertTrue(app.buttons["version-original"].waitForExistence(timeout: 5))
         let shot = XCTAttachment(screenshot: app.screenshot())

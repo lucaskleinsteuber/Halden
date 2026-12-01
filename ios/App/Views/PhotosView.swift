@@ -16,6 +16,8 @@ struct PhotosView: View {
         case mediaKind(MediaKind)
         case hidden
         case photoInHidden(String)
+        case people
+        case person(String)
     }
 
     /// What the Photos tab shows.
@@ -96,6 +98,10 @@ struct PhotosView: View {
                     HiddenView { photo in path.append(.photoInHidden(photo)) }
                 case .photoInHidden(let photo):
                     PhotoView(start: photo, assets: app.hiddenAssets())
+                case .people:
+                    PeopleView { route in path.append(route) }
+                case .person(let id):
+                    PersonView(id: id) { photo, ids in path.append(.photoInGroup(photo, group: ids)) }
                 }
             }
         }

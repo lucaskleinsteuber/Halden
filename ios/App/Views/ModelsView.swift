@@ -14,7 +14,9 @@ struct ModelsView: View {
                 if let hardware = overview.hardware {
                     Section("This server") {
                         LabeledContent("Memory", value: Self.size(hardware.memoryBytes))
-                        LabeledContent("Graphics card", value: hardware.gpu.map { "\($0.name), \(Self.size($0.memoryBytes))" } ?? "None")
+                        LabeledContent(
+                            "Graphics card",
+                            value: hardware.gpu.map { "\($0.name), \(Self.size($0.memoryBytes))" } ?? "None")
                         if let used = overview.usedBytes {
                             LabeledContent("Models use", value: Self.size(used))
                         }
@@ -40,7 +42,8 @@ struct ModelsView: View {
         .navigationTitle("Photo Editing Models")
         .overlay {
             if let problem {
-                ContentUnavailableView("Not available", systemImage: "exclamationmark.triangle", description: Text(problem))
+                ContentUnavailableView(
+                    "Not available", systemImage: "exclamationmark.triangle", description: Text(problem))
             }
         }
         .task {
@@ -74,10 +77,11 @@ struct ModelsView: View {
                     ProgressView(value: Double(progress.doneBytes), total: Double(max(progress.totalBytes, 1)))
                         .frame(width: 90)
                 } else {
-                    Text(Self.fit(model.fit)).font(.caption).foregroundStyle(model.fit == "tooBig" ? .red : .secondary)
+                    Text(Self.fit(model.fit)).font(.caption).foregroundStyle(
+                        ["tooBig", "tooSlow"].contains(model.fit) ? .red : .secondary)
                     Button("Install") { act { try await $0.installModel(model.id) } }
                         .font(.caption)
-                        .disabled(model.fit == "tooBig")
+                        .disabled(["tooBig", "tooSlow"].contains(model.fit))
                         .accessibilityIdentifier("install-\(model.id)")
                 }
             }
@@ -122,6 +126,7 @@ struct ModelsView: View {
         switch fit {
         case "good": "Fits"
         case "slow": "Slow here"
+        case "tooSlow": "Too slow here"
         default: "Too big here"
         }
     }
