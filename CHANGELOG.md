@@ -21,7 +21,8 @@ part of the first versions.
   for owners only), and `halden ai status | install | add | use | remove`.
 - Settings `ai.enabled`, `ai.models_dir`, `ai.{background,erase,prompt,faces}_model`,
   `ai.threads`, `ai.prompt_timeout_minutes`.
-- ONNX Runtime is built into the server (`ort`), ready for the small models.
+- ONNX Runtime is built into the server (`ort`); models run on the processor unless asked
+  otherwise (never handed to Core ML by themselves on a Mac).
 - Hidden photos (round 5, part E6): hide from the library selection or a photo's menu; they leave
   the library, albums, the map, "without location" and shared links on every device and show
   only in Albums › Utilities › Hidden, which asks for Face ID or the passcode first (Settings ›
@@ -35,6 +36,18 @@ part of the first versions.
   carry `captureMode` `selfie` (front camera), `panorama` or `screenshot`, videos also
   `screen_recording` (from the camera and from Apple Photos); selfies are also found by the lens.
 - Albums › Utilities: Hidden and Recently Deleted.
+- Editing photos with models on the server (round 5, parts E1, E2, E4): cutting out the subject
+  (BiRefNet; transparent, on a colour or on the blurred photo) and erasing what was painted
+  over (LaMa, only the painted part changes, at full resolution). Tasks run one at a time in the
+  background and survive restarts (`POST /api/v1/assets/{id}/ai`, `/api/v1/ai/tasks`).
+- Versions: what a model makes is a version next to the untouched original, shown at once and
+  synced to every device (`versions` and `versionId` on assets); switch between them
+  (`PUT /api/v1/assets/{id}/version`) or remove one. Every version file says in its metadata
+  that it was edited with AI (IPTC `DigitalSourceType` `compositeWithTrainedAlgorithmicMedia`).
+- Model downloads try again by themselves (up to eight times, going on where they stopped)
+  when the connection stalls.
+- Tests: editing with the real models end to end (cut out, erase, the AI credit in the file,
+  the original untouched, versions in the sync) when `HALDEN_TEST_MODELS` points to the models.
 - Tests: hidden photos, folders and capture modes against the server; hiding and folders from
   one phone to another (HaldenKit with the real server); media kinds; a UI test for hiding,
   folders and media types.

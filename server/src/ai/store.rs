@@ -20,6 +20,13 @@ use crate::db::now_ms;
 const MANIFEST: &str = "halden-model.json";
 /// Room left on the disk after a download, so the library never runs full because of a model.
 const KEEP_FREE_BYTES: u64 = 2_000_000_000;
+/// Tries per file before a download gives up (each goes on where the last one stopped).
+const RETRIES: u32 = 8;
+
+/// A downloaded file that is not what it should be; fetching it again won't help.
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+struct Wrong(&'static str);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -372,10 +379,30 @@ impl Store {
         let mut files = Vec::with_capacity(plan.files.len());
         let mut before = 0u64;
         for wanted in &plan.files {
-            let (sha256, bytes) = self
-                .fetch(&client, &plan.id, &folder, wanted, before, needed)
-                .await
-                .with_context(|| format!("{} could not be downloaded", wanted.name))?;
+            // Connections to the model hosts stall now and then: try again, going on from where
+            // it stopped, before giving up. A file that is wrong is not fetched again.
+            let mut attempt = 0;
+            let (sha256, bytes) = loop {
+                match self
+                    .fetch(&client, &plan.id, &folder, wanted, before, needed)
+                    .await
+                {
+                    Ok(done) => break done,
+                    Err(error)
+                        if attempt + 1 < RETRIES && error.downcast_ref::<Wrong>().is_none() =>
+                    {
+                        attempt += 1;
+                        tracing::info!(model = %plan.id, file = %wanted.name, attempt, %error,
+                            "a model download stalled; going on");
+                        tokio::time::sleep(std::time::Duration::from_secs(5 * attempt as u64))
+                            .await;
+                    }
+                    Err(error) => {
+                        return Err(error)
+                            .with_context(|| format!("{} could not be downloaded", wanted.name));
+                    }
+                }
+            };
             before += bytes;
             files.push(InstalledFile {
                 role: wanted.role,
@@ -461,7 +488,8 @@ impl Store {
             let chunk = chunk.context("the download broke off")?;
             have += chunk.len() as u64;
             if expected > 0 && have > expected {
-                bail!("the file is bigger than expected");
+                let _ = std::fs::remove_file(&part);
+                return Err(Wrong("the file is bigger than expected").into());
             }
             hasher.update(&chunk);
             file.write_all(&chunk)?;
@@ -478,7 +506,7 @@ impl Store {
         let sha = hex::encode(hasher.finalize());
         if !wanted.sha256.is_empty() && !sha.eq_ignore_ascii_case(&wanted.sha256) {
             let _ = std::fs::remove_file(&part);
-            bail!("the file doesn't match its checksum; it was thrown away");
+            return Err(Wrong("the file doesn't match its checksum; it was thrown away").into());
         }
         std::fs::rename(&part, &target)?;
         self.set_done(id, before + have, total.max(before + have));

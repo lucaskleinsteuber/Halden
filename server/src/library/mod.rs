@@ -13,6 +13,7 @@ pub mod settings;
 pub mod space;
 pub mod sync;
 pub mod trash;
+pub mod versions;
 
 /// The earliest time a photo can have been taken: 1 January 1900 (Unix milliseconds).
 pub const EARLIEST_TAKEN_AT: i64 = -2_208_988_800_000;

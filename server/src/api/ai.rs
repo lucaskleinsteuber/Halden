@@ -208,3 +208,140 @@ pub async fn remove(
         }
     }
 }
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EditRequest {
+    task: Task,
+    #[serde(flatten)]
+    params: crate::ai::tasks::Params,
+}
+
+/// `POST /assets/{id}/ai`: edits a photo with a model in the background; `202` with the task.
+pub async fn edit(
+    State(state): State<AppState>,
+    auth: Auth,
+    Path(id): Path<String>,
+    ApiJson(request): ApiJson<EditRequest>,
+) -> Result<(StatusCode, Json<crate::ai::tasks::AiTask>), ApiError> {
+    if !state.config().ai.enabled {
+        return Err(ApiError::conflict(
+            "Photo editing with models is turned off on this server.",
+        ));
+    }
+    request
+        .params
+        .check(request.task)
+        .map_err(ApiError::validation)?;
+    if ai::model_for(&state.config().ai, state.ai_store(), request.task).is_none() {
+        return Err(ApiError::conflict(
+            "No model is installed for this. An owner can install one in Settings › Photo Editing.",
+        ));
+    }
+    let id = id.to_lowercase();
+    match crate::ai::tasks::enqueue(
+        state.db(),
+        &auth.user.id,
+        &id,
+        request.task,
+        &request.params,
+    )
+    .await
+    .map_err(|error| {
+        tracing::error!(%error, "could not queue an editing task");
+        ApiError::internal()
+    })? {
+        Ok(task) => {
+            state.wake_workers();
+            Ok((StatusCode::ACCEPTED, Json(task)))
+        }
+        Err(message) if message == "not found" => Err(ApiError::not_found()),
+        Err(message) => Err(ApiError::validation(message)),
+    }
+}
+
+/// `GET /ai/tasks`: the account's editing tasks of the last week.
+pub async fn tasks(
+    State(state): State<AppState>,
+    auth: Auth,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let tasks = crate::ai::tasks::list(state.db(), &auth.user.id).await?;
+    Ok(Json(serde_json::json!({ "tasks": tasks })))
+}
+
+/// `GET /ai/tasks/{id}`.
+pub async fn task(
+    State(state): State<AppState>,
+    auth: Auth,
+    Path(id): Path<String>,
+) -> Result<Json<crate::ai::tasks::AiTask>, ApiError> {
+    crate::ai::tasks::get(state.db(), &auth.user.id, &id)
+        .await?
+        .map(Json)
+        .ok_or_else(ApiError::not_found)
+}
+
+/// `DELETE /ai/tasks/{id}`: stops a task (`204`).
+pub async fn cancel_task(
+    State(state): State<AppState>,
+    auth: Auth,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    if crate::ai::tasks::cancel(state.db(), &auth.user.id, &id).await? {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(ApiError::not_found())
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ShowRequest {
+    /// The version to show; `null` for the original.
+    version_id: Option<String>,
+}
+
+/// `PUT /assets/{id}/version`: which version the photo shows (`null`: the original).
+pub async fn show_version(
+    State(state): State<AppState>,
+    auth: Auth,
+    Path(id): Path<String>,
+    ApiJson(request): ApiJson<ShowRequest>,
+) -> Result<Json<crate::library::assets::Asset>, ApiError> {
+    let id = id.to_lowercase();
+    if !crate::library::versions::show(
+        state.db(),
+        &auth.user.id,
+        &id,
+        request.version_id.as_deref(),
+    )
+    .await?
+    {
+        return Err(ApiError::not_found());
+    }
+    crate::library::assets::get(state.db().read(), &auth.user.id, &id)
+        .await?
+        .map(Json)
+        .ok_or_else(ApiError::not_found)
+}
+
+/// `DELETE /assets/{id}/versions/{version}`: removes a version and its file (`204`).
+pub async fn remove_version(
+    State(state): State<AppState>,
+    auth: Auth,
+    Path((id, version)): Path<(String, String)>,
+) -> Result<StatusCode, ApiError> {
+    if crate::library::versions::remove(
+        state.db(),
+        state.derived_dir(),
+        &auth.user.id,
+        &id.to_lowercase(),
+        &version,
+    )
+    .await?
+    {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(ApiError::not_found())
+    }
+}

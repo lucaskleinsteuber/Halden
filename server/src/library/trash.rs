@@ -127,7 +127,7 @@ pub async fn purge(
                  edit_latitude = NULL, edit_longitude = NULL, edit_altitude = NULL, \
                  edit_location_source = NULL, burst_id = NULL, \
                  camera_make = NULL, camera_model = NULL, lens = NULL, playback_json = NULL, \
-                 edit_json = NULL \
+                 edit_json = NULL, version_id = NULL, versions_json = NULL \
              WHERE id = ? AND deleted_at IS NULL AND trashed_at IS NOT NULL AND trashed_at < ?",
         )
         .bind(now_ms())
@@ -146,6 +146,22 @@ pub async fn purge(
         for (storage, path) in &files {
             journal::will_remove(&mut tx, journal::Storage::parse(storage), path).await?;
         }
+        let versions: Vec<(String,)> =
+            sqlx::query_as("SELECT path FROM asset_versions WHERE asset_id = ?")
+                .bind(id)
+                .fetch_all(&mut *tx)
+                .await?;
+        for (path,) in &versions {
+            journal::will_remove(&mut tx, journal::Storage::Derived, path).await?;
+        }
+        sqlx::query("DELETE FROM asset_versions WHERE asset_id = ?")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("DELETE FROM ai_tasks WHERE asset_id = ?")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
         let copies: Vec<(String,)> =
             sqlx::query_as("SELECT path FROM mirror_files WHERE asset_id = ?")
                 .bind(id)

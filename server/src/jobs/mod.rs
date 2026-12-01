@@ -202,9 +202,17 @@ impl Workers {
             stream_height: config.jobs.stream_height.clamp(144, 2160),
             stream_kbps: config.jobs.stream_kbps.clamp(300, 50_000),
         });
-        let tasks = (0..workers)
+        let mut tasks: Vec<JoinHandle<()>> = (0..workers)
             .map(|_| tokio::spawn(work(context.clone(), wake.clone())))
             .collect();
+        // Editing with models: one task at a time, next to the other jobs.
+        let runner = Arc::new(crate::ai::tasks::Runner {
+            jobs: context.clone(),
+            config: config.ai.clone(),
+            store: crate::ai::store::Store::new(config.models_dir()),
+            sessions: crate::ai::onnx::Sessions::default(),
+        });
+        tasks.push(tokio::spawn(runner.run(wake.clone())));
         Ok(Self { wake, tasks })
     }
 

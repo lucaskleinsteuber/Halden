@@ -3,9 +3,11 @@
 //! small face model. Nothing here is advertised as "AI" in the apps: they are editing tools.
 
 pub mod catalog;
+pub mod edit;
 pub mod hardware;
 pub mod onnx;
 pub mod store;
+pub mod tasks;
 
 use self::catalog::Task;
 use crate::config::AiConfig;

@@ -11,7 +11,10 @@ use std::{
 use anyhow::{Context, Result};
 use ort::{
     environment::Environment,
-    session::{Session, builder::GraphOptimizationLevel},
+    session::{
+        Session,
+        builder::{AutoDevicePolicy, GraphOptimizationLevel},
+    },
 };
 
 /// Open sessions by model file. A session runs one image at a time.
@@ -40,6 +43,10 @@ impl Sessions {
             }
         };
         let session = Session::builder(environment)
+            .map_err(|e| anyhow::anyhow!("{e}"))?
+            // Never hand the model to Core ML on its own: compiling a big network for the
+            // Neural Engine can take forever. A graphics card is used only when asked for.
+            .with_auto_device(AutoDevicePolicy::PreferCPU)
             .map_err(|e| anyhow::anyhow!("{e}"))?
             .with_optimization_level(GraphOptimizationLevel::Level3)
             .map_err(|e| anyhow::anyhow!("{e}"))?

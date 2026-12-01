@@ -50,6 +50,10 @@ pub struct Asset {
     pub edit: Option<Value>,
     /// When it was hidden (out of the library, albums, map and shared links), or `null`.
     pub hidden_at: Option<i64>,
+    /// The version shown instead of the original (edited with a model), or `null`.
+    pub version_id: Option<String>,
+    /// Every version made with a model, oldest first (empty for most photos).
+    pub versions: Vec<crate::library::versions::Version>,
     pub files: Vec<AssetFile>,
     pub created_at: i64,
     pub updated_at: i64,
@@ -101,7 +105,7 @@ macro_rules! asset_columns {
          a.updated_at, a.seq, a.trashed_at, a.deleted_at, a.title, a.description, \
          a.edit_taken_at, a.edit_tz_offset_min, a.edit_latitude, a.edit_longitude, \
          a.edit_altitude, a.edit_location_source, a.location_hidden, a.capture_mode, \
-         a.burst_id, a.playback_json, a.edit_json, a.hidden_at"
+         a.burst_id, a.playback_json, a.edit_json, a.hidden_at, a.version_id, a.versions_json"
     };
 }
 pub(crate) use asset_columns;
@@ -144,6 +148,8 @@ pub(crate) struct AssetRow {
     pub playback_json: Option<String>,
     pub edit_json: Option<String>,
     pub hidden_at: Option<i64>,
+    pub version_id: Option<String>,
+    pub versions_json: Option<String>,
 }
 
 impl AssetRow {
@@ -224,6 +230,12 @@ impl AssetRow {
                 .as_deref()
                 .and_then(|json| serde_json::from_str(json).ok()),
             hidden_at: self.hidden_at,
+            version_id: self.version_id,
+            versions: self
+                .versions_json
+                .as_deref()
+                .and_then(|json| serde_json::from_str(json).ok())
+                .unwrap_or_default(),
             files,
             created_at: self.created_at,
             updated_at: self.updated_at,
@@ -440,7 +452,9 @@ pub async fn stored_file_by_hash(
 ) -> Result<Option<StoredFile>, sqlx::Error> {
     sqlx::query_as(
         "SELECT storage, path, mime, sha256, size FROM asset_files \
-         WHERE user_id = ? AND sha256 = ? LIMIT 1",
+         WHERE user_id = ?1 AND sha256 = ?2 \
+         UNION ALL SELECT 'derived', path, mime, sha256, size FROM asset_versions \
+         WHERE user_id = ?1 AND sha256 = ?2 LIMIT 1",
     )
     .bind(user_id)
     .bind(sha256)
@@ -547,11 +561,13 @@ pub async fn original_with_hash(
 
 /// How many other files point at this derived path (thumbnails are shared by content).
 pub async fn derived_path_users(db: &Db, path: &str) -> Result<i64, sqlx::Error> {
-    let (count,): (i64,) =
-        sqlx::query_as("SELECT count(*) FROM asset_files WHERE storage = 'derived' AND path = ?")
-            .bind(path)
-            .fetch_one(db.read())
-            .await?;
+    let (count,): (i64,) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM asset_files WHERE storage = 'derived' AND path = ?1) \
+                  + (SELECT count(*) FROM asset_versions WHERE path = ?1)",
+    )
+    .bind(path)
+    .fetch_one(db.read())
+    .await?;
     Ok(count)
 }
 

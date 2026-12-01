@@ -252,6 +252,17 @@ pub fn router(state: AppState) -> Router {
                 .delete(folders::delete),
         )
         .route("/api/v1/ai", get(ai::overview))
+        .route("/api/v1/ai/tasks", get(ai::tasks))
+        .route(
+            "/api/v1/ai/tasks/{id}",
+            get(ai::task).delete(ai::cancel_task),
+        )
+        .route("/api/v1/assets/{id}/ai", post(ai::edit))
+        .route("/api/v1/assets/{id}/version", put(ai::show_version))
+        .route(
+            "/api/v1/assets/{id}/versions/{version}",
+            delete(ai::remove_version),
+        )
         .route("/api/v1/ai/models", post(ai::install))
         .route("/api/v1/ai/models/custom", post(ai::add_custom))
         .route("/api/v1/ai/models/{id}", delete(ai::remove))

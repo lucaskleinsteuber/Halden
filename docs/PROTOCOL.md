@@ -621,6 +621,30 @@ Files are downloaded over https and checked against their SHA-256 before they ar
 - `DELETE /ai/models/{id}` (owners): removes a model and its files, `204`; `404` if it isn't
   installed.
 
+### Editing a photo with a model
+
+- `POST /assets/{id}/ai` `{"task": "background" | "erase" | "prompt", ...}`: `202` with the task.
+  - `background`: optional `"backdrop": {"kind": "transparent"}` (standard, a PNG),
+    `{"kind": "color", "red", "green", "blue"}` or `{"kind": "blurred"}` (JPEGs).
+  - `erase`: `"mask"`: a PNG (base64, at most 160 KB), white where to fill in; any size, it is
+    stretched over the photo.
+  - `prompt`: `"prompt"`: what to do (1 to 1000 characters), optional `"mask"`.
+  - `404` for an unknown photo, `422` for a video or a bad request, `409` when no model is
+    installed for the task or editing is turned off.
+- The task: `{"id", "assetId", "task", "state": "queued" | "running" | "done" | "failed" |
+  "cancelled", "progress": 0..1, "error", "versionId", "createdAt", "updatedAt"}`.
+  `GET /ai/tasks` (the last week's, newest first), `GET /ai/tasks/{id}`, `DELETE /ai/tasks/{id}`
+  (stops it; `204`). One task runs at a time; tasks survive a restart.
+- What a task makes is a **version** of the photo; the original never changes. The asset object
+  has `versions` (oldest first: `{"id", "kind", "prompt", "model", "sha256", "size",
+  "mimeType", "width", "height", "createdAt"}`, the file at `/files/{sha256}`) and `versionId`,
+  the version shown (`null`: the original). A new version is shown at once.
+  Every version file carries the IPTC `DigitalSourceType`
+  `compositeWithTrainedAlgorithmicMedia` in its XMP ("edited with AI").
+- `PUT /assets/{id}/version` `{"versionId": "<id>" | null}`: which one is shown; answers with
+  the asset. `DELETE /assets/{id}/versions/{version}`: removes one (`204`); the original is
+  shown again if it was the one shown.
+
 Which model a task uses is a setting (`ai.background_model`, `ai.erase_model`,
 `ai.prompt_model`, `ai.faces_model`; empty: the suggested one), as is `ai.enabled`.
 

@@ -89,7 +89,7 @@ pub async fn run(ctx: &JobContext, job: &Job) -> Result<(), String> {
 }
 
 /// The original as an image, upright.
-async fn decode(
+pub(crate) async fn decode(
     ctx: &JobContext,
     path: &Path,
     media: MediaType,
