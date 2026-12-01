@@ -145,7 +145,13 @@ final class RealServer: @unchecked Sendable {
 
     deinit {
         process.terminate()
-        process.waitUntilExit()
+        // Not `waitUntilExit()`: it waits for a run-loop notice that can get lost, and then
+        // hangs although the server has long ended.
+        let pid = process.processIdentifier
+        for _ in 0..<200 where process.isRunning {
+            usleep(25_000)
+        }
+        if process.isRunning { kill(pid, SIGKILL) }
         try? FileManager.default.removeItem(at: folder)
     }
 }

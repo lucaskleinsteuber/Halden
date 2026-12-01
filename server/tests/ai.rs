@@ -699,3 +699,76 @@ async fn editing_by_text_runs_the_image_program() {
     assert_eq!(version["width"], 1600, "full size");
     api.stop().await;
 }
+
+/// With a real image model (`HALDEN_TEST_MODELS` with qwen-image-2.1-16gb, `HALDEN_TEST_IMAGEGEN`
+/// = a stable-diffusion.cpp `sd-cli`, `HALDEN_TEST_FACES` for the photo): a photo edited by
+/// text, end to end; the result is kept in `HALDEN_TEST_OUT` to look at.
+#[tokio::test]
+async fn real_editing_by_text() {
+    let (Some(models), Some(program), Some(photos)) = (
+        std::env::var_os("HALDEN_TEST_MODELS"),
+        std::env::var_os("HALDEN_TEST_IMAGEGEN"),
+        std::env::var_os("HALDEN_TEST_FACES"),
+    ) else {
+        return;
+    };
+    let models = std::path::PathBuf::from(models);
+    let api = Api::start_with(|config| {
+        config.ai.models_dir = Some(models);
+        config.ai.imagegen = Some(program.into());
+        config.ai.prompt_model = "qwen-image-2.1-16gb".into();
+        config.ai.faces = false;
+    })
+    .await;
+    api.add_user("lucas", LUCAS_PASSWORD, Role::Owner).await;
+    let lucas = api.token("lucas", LUCAS_PASSWORD, iphone()).await;
+    let photo = Uuid::new_v4().to_string();
+    let crew = std::fs::read(std::path::Path::new(&photos).join("Apollo_11_Crew.jpg")).unwrap();
+    api.upload(&lucas, &photo, &crew, "image/jpeg", json!({}))
+        .await;
+    let started = std::time::Instant::now();
+    let queued = api
+        .post(
+            &format!("/api/v1/assets/{photo}/ai"),
+            Some(&lucas),
+            json!({ "task": "prompt", "prompt": "Make the three astronauts' suits bright red." }),
+        )
+        .await;
+    assert_eq!(queued.status, 202, "{:?}", queued.body);
+    let id = queued.body["id"].as_str().unwrap().to_owned();
+    let mut task = Value::Null;
+    for _ in 0..3600 {
+        task = api
+            .get(&format!("/api/v1/ai/tasks/{id}"), &lucas)
+            .await
+            .body;
+        if !matches!(task["state"].as_str(), Some("queued" | "running")) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    }
+    println!("EDIT took {:?}: {task}", started.elapsed());
+    assert_eq!(task["state"], "done", "{task}");
+    let asset = api
+        .get(&format!("/api/v1/assets/{photo}"), &lucas)
+        .await
+        .body;
+    let version = &asset["versions"][0];
+    let file = api
+        .http
+        .get(api.url(&format!(
+            "/api/v1/files/{}",
+            version["sha256"].as_str().unwrap()
+        )))
+        .bearer_auth(&lucas)
+        .send()
+        .await
+        .unwrap()
+        .bytes()
+        .await
+        .unwrap();
+    if let Some(out) = std::env::var_os("HALDEN_TEST_OUT") {
+        std::fs::write(std::path::Path::new(&out).join("edited.jpg"), &file).unwrap();
+    }
+    api.stop().await;
+}

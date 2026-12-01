@@ -6,10 +6,12 @@ The server and the iPhone app have version numbers of their own (semantic versio
 from 0.1.0 on 25.11.2026; a heading names the versions released that day. Everything before is
 part of the first versions.
 
-## 01.12.2026
+## 01.12.2026 – Server 0.3.0, App 0.4.0
 
 ### Fixed
 
+- HaldenKit's tests against the real server no longer hang now and then when stopping it
+  (Foundation's `waitUntilExit` can miss the notice that the server ended).
 - The server image didn't start after ONNX Runtime came in: the library `ort` downloads needs
   glibc 2.43, newer than Debian's and Ubuntu's; it is now loaded at run time from Microsoft's
   build instead (see above). The Docker smoke test shows the container's log when it fails.
@@ -61,6 +63,22 @@ part of the first versions.
 - Settings › Photo Editing Models (owners): the server's hardware, the suggested models rated
   for it, installing with progress, removing.
 - `POST /api/v1/assets/{id}/versions`: a version made on a phone, credited like the server's.
+- Faces and people (round 5, part E5): the server looks for faces in every photo between
+  editing tasks (YuNet at two sizes in 640-pixel tiles, turned when nothing shows, landmark
+  checks against look-alikes) and groups them by person (SFace); the small face model is built
+  in and fetches itself. Albums › People and a page per person: name, merge ("same person
+  as…"), hide, "not this person". `/api/v1/people`, `/api/v1/faces`,
+  `/api/v1/assets/{id}/faces`; setting `ai.faces`. On 14 test photos 66 faces found where Apple
+  Vision found 48 (`docs/AI_EDITING.md`).
+- Describing a change in words (round 5, part E3): Retouch › Describe ("make her dress
+  yellow"), optionally only where painted. The server runs `halden-imagegen`
+  (stable-diffusion.cpp, MIT, built for every processor variant and shipped with the release)
+  and carries only what changed back into the full-size photo. Suggested models: Qwen Image 2.1
+  for 8, 16, 24, 32 and 64 GB of memory (Qwen Research License); any other model
+  stable-diffusion.cpp runs can be added. Big image models on small processors (4 threads or
+  fewer, no graphics card) are rated "too slow". Settings `ai.imagegen`,
+  `ai.prompt_timeout_minutes`.
+- `docs/AI_EDITING.md`: what the tools do, which model for which computer, how it runs.
 - Model downloads try again by themselves (up to eight times, going on where they stopped)
   when the connection stalls.
 - Tests: editing with the real models end to end (cut out, erase, the AI credit in the file,

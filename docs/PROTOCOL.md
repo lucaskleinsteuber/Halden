@@ -628,7 +628,9 @@ Files are downloaded over https and checked against their SHA-256 before they ar
     `{"kind": "color", "red", "green", "blue"}` or `{"kind": "blurred"}` (JPEGs).
   - `erase`: `"mask"`: a PNG (base64, at most 160 KB), white where to fill in; any size, it is
     stretched over the photo.
-  - `prompt`: `"prompt"`: what to do (1 to 1000 characters), optional `"mask"`.
+  - `prompt`: `"prompt"`: what to do (1 to 1000 characters), optional `"mask"` (only that part
+    changes). Runs `halden-imagegen` with the model's files; only what the model changed is
+    carried back into the full-size photo.
   - `404` for an unknown photo, `422` for a video or a bad request, `409` when no model is
     installed for the task or editing is turned off.
 - The task: `{"id", "assetId", "task", "state": "queued" | "running" | "done" | "failed" |
@@ -651,6 +653,23 @@ Files are downloaded over https and checked against their SHA-256 before they ar
 
 Which model a task uses is a setting (`ai.background_model`, `ai.erase_model`,
 `ai.prompt_model`, `ai.faces_model`; empty: the suggested one), as is `ai.enabled`.
+
+## People
+
+Faces the server found (see `docs/AI_EDITING.md`), grouped by person. A face:
+`{"id", "assetId", "personId" | null, "x", "y", "width", "height" (fractions of the photo),
+"manual"}`.
+
+- `GET /people` (`?hidden=true` with hidden ones): `{"people": [{"id", "name" | null, "hidden",
+  "photoCount", "cover": face | null, "updatedAt"}]}`, named first, then by photos.
+- `GET /people/{id}`: `{"id", "assetIds": [...newest first]}`.
+- `PATCH /people/{id}` `{"name": "…" | null, "hidden": bool, "coverFaceId": "…" | null}`: `204`.
+- `POST /people/{id}/merge` `{"from": [ids]}`: those people were this one; `204`.
+- `GET /assets/{id}/faces`: `{"faces": [...]}`.
+- `PUT /faces/{id}` `{"personId": "…" | null}`: who it is; `null` means "this is not who it was
+  given to" (never given to them again). Set by hand, it stays.
+- `POST /faces` `{"assetId", "x", "y", "width", "height", "personId" | "name"}`: a face the
+  finder missed; `201` with the face.
 
 ## Shared links
 
