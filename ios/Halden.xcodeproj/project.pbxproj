@@ -72,6 +72,7 @@
 		C5BEB796768D84CB9050598F /* Viewer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B4EC6EBA149179462421878 /* Viewer.swift */; };
 		C6AFB2293034193EB3EE4E0D /* StylePadView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA8660C88F0141F53D2DF344 /* StylePadView.swift */; };
 		C6F2BAB2216CDFB906390167 /* HaldenApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C56DCD1A8AC3F879F869CCE /* HaldenApp.swift */; };
+		C7722581F668CA9CBC2C80DA /* HiddenView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B58A59D75112E7A1451FB53 /* HiddenView.swift */; };
 		C87619A9E2728B46FBADC85E /* Tabs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0EBFF35F8FF61BA023B3B43B /* Tabs.swift */; };
 		CEBE1A5EF7A9F55C7DFE858A /* HaldenWatchUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A16B99D52077D8050836F7EE /* HaldenWatchUITests.swift */; };
 		D02EC56937064A49FA03124A /* AccountViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9042D37089100C0A5DBF4C6 /* AccountViews.swift */; };
@@ -173,6 +174,7 @@
 
 /* Begin PBXFileReference section */
 		03A0B903E3DD0F9A06FFCC70 /* LiveScopesOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveScopesOverlay.swift; sourceTree = "<group>"; };
+		0B58A59D75112E7A1451FB53 /* HiddenView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HiddenView.swift; sourceTree = "<group>"; };
 		0E09071DF9BF3412A74CE12D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		0EBFF35F8FF61BA023B3B43B /* Tabs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tabs.swift; sourceTree = "<group>"; };
 		0F17118A2396C5FD041B1729 /* NetworkWatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkWatcher.swift; sourceTree = "<group>"; };
@@ -346,6 +348,7 @@
 				20E7E327CD3E758EB9FBEAC9 /* CameraView.swift */,
 				85A51E84868B0B63EAA041C2 /* CinematicEditorView.swift */,
 				F69A0135F96B9BBFE1F20138 /* EditView.swift */,
+				0B58A59D75112E7A1451FB53 /* HiddenView.swift */,
 				B5DE17A5A6B072AE573A3107 /* LibraryGrid.swift */,
 				704F616C4017148E39E611D5 /* LivePhotoEffectSheet.swift */,
 				CF10462761DAD01DC9A3FAFA /* MapLibraryView.swift */,
@@ -724,6 +727,7 @@
 				E14DD68941D58D824A8EA46A /* EditView.swift in Sources */,
 				C6F2BAB2216CDFB906390167 /* HaldenApp.swift in Sources */,
 				8800407D0E22C4C406120ED8 /* HaldenShortcuts.swift in Sources */,
+				C7722581F668CA9CBC2C80DA /* HiddenView.swift in Sources */,
 				EDA52E14D29175AC77C0C1F2 /* LevelOverlay.swift in Sources */,
 				1A3071743BB7165FCFE51777 /* LibraryGrid.swift in Sources */,
 				AA82230915F831C6D9D65998 /* LivePhotoEffectSheet.swift in Sources */,

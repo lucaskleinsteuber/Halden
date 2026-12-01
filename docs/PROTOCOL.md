@@ -368,7 +368,10 @@ finished before (a finished upload stays stored).
 ```
 
 `takenAtSource` is `client`, `exif` or `upload`; `location.source` is `client` or `exif`. `seq`
-changes with every change to the asset. `captureMode` is `slowmo`, `timelapse`, `cinematic`, `spatial` or `null`;
+changes with every change to the asset. `captureMode` is, for videos, `slowmo`, `timelapse`,
+`cinematic`, `spatial` or `screen_recording`, for photos `selfie`, `panorama` or `screenshot`,
+else `null` (sent by the phone in the upload's metadata; other values are dropped);
+`hiddenAt` is when the photo was hidden, or `null` (see `POST /assets/hidden`);
 `burstId` is the shared burst identifier for photos shot in a burst (otherwise `null`);
 `playback` is the slow part of a slow-motion video (see `PATCH`) or `null` to play it as
 recorded.
@@ -438,6 +441,13 @@ and never changes the file. `null` goes back to the original. Version 1 fields: 
 
 The asset object carries it as `edit`. `restore: ["takenAt", "location"]`
 drops corrections and shows the originals again. Answers with the asset.
+
+### `POST /assets/hidden`
+
+`{"ids": [...], "hidden": true | false}` (at most 1000 ids): hides photos (they leave the
+library, albums, the map, "without location" and shared links on every device; only the Hidden
+view shows them) or shows them again. Answers `{"changed": n}`; unknown ids are skipped. The same
+works for one photo with `PATCH /assets/{id}` `{"hidden": true}`.
 
 ### `POST /assets/location`
 
@@ -560,6 +570,27 @@ deleted for good, they leave every album.
   skipped. Answers with the album.
 
 Other accounts' albums answer `404`.
+
+An album also has `folderId` (`null` at the top); `PATCH /albums/{id}` `{"folderId": "<id>" |
+null}` moves it (`422` for a folder that isn't the account's).
+
+### Album folders
+
+Folders hold albums and other folders (at most 16 levels deep). They sync like albums
+(`albumFolders` in `GET /sync`, deleted ones with `deletedAt`).
+
+```json
+{ "id": "…", "name": "Trips", "parentId": null, "sortOrder": 0, "createdAt": …,
+  "updatedAt": …, "seq": 1050, "deletedAt": null }
+```
+
+- `GET /album-folders`: `{"folders": [...]}`.
+- `POST /album-folders` `{"id": "<uuid, optional>", "name", "parentId": "<id>" | null}`: `201`,
+  or `200` with the folder already there; `409` when another account has the id, `422` for a
+  parent that doesn't exist or is too deep.
+- `GET /album-folders/{id}`, `PATCH /album-folders/{id}` `{"name", "parentId", "sortOrder"}`
+  (`422` when it would go into itself or a folder inside it), `DELETE /album-folders/{id}`
+  (`204`; the albums and folders in it move up one level).
 
 ## Models for editing and faces
 

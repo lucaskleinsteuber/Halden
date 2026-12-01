@@ -34,7 +34,7 @@ public actor Uploader {
         asset.backedUp = false
         asset.durationMs = metadata.durationMs
         asset.origin = origin
-        asset.captureMode = kind == "video" ? metadata.captureMode : nil
+        asset.captureMode = metadata.captureMode
         asset.burstId = kind == "photo" ? metadata.burstId : nil
         if let place = metadata.location {
             asset.latitude = place.latitude

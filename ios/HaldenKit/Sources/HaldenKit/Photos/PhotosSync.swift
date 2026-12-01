@@ -168,6 +168,9 @@ public actor PhotosSync {
             takenAt: item.creationDate.map { Int64(($0.timeIntervalSince1970 * 1000).rounded()) },
             timeZoneOffsetMinutes: nil, timeZone: nil, location: item.location ?? estimated, width: item.width,
             height: item.height, durationMs: item.durationMs, originalFilename: main.originalFilename)
+        metadata.captureMode =
+            item.isScreenshot
+            ? "screenshot" : item.isScreenRecording ? "screen_recording" : item.isPanorama ? "panorama" : nil
         if let date = item.creationDate {
             // Apple Photos keeps the moment, not the zone: the zone of this iPhone then.
             metadata.timeZoneOffsetMinutes = TimeZone.current.secondsFromGMT(for: date) / 60

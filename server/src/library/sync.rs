@@ -11,6 +11,7 @@ use crate::{
     library::{
         albums::{self, Album},
         assets::{self, Asset, AssetRow, asset_columns},
+        folders::{self, Folder},
     },
 };
 
@@ -23,6 +24,8 @@ pub struct SyncPage {
     pub assets: Vec<Asset>,
     /// Albums changed in the same range (deleted ones with `deletedAt`).
     pub albums: Vec<Album>,
+    /// Album folders changed in the same range (deleted ones with `deletedAt`).
+    pub album_folders: Vec<Folder>,
     /// Ask with `since` = this next time.
     pub next_since: i64,
     /// More changes are waiting; ask again right away.
@@ -51,6 +54,7 @@ pub async fn changes(
         return Ok(SyncPage {
             assets: Vec::new(),
             albums: Vec::new(),
+            album_folders: Vec::new(),
             next_since: 0,
             has_more: true,
             reset_required: true,
@@ -71,11 +75,14 @@ pub async fn changes(
     .await?;
     let mut album_rows =
         albums::changed_since(&mut tx, user_id, since, i64::from(limit) + 1).await?;
-    // Assets and albums share one counter: the page is the `limit` lowest numbers of both.
+    let mut folder_rows =
+        folders::changed_since(&mut tx, user_id, since, i64::from(limit) + 1).await?;
+    // Assets, albums and folders share one counter: the page is the `limit` lowest numbers.
     let mut seqs: Vec<i64> = rows
         .iter()
         .map(|row| row.seq)
         .chain(album_rows.iter().map(|row| row.seq))
+        .chain(folder_rows.iter().map(|row| row.seq))
         .collect();
     seqs.sort_unstable();
     let has_more = seqs.len() > limit as usize;
@@ -86,12 +93,14 @@ pub async fn changes(
     };
     rows.retain(|row| row.seq <= last);
     album_rows.retain(|row| row.seq <= last);
+    folder_rows.retain(|row| row.seq <= last);
     let assets = assets::with_files(&mut *tx, rows).await?;
     let albums = albums::with_assets(&mut *tx, album_rows).await?;
     tx.commit().await?;
     Ok(SyncPage {
         assets,
         albums,
+        album_folders: folder_rows,
         next_since: last,
         has_more,
         reset_required: false,
@@ -106,7 +115,8 @@ pub async fn purge_tombstones(db: &Db, days: u32, now: i64) -> Result<u64, sqlx:
     let (highest,): (Option<i64>,) = sqlx::query_as(
         "SELECT max(seq) FROM (\
              SELECT seq FROM assets WHERE deleted_at IS NOT NULL AND deleted_at < ?1 \
-             UNION ALL SELECT seq FROM albums WHERE deleted_at IS NOT NULL AND deleted_at < ?1)",
+             UNION ALL SELECT seq FROM albums WHERE deleted_at IS NOT NULL AND deleted_at < ?1 \
+             UNION ALL SELECT seq FROM album_folders WHERE deleted_at IS NOT NULL AND deleted_at < ?1)",
     )
     .bind(cutoff)
     .fetch_one(&mut *tx)
@@ -120,6 +130,10 @@ pub async fn purge_tombstones(db: &Db, days: u32, now: i64) -> Result<u64, sqlx:
         .await?
         .rows_affected();
     sqlx::query("DELETE FROM albums WHERE deleted_at IS NOT NULL AND deleted_at < ?")
+        .bind(cutoff)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("DELETE FROM album_folders WHERE deleted_at IS NOT NULL AND deleted_at < ?")
         .bind(cutoff)
         .execute(&mut *tx)
         .await?;

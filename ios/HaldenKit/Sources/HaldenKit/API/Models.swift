@@ -124,6 +124,8 @@ public struct Asset: Codable, Sendable, Equatable {
     public var playback: SlowMotion?
     /// Light, colour, crop and trim as set by hand; the original stays as it is.
     public var edit: EditRecipe?
+    /// When it was hidden, or `nil`.
+    public var hiddenAt: Int64?
 
     public func file(_ role: String) -> AssetFile? {
         files.first { $0.role == role }
@@ -135,6 +137,8 @@ public struct SyncPage: Codable, Sendable {
     public var assets: [Asset]
     /// Albums changed in the same range (older servers send none).
     public var albums: [Album]?
+    /// Album folders changed in the same range (older servers send none).
+    public var albumFolders: [AlbumFolder]?
     public var nextSince: Int64
     public var hasMore: Bool
     public var resetRequired: Bool?

@@ -25,6 +25,7 @@ public actor Syncer {
                 try await database.writer.write { db in
                     try db.execute(sql: "DELETE FROM asset WHERE localFile IS NULL")
                     try db.execute(sql: "DELETE FROM album")
+                    try db.execute(sql: "DELETE FROM albumFolder")
                 }
                 server.syncSince = 0
                 try database.save(server: server)
@@ -41,6 +42,10 @@ public actor Syncer {
                 let waitingAlbums = try Actions.waitingAlbumIds(db)
                 for album in page.albums ?? [] {
                     try Self.merge(album, into: db, waiting: waitingAlbums)
+                }
+                let waitingFolders = try Actions.waitingFolderIds(db)
+                for folder in page.albumFolders ?? [] {
+                    try Self.merge(folder, into: db, waiting: waitingFolders)
                 }
                 try db.execute(sql: "UPDATE server SET syncSince = ?", arguments: [next])
             }
@@ -84,6 +89,8 @@ public actor Syncer {
         local.burstId = asset.burstId ?? local.burstId
         local.playback = asset.playback
         local.edit = asset.edit
+        local.hiddenAt = asset.hiddenAt
+        local.lens = asset.camera?.lens ?? local.lens
         local.streamSha256 = asset.file("stream")?.sha256 ?? local.streamSha256
         local.liveEffectSha256 = asset.file("live_effect")?.sha256
         local.liveEffectMime = asset.file("live_effect")?.mimeType

@@ -105,7 +105,7 @@
                     verticalAccuracy: place.verticalAccuracy >= 0 ? place.verticalAccuracy : nil,
                     heading: place.course >= 0 ? place.course : nil)
             }
-            return PhotoItem(
+            var item = PhotoItem(
                 localIdentifier: asset.localIdentifier, kind: kind,
                 isLivePhoto: asset.mediaSubtypes.contains(.photoLive),
                 isScreenshot: asset.mediaSubtypes.contains(.photoScreenshot),
@@ -113,6 +113,8 @@
                 creationDate: asset.creationDate,
                 location: location, width: asset.pixelWidth, height: asset.pixelHeight,
                 durationMs: kind == .video ? Int64((asset.duration * 1000).rounded()) : nil)
+            item.isPanorama = asset.mediaSubtypes.contains(.photoPanorama)
+            return item
         }
 
         public func export(_ item: PhotoItem, into folder: URL) async throws -> [ExportedFile] {

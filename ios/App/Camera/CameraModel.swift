@@ -430,6 +430,7 @@ final class CameraModel {
             var metadata = Self.metadata(at: now, place: place)
             metadata.width = photo.width
             metadata.height = photo.height
+            metadata.captureMode = "panorama"
             keepPhoto?(photo, metadata)
         }
     }
@@ -586,6 +587,7 @@ final class CameraModel {
         metadata.width = photo.width
         metadata.height = photo.height
         metadata.burstId = burstId
+        if backend.state.side == .front { metadata.captureMode = "selfie" }
         keepPhoto?(photo, metadata)
         return true
     }
@@ -666,6 +668,7 @@ final class CameraModel {
             var metadata = Self.metadata(at: now, place: place)
             metadata.width = photo.width
             metadata.height = photo.height
+            if backend.state.side == .front { metadata.captureMode = "selfie" }
             keepPhoto?(photo, metadata)
         }
     }

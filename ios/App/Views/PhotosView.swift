@@ -12,6 +12,10 @@ struct PhotosView: View {
         case photoInAlbum(String, album: String)
         case mapGroup([String])
         case photoInGroup(String, group: [String])
+        case folder(String)
+        case mediaKind(MediaKind)
+        case hidden
+        case photoInHidden(String)
     }
 
     /// What the Photos tab shows.
@@ -36,7 +40,7 @@ struct PhotosView: View {
             Group {
                 switch section {
                 case .library: library
-                case .albums: AlbumsView { id in path.append(.album(id)) }
+                case .albums: AlbumsView { route in path.append(route) }
                 case .map:
                     MapLibraryView { ids in
                         path.append(ids.count == 1 ? .photoInGroup(ids[0], group: ids) : .mapGroup(ids))
@@ -83,6 +87,15 @@ struct PhotosView: View {
                 case .photoInGroup(let photo, let ids):
                     let wanted = Set(ids)
                     PhotoView(start: photo, assets: app.library.filter { wanted.contains($0.id) })
+                case .folder(let id):
+                    AlbumsView(folderId: id) { route in path.append(route) }
+                        .navigationTitle(app.folders.first { $0.id == id }?.name ?? "Folder")
+                case .mediaKind(let kind):
+                    MediaKindView(kind: kind) { photo, ids in path.append(.photoInGroup(photo, group: ids)) }
+                case .hidden:
+                    HiddenView { photo in path.append(.photoInHidden(photo)) }
+                case .photoInHidden(let photo):
+                    PhotoView(start: photo, assets: app.hiddenAssets())
                 }
             }
         }
@@ -169,6 +182,18 @@ struct PhotosView: View {
                     .disabled(selection.isEmpty)
                     .accessibilityLabel("Share a link to \(selection.count)")
                     .accessibilityIdentifier("link-chosen")
+                }
+                ToolbarSpacer(.flexible, placement: .bottomBar)
+                ToolbarItem(placement: .bottomBar) {
+                    Button {
+                        app.hide(Array(selection))
+                        self.selection = nil
+                    } label: {
+                        Image(systemName: "eye.slash")
+                    }
+                    .disabled(selection.isEmpty)
+                    .accessibilityLabel("Hide \(selection.count)")
+                    .accessibilityIdentifier("hide-chosen")
                 }
                 ToolbarSpacer(.flexible, placement: .bottomBar)
                 ToolbarItem(placement: .bottomBar) {

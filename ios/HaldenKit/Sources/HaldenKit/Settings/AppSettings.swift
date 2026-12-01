@@ -145,6 +145,8 @@ public struct AppSettings: Codable, Sendable, Equatable {
     public var keptManual: ManualSettings?
     /// Photos farther from home than this make a trip.
     public var tripKilometres = 50.0
+    /// The "Hidden" view asks for Face ID (or the passcode) first.
+    public var lockHidden = true
     /// Which copy of a video plays from the server.
     public var videoCopy = VideoCopy.automatic
     /// This iPhone makes the small copies of its videos (else the server does).
@@ -187,7 +189,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
             preserveExposure,
             keptExposureBias,
             preserveLivePhoto, preserveResolution, preserveMacro
-        case keepManualSettings, keptManual, tripKilometres, videoCopy, makeSmallCopies
+        case keepManualSettings, keptManual, tripKilometres, lockHidden, videoCopy, makeSmallCopies
         case locationAccuracyLimit, inaccurateLocation
         case locateScreenshots, screenshotPlaceMaxMinutes, locateScreenRecordings
         case importFromPhotos, saveToPhotos, syncDeletionsWithPhotos
@@ -265,6 +267,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         read(.keepManualSettings, into: &settings.keepManualSettings)
         read(.keptManual, into: &settings.keptManual)
         read(.tripKilometres, into: &settings.tripKilometres)
+        read(.lockHidden, into: &settings.lockHidden)
         read(.videoCopy, into: &settings.videoCopy)
         read(.makeSmallCopies, into: &settings.makeSmallCopies)
         read(.locationAccuracyLimit, into: &settings.locationAccuracyLimit)

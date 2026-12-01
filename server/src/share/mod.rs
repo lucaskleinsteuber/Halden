@@ -244,7 +244,7 @@ pub async fn revoke(db: &Db, user_id: &str, id: &str) -> Result<bool, sqlx::Erro
 }
 
 /// The photos a link shows now, newest first: the album's or the chosen ones, without those
-/// in the trash or deleted.
+/// in the trash, deleted or hidden.
 pub(crate) async fn shared_assets(
     db: &Db,
     share: &ShareRow,
@@ -253,14 +253,15 @@ pub(crate) async fn shared_assets(
         Some(album) => (
             "SELECT a.id, a.kind, coalesce(a.edit_taken_at, a.taken_at) FROM assets a \
              JOIN album_assets m ON m.asset_id = a.id \
-             WHERE m.album_id = ?1 AND a.user_id = ?2 AND a.trashed_at IS NULL AND a.deleted_at IS NULL \
+             WHERE m.album_id = ?1 AND a.user_id = ?2 AND a.trashed_at IS NULL \
+               AND a.deleted_at IS NULL AND a.hidden_at IS NULL \
              ORDER BY 3 DESC",
             album.clone(),
         ),
         None => (
             "SELECT a.id, a.kind, coalesce(a.edit_taken_at, a.taken_at) FROM assets a \
              WHERE a.id IN (SELECT value FROM json_each(?1)) AND a.user_id = ?2 \
-               AND a.trashed_at IS NULL AND a.deleted_at IS NULL \
+               AND a.trashed_at IS NULL AND a.deleted_at IS NULL AND a.hidden_at IS NULL \
              ORDER BY 3 DESC",
             share.asset_ids.clone().unwrap_or_else(|| "[]".into()),
         ),

@@ -72,6 +72,15 @@ struct PhotoView: View {
                             addingToAlbum = ChosenPhotos(ids: [current])
                         }
                         .accessibilityIdentifier("photo-add-to-album")
+                        if let asset {
+                            if asset.hiddenAt == nil {
+                                Button("Hide", systemImage: "eye.slash") { app.hide([current]) }
+                                    .accessibilityIdentifier("photo-hide")
+                            } else {
+                                Button("Unhide", systemImage: "eye") { app.unhide([current]) }
+                                    .accessibilityIdentifier("photo-unhide")
+                            }
+                        }
                     } label: {
                         if preparing { ProgressView() } else { Image(systemName: "square.and.arrow.up") }
                     }

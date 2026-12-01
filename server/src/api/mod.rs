@@ -8,6 +8,7 @@ mod auth;
 mod devices;
 mod error;
 mod extract;
+mod folders;
 mod library;
 mod manage;
 mod shares;
@@ -216,6 +217,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/uploads/{id}/complete", post(uploads::complete))
         .route("/api/v1/assets/check", post(assets::check))
         .route("/api/v1/assets/location", post(library::set_location))
+        .route("/api/v1/assets/hidden", post(library::set_hidden))
         .route("/api/v1/assets/trash", post(library::trash))
         .route("/api/v1/assets/restore", post(library::restore))
         .route("/api/v1/assets/delete", post(library::delete))
@@ -239,6 +241,16 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/shares", get(shares::list).post(shares::create))
         .route("/api/v1/shares/{id}", delete(shares::revoke))
         .route("/api/v1/albums", get(albums::list).post(albums::create))
+        .route(
+            "/api/v1/album-folders",
+            get(folders::list).post(folders::create),
+        )
+        .route(
+            "/api/v1/album-folders/{id}",
+            get(folders::get)
+                .patch(folders::change)
+                .delete(folders::delete),
+        )
         .route("/api/v1/ai", get(ai::overview))
         .route("/api/v1/ai/models", post(ai::install))
         .route("/api/v1/ai/models/custom", post(ai::add_custom))

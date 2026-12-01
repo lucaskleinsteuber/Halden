@@ -1669,4 +1669,59 @@ final class HaldenUITests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(grid.cells["photo-\(id)"].waitForExistence(timeout: 10), "restored cleanly to library")
     }
+
+    /// A photo is hidden from the library and shown again from Hidden; a folder is made and an
+    /// album moved into it; the media types list the videos.
+    @MainActor
+    func testHiddenFoldersAndMediaTypes() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-ui-testing-signed-in", "-ui-testing-library", "40", "-uitest-unlocked"]
+        app.launch()
+        let tabs = Tabs(app)
+        XCTAssertTrue(tabs.waitForExistence(timeout: 30))
+        tabs.buttons["Photos"].tap()
+        let grid = app.collectionViews["library-grid"]
+        XCTAssertTrue(grid.cells.element(boundBy: 0).waitForExistence(timeout: 20))
+        let first = grid.cells.element(boundBy: 0)
+        let hiddenId = first.identifier
+        app.buttons["select"].tap()
+        first.tap()
+        app.buttons["hide-chosen"].tap()
+        XCTAssertTrue(grid.cells[hiddenId].waitForNonExistence(timeout: 10), "gone from the library")
+        if app.buttons["select"].exists == false { app.buttons["Done"].firstMatch.tap() }
+
+        app.segmentedControls["photos-section"].buttons["Albums"].tap()
+        XCTAssertTrue(app.buttons["kind-videos"].waitForExistence(timeout: 10), "videos are a media type")
+        XCTAssertTrue(app.buttons["kind-bursts"].exists, "so are bursts")
+        app.buttons["hidden-album"].tap()
+        let hiddenGrid = app.collectionViews["library-grid"]
+        XCTAssertTrue(hiddenGrid.cells[hiddenId].waitForExistence(timeout: 10), "in Hidden")
+        app.buttons["select-hidden"].tap()
+        hiddenGrid.cells[hiddenId].tap()
+        app.buttons["unhide"].tap()
+        XCTAssertTrue(hiddenGrid.cells[hiddenId].waitForNonExistence(timeout: 10))
+        app.navigationBars.buttons.firstMatch.tap()
+
+        // A folder, and an album moved into it.
+        app.buttons["new-menu"].tap()
+        app.buttons["new-folder"].tap()
+        let name = app.alerts.textFields.firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.typeText("Trips")
+        app.alerts.buttons["Make"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["folder-Trips"].waitForExistence(timeout: 10), "the new folder")
+        app.buttons["new-menu"].tap()
+        app.buttons["new-album"].tap()
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.typeText("Italy")
+        app.alerts.buttons["Make"].firstMatch.tap()
+        let album = app.buttons["album-Italy"]
+        XCTAssertTrue(album.waitForExistence(timeout: 10))
+        album.press(forDuration: 1.2)
+        app.buttons["Move to folder…"].tap()
+        app.buttons["move-to-Trips"].tap()
+        XCTAssertTrue(album.waitForNonExistence(timeout: 10), "out of the top level")
+        app.buttons["folder-Trips"].tap()
+        XCTAssertTrue(app.buttons["album-Italy"].waitForExistence(timeout: 10), "inside the folder")
+    }
 }

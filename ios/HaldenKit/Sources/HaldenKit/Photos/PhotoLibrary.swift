@@ -14,6 +14,8 @@ public struct PhotoItem: Sendable, Equatable {
     public var isScreenshot: Bool
     /// Captured as a screen recording (no GPS of its own).
     public var isScreenRecording: Bool
+    /// A panorama.
+    public var isPanorama: Bool = false
     public var creationDate: Date?
     public var location: ClientLocation?
     public var width: Int

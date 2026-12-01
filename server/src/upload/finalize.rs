@@ -337,9 +337,7 @@ async fn record(
         .bind(exif_json(file))
         .bind(serde_json::to_string(client).ok())
         .bind(
-            client
-                .known_capture_mode()
-                .filter(|_| media.kind.as_str() == "video"),
+            client.known_capture_mode(media.kind.as_str()),
         )
         .bind(
             client

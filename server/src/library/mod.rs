@@ -5,6 +5,7 @@ pub mod albums;
 pub mod assets;
 pub mod derived;
 pub mod edits;
+pub mod folders;
 pub mod journal;
 pub mod metadata;
 pub mod paths;

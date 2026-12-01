@@ -242,6 +242,8 @@ pub struct Correction {
     pub playback: Option<Option<Playback>>,
     /// `Some(None)`: back to the original.
     pub edit: Option<Option<Value>>,
+    /// Hide it (true) or show it again (false).
+    pub hidden: Option<bool>,
     /// Drop corrections and show the original again: `takenAt` and/or `location`.
     pub restore: Vec<String>,
 }
@@ -296,6 +298,7 @@ impl Correction {
             && self.description.is_none()
             && self.playback.is_none()
             && self.edit.is_none()
+            && self.hidden.is_none()
             && self.restore.is_empty()
     }
 }
@@ -515,6 +518,16 @@ async fn apply(
             edit.clone().unwrap_or(Value::Null),
         )
         .await?;
+    }
+    if let Some(hidden) = correction.hidden
+        && hidden != row.hidden_at.is_some()
+    {
+        sqlx::query("UPDATE assets SET hidden_at = ? WHERE id = ?")
+            .bind(hidden.then(now_ms))
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        record(tx, id, device_id, "hidden", json!(!hidden), json!(hidden)).await?;
     }
     assets::touch(tx, id).await?;
     Ok(())
@@ -741,6 +754,7 @@ pub async fn without_location(
         "SELECT ",
         asset_columns!(),
         " FROM assets a WHERE a.user_id = ?1 AND a.trashed_at IS NULL AND a.deleted_at IS NULL \
+           AND a.hidden_at IS NULL \
            AND (a.location_hidden = 1 OR (a.edit_latitude IS NULL AND a.latitude IS NULL)) \
            AND (?2 IS NULL OR a.taken_at < ?2) \
          ORDER BY a.taken_at DESC LIMIT ?3"

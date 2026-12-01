@@ -95,7 +95,9 @@ pub struct ClientMetadata {
     pub duration_ms: Option<u64>,
     /// Shown in the app, never used for a path on the server.
     pub original_filename: Option<String>,
-    /// How a video was taken: `slowmo`, `timelapse`, `cinematic` or `spatial`. Other values are kept but not used.
+    /// How it was taken: videos `slowmo`, `timelapse`, `cinematic`, `spatial` or
+    /// `screen_recording`; photos `selfie`, `panorama` or `screenshot`. Other values are kept but
+    /// not used.
     pub capture_mode: Option<String>,
     /// Shared identifier for photos taken together in one burst.
     pub burst_id: Option<String>,
@@ -104,11 +106,16 @@ pub struct ClientMetadata {
 }
 
 impl ClientMetadata {
-    /// The capture mode, if the server knows it.
-    pub fn known_capture_mode(&self) -> Option<&str> {
-        self.capture_mode
-            .as_deref()
-            .filter(|mode| matches!(*mode, "slowmo" | "timelapse" | "cinematic" | "spatial"))
+    /// The capture mode, if the server knows it for this kind (`photo` or `video`).
+    pub fn known_capture_mode(&self, kind: &str) -> Option<&str> {
+        self.capture_mode.as_deref().filter(|mode| match kind {
+            "video" => matches!(
+                *mode,
+                "slowmo" | "timelapse" | "cinematic" | "spatial" | "screen_recording"
+            ),
+            "photo" => matches!(*mode, "selfie" | "panorama" | "screenshot"),
+            _ => false,
+        })
     }
 
     /// The burst identifier, if non-empty.

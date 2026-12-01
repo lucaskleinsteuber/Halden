@@ -95,9 +95,12 @@ pub struct AlbumChangeBody {
     #[serde(default, deserialize_with = "present")]
     cover_asset_id: Option<Option<String>>,
     sort_order: Option<i64>,
+    /// The folder it goes into; `null`: to the top.
+    #[serde(default, deserialize_with = "present")]
+    folder_id: Option<Option<String>>,
 }
 
-/// `PATCH /albums/{id}`: name, cover (`null`: the newest photo), place in the list.
+/// `PATCH /albums/{id}`: name, cover (`null`: the newest photo), place in the list, folder.
 pub async fn change(
     State(state): State<AppState>,
     auth: Auth,
@@ -117,6 +120,19 @@ pub async fn change(
             .transpose()?
             .map(|cover| cover.and_then(|ids| ids.into_iter().next())),
         sort_order: body.sort_order,
+        folder_id: match body.folder_id {
+            Some(Some(folder)) => {
+                let folder = album_id(&folder)?;
+                if super::folders::live(&state, &auth, &folder)
+                    .await?
+                    .is_none()
+                {
+                    return Err(ApiError::validation("There is no such folder."));
+                }
+                Some(Some(folder))
+            }
+            other => other.map(|_| None),
+        },
     };
     albums::change(state.db(), &auth.user.id, &album_id(&id)?, &change)
         .await?

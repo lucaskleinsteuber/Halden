@@ -206,6 +206,24 @@ public final class HaldenDatabase: Sendable {
                 t.add(column: "liveEffectMime", .text)
             }
         }
+        migrator.registerMigration("11: hidden photos, album folders") { db in
+            try db.alter(table: "asset") { t in
+                // When it was hidden: out of the library, albums and map; only "Hidden" shows it.
+                t.add(column: "hiddenAt", .integer)
+                // The lens as the file says it (finds selfies: "… front camera …").
+                t.add(column: "lens", .text)
+            }
+            try db.alter(table: "album") { t in
+                t.add(column: "folderId", .text)
+            }
+            try db.create(table: "albumFolder") { t in
+                t.primaryKey("id", .text)
+                t.column("name", .text).notNull()
+                t.column("parentId", .text)
+                t.column("sortOrder", .integer).notNull().defaults(to: 0)
+                t.column("createdAt", .integer).notNull()
+            }
+        }
         return migrator
     }
 }
@@ -269,6 +287,10 @@ public struct LocalAsset: Codable, Sendable, Equatable, Identifiable, FetchableR
     /// Rendered Live Photo effect (Loop/Bounce video or Long Exposure still) cached on the server.
     public var liveEffectSha256: String?
     public var liveEffectMime: String?
+    /// When it was hidden (out of the library, albums and map), or `nil`.
+    public var hiddenAt: Int64?
+    /// The lens as the file says it, from the server.
+    public var lens: String?
 
     public var isVideo: Bool { kind == "video" }
     public var isSlowMotion: Bool { isVideo && captureMode == "slowmo" }
@@ -393,6 +415,7 @@ extension HaldenDatabase {
             try db.execute(sql: "DELETE FROM action")
             try db.execute(sql: "DELETE FROM photosLink WHERE assetId NOT IN (SELECT id FROM asset)")
             try db.execute(sql: "DELETE FROM album")
+            try db.execute(sql: "DELETE FROM albumFolder")
         }
     }
 
@@ -406,11 +429,12 @@ extension HaldenDatabase {
         }
     }
 
-    /// What the grid shows: every photo that is neither in the trash nor deleted, newest first.
+    /// What the grid shows: every photo that is neither in the trash, deleted nor hidden, newest
+    /// first.
     public func library() throws -> [LocalAsset] {
         try writer.read { db in
             try LocalAsset
-                .filter(sql: "trashedAt IS NULL AND deletedAt IS NULL")
+                .filter(sql: "trashedAt IS NULL AND deletedAt IS NULL AND hiddenAt IS NULL")
                 .order(sql: "takenAt DESC, id")
                 .fetchAll(db)
         }

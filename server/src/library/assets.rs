@@ -39,7 +39,8 @@ pub struct Asset {
     pub camera: Option<Camera>,
     pub title: Option<String>,
     pub description: Option<String>,
-    /// How a video was taken: `slowmo` or `timelapse`; `null` for everything else.
+    /// How it was taken: `slowmo`, `timelapse`, `cinematic`, `spatial`, `screen_recording`,
+    /// `selfie`, `panorama` or `screenshot`; `null` for everything else.
     pub capture_mode: Option<String>,
     /// Shared identifier for photos taken together in a burst; `null` for standalone assets.
     pub burst_id: Option<String>,
@@ -47,6 +48,8 @@ pub struct Asset {
     pub playback: Option<Value>,
     /// The edit (light, colour, crop, trim) the apps apply; `null` for none.
     pub edit: Option<Value>,
+    /// When it was hidden (out of the library, albums, map and shared links), or `null`.
+    pub hidden_at: Option<i64>,
     pub files: Vec<AssetFile>,
     pub created_at: i64,
     pub updated_at: i64,
@@ -98,7 +101,7 @@ macro_rules! asset_columns {
          a.updated_at, a.seq, a.trashed_at, a.deleted_at, a.title, a.description, \
          a.edit_taken_at, a.edit_tz_offset_min, a.edit_latitude, a.edit_longitude, \
          a.edit_altitude, a.edit_location_source, a.location_hidden, a.capture_mode, \
-         a.burst_id, a.playback_json, a.edit_json"
+         a.burst_id, a.playback_json, a.edit_json, a.hidden_at"
     };
 }
 pub(crate) use asset_columns;
@@ -140,6 +143,7 @@ pub(crate) struct AssetRow {
     burst_id: Option<String>,
     pub playback_json: Option<String>,
     pub edit_json: Option<String>,
+    pub hidden_at: Option<i64>,
 }
 
 impl AssetRow {
@@ -219,6 +223,7 @@ impl AssetRow {
                 .edit_json
                 .as_deref()
                 .and_then(|json| serde_json::from_str(json).ok()),
+            hidden_at: self.hidden_at,
             files,
             created_at: self.created_at,
             updated_at: self.updated_at,

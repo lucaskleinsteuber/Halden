@@ -7,7 +7,7 @@ import GRDB
 /// sent again after a broken connection does nothing wrong.
 public struct Actions: Sendable {
     public enum Kind: String, Sendable {
-        case trash, restore, delete, correct, locate, album
+        case trash, restore, delete, correct, locate, album, folder, hide, unhide
     }
 
     /// How sending went.
@@ -215,6 +215,10 @@ public struct Actions: Sendable {
             _ = try await client.setLocation(action.assetIds, location)
         case .album:
             try await performAlbum(action, client: client)
+        case .folder:
+            try await performFolder(action, client: client)
+        case .hide: _ = try await client.setHidden(action.assetIds, hidden: true)
+        case .unhide: _ = try await client.setHidden(action.assetIds, hidden: false)
         case nil:
             break
         }

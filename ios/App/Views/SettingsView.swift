@@ -736,6 +736,10 @@ struct PlaceSettings: View {
                 } label: {
                     Explained("Trips", "Days with photos farther from home than this are suggested as trip albums.")
                 }
+                Toggle(isOn: app.setting(\.lockHidden)) {
+                    Explained("Lock Hidden", "The Hidden album asks for Face ID or the passcode first.")
+                }
+                .accessibilityIdentifier("lock-hidden")
             } footer: {
                 Text(
                     "Every photo keeps how precisely its place was known, its height and which way the camera looked. A place older than a minute is never used."

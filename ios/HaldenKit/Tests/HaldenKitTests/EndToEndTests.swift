@@ -607,6 +607,71 @@ struct EndToEndTests {
         #expect(try database.photos(inAlbum: rome).count == 2)
     }
 
+    /// Hidden photos and album folders made on one phone reach the server and another phone; a
+    /// deleted folder hands its albums up one level everywhere.
+    @Test func hiddenPhotosAndFoldersReachOtherPhones() async throws {
+        let server = try RealServer()
+        let info = try await server.ready()
+        let (connection, token) = try await Connector.login(
+            address: "127.0.0.1", port: server.port, fingerprint: info.fingerprint,
+            username: "lucas", password: RealServer.password,
+            device: DeviceDescription(name: "phone", platform: "ios", installationId: "install-e2e-hidden"))
+        let client = APIClient(
+            base: APIClient.base(address: "127.0.0.1", port: server.port)!, trust: .pinned(connection.fingerprint),
+            token: token)
+        let database = try HaldenDatabase()
+        try database.save(
+            server: StoredServer(serverId: connection.serverId, connection: connection, syncSince: 0, backup: nil))
+        let root = server.folder.appendingPathComponent("phone")
+        let files = try FileLocations(root: root, caches: root.appendingPathComponent("caches"))
+        var ids: [String] = []
+        for n in 0..<2 {
+            let id = UUID().uuidString.lowercased()
+            try noiseJPEG(at: files.original("h\(n).jpg"), seed: UInt32(n + 3) &* 2_654_435_761)
+            try Uploader.enqueue(
+                database: database, files: files, assetId: id, fileName: "h\(n).jpg", kind: "photo",
+                mimeType: "image/jpeg", metadata: UploadMetadata(takenAt: 1_795_443_730_000 + Int64(n)))
+            ids.append(id)
+        }
+        #expect(await Uploader(database: database, files: files, client: client).drain() == 2)
+
+        let actions = Actions(database: database)
+        try actions.hide([ids[0]])
+        #expect(try database.library().map(\.id) == [ids[1]], "gone from the library at once")
+        #expect(try database.hidden().map(\.id) == [ids[0]])
+        let trips = try actions.createFolder(named: "Trips")
+        let year = try actions.createFolder(named: "2026", in: trips)
+        let italy = try actions.createAlbum(named: "Italy", with: ids)
+        try actions.moveAlbum(italy, toFolder: year)
+        try actions.moveFolder(trips, into: year)  // into a folder inside it: nothing happens
+        #expect(try database.folder(trips)?.parentId == nil)
+        let top = try database.contents(ofFolder: nil)
+        #expect(top.folders.map(\.name) == ["Trips"] && top.albums.isEmpty)
+        #expect(try database.contents(ofFolder: year).albums.first?.count == 1, "the hidden photo isn't counted")
+        #expect(await actions.send(with: client) == .done)
+
+        let other = try HaldenDatabase()
+        try other.save(
+            server: StoredServer(serverId: connection.serverId, connection: connection, syncSince: 0, backup: nil))
+        try await Syncer(database: other, client: client).run()
+        #expect(try other.hidden().map(\.id) == [ids[0]])
+        #expect(try other.library().map(\.id) == [ids[1]])
+        #expect(try other.contents(ofFolder: trips).folders.map(\.name) == ["2026"])
+        #expect(try other.contents(ofFolder: year).albums.map(\.album.name) == ["Italy"])
+
+        // The other phone deletes "2026" and shows the photo again; this phone follows.
+        let otherActions = Actions(database: other)
+        try otherActions.deleteFolder(year)
+        try otherActions.unhide([ids[0]])
+        #expect(try other.contents(ofFolder: trips).albums.map(\.album.name) == ["Italy"])
+        #expect(await otherActions.send(with: client) == .done)
+        try await Syncer(database: database, client: client).run()
+        #expect(try database.folder(year) == nil)
+        #expect(try database.contents(ofFolder: trips).albums.map(\.album.name) == ["Italy"])
+        #expect(try database.hidden().isEmpty)
+        #expect(Set(try database.library().map(\.id)) == Set(ids))
+    }
+
     /// Two phones send the same photo; the second finishes while the first is halfway. When the
     /// first one's last piece arrives, the server says "duplicate", and the first phone's photo
     /// becomes the one that is already there.

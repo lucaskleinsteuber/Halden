@@ -22,6 +22,22 @@ part of the first versions.
 - Settings `ai.enabled`, `ai.models_dir`, `ai.{background,erase,prompt,faces}_model`,
   `ai.threads`, `ai.prompt_timeout_minutes`.
 - ONNX Runtime is built into the server (`ort`), ready for the small models.
+- Hidden photos (round 5, part E6): hide from the library selection or a photo's menu; they leave
+  the library, albums, the map, "without location" and shared links on every device and show
+  only in Albums › Utilities › Hidden, which asks for Face ID or the passcode first (Settings ›
+  Lock Hidden, on by default). Server: `hiddenAt` on assets, `POST /api/v1/assets/hidden`,
+  `"hidden"` in `PATCH /api/v1/assets/{id}`.
+- Folders for albums, inside each other (up to 16 levels): make, rename, move and delete them
+  (what was inside moves up one level), move albums into them; they sync to every device.
+  Server: `/api/v1/album-folders`, `folderId` on albums, `albumFolders` in the sync.
+- Media types in Albums: Videos, Selfies, Live Photos, Panoramas, Slo-mo, Time-lapse, Cinematic,
+  Bursts, Screenshots and Screen Recordings, each shown when there is at least one. Photos now
+  carry `captureMode` `selfie` (front camera), `panorama` or `screenshot`, videos also
+  `screen_recording` (from the camera and from Apple Photos); selfies are also found by the lens.
+- Albums › Utilities: Hidden and Recently Deleted.
+- Tests: hidden photos, folders and capture modes against the server; hiding and folders from
+  one phone to another (HaldenKit with the real server); media kinds; a UI test for hiding,
+  folders and media types.
 
 ## 27.11.2026 – App 0.3.0
 

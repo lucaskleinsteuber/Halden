@@ -31,6 +31,8 @@ final class AppModel {
     private(set) var libraryVersion = 0
     /// The albums, in their order, with their cover and size.
     private(set) var albums: [AlbumSummary] = []
+    /// The folders for albums.
+    private(set) var folders: [LocalFolder] = []
     /// Trips found in the photos, to keep as albums.
     private(set) var trips: [TripSuggestion] = []
     private(set) var settings: AppSettings
@@ -90,6 +92,7 @@ final class AppModel {
     private var observation: AnyDatabaseCancellable?
     private var uploadObservation: AnyDatabaseCancellable?
     private var albumObservation: AnyDatabaseCancellable?
+    private var folderObservation: AnyDatabaseCancellable?
     private var working: Task<Void, Never>?
     @ObservationIgnored private let tripFinder: TripFinder
     private var findingTrips: Task<Void, Never>?
@@ -260,7 +263,7 @@ final class AppModel {
             ValueObservation
             .tracking { db in
                 try LocalAsset
-                    .filter(sql: "trashedAt IS NULL AND deletedAt IS NULL")
+                    .filter(sql: "trashedAt IS NULL AND deletedAt IS NULL AND hiddenAt IS NULL")
                     .order(sql: "takenAt DESC, id")
                     .fetchAll(db)
             }
@@ -285,6 +288,13 @@ final class AppModel {
             .start(in: database.writer, scheduling: .async(onQueue: .main)) { _ in
             } onChange: { [weak self] albums in
                 MainActor.assumeIsolated { self?.albums = albums }
+            }
+        folderObservation =
+            ValueObservation
+            .tracking { db in try LocalFolder.order(sql: "sortOrder, name COLLATE NOCASE, id").fetchAll(db) }
+            .start(in: database.writer, scheduling: .async(onQueue: .main)) { _ in
+            } onChange: { [weak self] folders in
+                MainActor.assumeIsolated { self?.folders = folders }
             }
         uploadObservation =
             ValueObservation
@@ -665,6 +675,40 @@ final class AppModel {
     func removeFromAlbum(_ id: String, _ assetIds: [String]) {
         albumChange("changed") { try actions.removeFromAlbum(id, assetIds) }
     }
+
+    func moveAlbum(_ id: String, toFolder folderId: String?) {
+        albumChange("moved") { try actions.moveAlbum(id, toFolder: folderId) }
+    }
+
+    // MARK: Folders
+
+    /// The folders and albums directly in a folder (`nil`: the top).
+    func contents(ofFolder id: String?) -> (folders: [LocalFolder], albums: [AlbumSummary]) {
+        let id = id?.lowercased()
+        return (folders.filter { $0.parentId == id }, albums.filter { $0.album.folderId == id })
+    }
+
+    @discardableResult
+    func createFolder(named name: String, in parentId: String? = nil) -> String? {
+        var id: String?
+        albumChange("made") { id = try actions.createFolder(named: name, in: parentId) }
+        return id
+    }
+
+    func renameFolder(_ id: String, to name: String) { albumChange("renamed") { try actions.renameFolder(id, to: name) } }
+    func moveFolder(_ id: String, into parentId: String?) {
+        albumChange("moved") { try actions.moveFolder(id, into: parentId) }
+    }
+    func deleteFolder(_ id: String) { albumChange("deleted") { try actions.deleteFolder(id) } }
+
+    // MARK: Hidden
+
+    func hiddenAssets() -> [LocalAsset] {
+        (try? database.hidden()) ?? []
+    }
+
+    func hide(_ ids: [String]) { perform("hidden") { try $0.hide(ids) } }
+    func unhide(_ ids: [String]) { perform("shown again") { try $0.unhide(ids) } }
 
     /// A trip becomes an album.
     func keep(_ trip: TripSuggestion) {

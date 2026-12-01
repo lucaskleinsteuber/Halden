@@ -23,6 +23,8 @@ pub struct Album {
     pub name: String,
     pub cover_asset_id: Option<String>,
     pub sort_order: i64,
+    /// The folder it is in; `null` at the top.
+    pub folder_id: Option<String>,
     /// The photos in it, the most recently added first. Empty for a deleted album.
     pub asset_ids: Vec<String>,
     pub created_at: i64,
@@ -37,6 +39,7 @@ pub(crate) struct AlbumRow {
     name: String,
     cover_asset_id: Option<String>,
     sort_order: i64,
+    folder_id: Option<String>,
     created_at: i64,
     updated_at: i64,
     pub seq: i64,
@@ -45,7 +48,7 @@ pub(crate) struct AlbumRow {
 
 macro_rules! album_columns {
     () => {
-        "id, name, cover_asset_id, sort_order, created_at, updated_at, seq, deleted_at"
+        "id, name, cover_asset_id, sort_order, folder_id, created_at, updated_at, seq, deleted_at"
     };
 }
 
@@ -56,6 +59,8 @@ pub struct AlbumChange {
     /// `Some(None)`: the newest photo again.
     pub cover_asset_id: Option<Option<String>>,
     pub sort_order: Option<i64>,
+    /// `Some(None)`: to the top. The folder must be checked to be the account's first.
+    pub folder_id: Option<Option<String>>,
 }
 
 /// A name as it is kept: trimmed, not empty, not too long.
@@ -106,6 +111,7 @@ where
             name: row.name,
             cover_asset_id: row.cover_asset_id,
             sort_order: row.sort_order,
+            folder_id: row.folder_id,
             created_at: row.created_at,
             updated_at: row.updated_at,
             seq: row.seq,
@@ -226,6 +232,13 @@ pub async fn change(
     if let Some(cover) = &change.cover_asset_id {
         sqlx::query("UPDATE albums SET cover_asset_id = ? WHERE id = ?")
             .bind(cover)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+    }
+    if let Some(folder) = &change.folder_id {
+        sqlx::query("UPDATE albums SET folder_id = ? WHERE id = ?")
+            .bind(folder)
             .bind(id)
             .execute(&mut *tx)
             .await?;
@@ -359,6 +372,20 @@ pub(crate) async fn forget_asset(
         touch(tx, &album).await?;
     }
     Ok(())
+}
+
+/// Moves an album into a folder (`None`: to the top).
+pub(crate) async fn move_to(
+    tx: &mut SqliteConnection,
+    album_id: &str,
+    folder_id: Option<&str>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE albums SET folder_id = ? WHERE id = ?")
+        .bind(folder_id)
+        .bind(album_id)
+        .execute(&mut *tx)
+        .await?;
+    touch(tx, album_id).await
 }
 
 async fn touch(tx: &mut SqliteConnection, album_id: &str) -> Result<(), sqlx::Error> {

@@ -183,6 +183,8 @@ pub struct CorrectionBody {
     /// The edit the apps apply; `null` goes back to the original.
     #[serde(default, deserialize_with = "present")]
     edit: Option<Option<serde_json::Value>>,
+    /// Hide it (`true`) or show it again (`false`).
+    hidden: Option<bool>,
     /// Drop corrections: `["takenAt", "location"]`.
     #[serde(default)]
     restore: Vec<String>,
@@ -198,6 +200,7 @@ impl From<CorrectionBody> for Correction {
             description: body.description,
             playback: body.playback,
             edit: body.edit,
+            hidden: body.hidden,
             restore: body.restore,
         }
     }
@@ -252,6 +255,39 @@ pub async fn set_location(
         ..Correction::default()
     };
     correction.check().map_err(ApiError::validation)?;
+    let changed = edits::correct_many(
+        state.db(),
+        &auth.user.id,
+        &body.ids,
+        Some(&auth.device.id),
+        &correction,
+    )
+    .await?;
+    Ok(Json(Changed { changed }))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BulkHidden {
+    ids: Vec<String>,
+    hidden: bool,
+}
+
+/// `POST /assets/hidden`: hide many photos, or show them again.
+pub async fn set_hidden(
+    State(state): State<AppState>,
+    auth: Auth,
+    ApiJson(body): ApiJson<BulkHidden>,
+) -> Result<Json<Changed>, ApiError> {
+    if body.ids.len() > MAX_BULK_EDIT {
+        return Err(ApiError::validation(format!(
+            "At most {MAX_BULK_EDIT} ids per request."
+        )));
+    }
+    let correction = Correction {
+        hidden: Some(body.hidden),
+        ..Correction::default()
+    };
     let changed = edits::correct_many(
         state.db(),
         &auth.user.id,

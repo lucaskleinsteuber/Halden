@@ -9,6 +9,8 @@ public struct Album: Codable, Sendable, Equatable {
     public var sortOrder: Int
     /// The photos in it, the most recently added first.
     public var assetIds: [String]
+    /// The folder it is in; `nil` at the top.
+    public var folderId: String?
     public var seq: Int64
     public var deletedAt: Int64?
 }
@@ -21,6 +23,19 @@ public struct LocalAlbum: Codable, Sendable, Equatable, Identifiable, FetchableR
     public var coverAssetId: String?
     public var sortOrder: Int
     public var createdAt: Int64
+    /// The folder it is in; `nil` at the top.
+    public var folderId: String?
+
+    public init(
+        id: String, name: String, coverAssetId: String?, sortOrder: Int, createdAt: Int64, folderId: String? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.coverAssetId = coverAssetId
+        self.sortOrder = sortOrder
+        self.createdAt = createdAt
+        self.folderId = folderId
+    }
 }
 
 /// A photo in an album on this device.
@@ -35,7 +50,7 @@ public struct AlbumMember: Codable, Sendable, Equatable, FetchableRecord, Persis
 /// action's `assetIds`).
 public struct AlbumEdit: Codable, Sendable, Equatable {
     public enum Change: String, Codable, Sendable {
-        case create, rename, cover, order, add, remove, delete
+        case create, rename, cover, order, add, remove, delete, move
     }
 
     public var change: Change
@@ -43,6 +58,8 @@ public struct AlbumEdit: Codable, Sendable, Equatable {
     public var name: String?
     public var coverAssetId: String?
     public var sortOrder: Int?
+    /// For `move`: the folder it goes into; `nil`: to the top.
+    public var folderId: String?
 }
 
 /// What the album list shows: an album with how many photos it has and its cover.
@@ -69,12 +86,12 @@ extension HaldenDatabase {
                         db,
                         sql: """
                             SELECT count(*) FROM albumAsset JOIN asset ON asset.id = albumAsset.assetId
-                            WHERE albumAsset.albumId = ? AND asset.trashedAt IS NULL AND asset.deletedAt IS NULL
+                            WHERE albumAsset.albumId = ? AND asset.trashedAt IS NULL AND asset.deletedAt IS NULL AND asset.hiddenAt IS NULL
                             """, arguments: [album.id]) ?? 0
                 var cover: LocalAsset?
                 if let chosen = album.coverAssetId {
                     cover = try LocalAsset.filter(
-                        sql: "id = ? AND trashedAt IS NULL AND deletedAt IS NULL", arguments: [chosen]
+                        sql: "id = ? AND trashedAt IS NULL AND deletedAt IS NULL AND hiddenAt IS NULL", arguments: [chosen]
                     )
                     .fetchOne(db)
                 }
@@ -83,7 +100,7 @@ extension HaldenDatabase {
                         db,
                         sql: """
                             SELECT asset.* FROM asset JOIN albumAsset ON albumAsset.assetId = asset.id
-                            WHERE albumAsset.albumId = ? AND asset.trashedAt IS NULL AND asset.deletedAt IS NULL
+                            WHERE albumAsset.albumId = ? AND asset.trashedAt IS NULL AND asset.deletedAt IS NULL AND asset.hiddenAt IS NULL
                             ORDER BY asset.takenAt DESC LIMIT 1
                             """, arguments: [album.id])
                 }
@@ -99,7 +116,7 @@ extension HaldenDatabase {
                 db,
                 sql: """
                     SELECT asset.* FROM asset JOIN albumAsset ON albumAsset.assetId = asset.id
-                    WHERE albumAsset.albumId = ? AND asset.trashedAt IS NULL AND asset.deletedAt IS NULL
+                    WHERE albumAsset.albumId = ? AND asset.trashedAt IS NULL AND asset.deletedAt IS NULL AND asset.hiddenAt IS NULL
                     ORDER BY asset.takenAt DESC, asset.id
                     """, arguments: [id.lowercased()])
         }
@@ -122,7 +139,7 @@ extension Syncer {
         let existing = try LocalAlbum.fetchOne(db, key: id)
         try LocalAlbum(
             id: id, name: album.name, coverAssetId: album.coverAssetId?.lowercased(), sortOrder: album.sortOrder,
-            createdAt: existing?.createdAt ?? Actions.now()
+            createdAt: existing?.createdAt ?? Actions.now(), folderId: album.folderId?.lowercased()
         ).save(db)
         try db.execute(sql: "DELETE FROM albumAsset WHERE albumId = ?", arguments: [id])
         // Newest added first on the server: kept in that order.
@@ -197,6 +214,14 @@ extension Actions {
         }
     }
 
+    /// Puts the album into a folder (`nil`: to the top).
+    public func moveAlbum(_ id: String, toFolder folderId: String?) throws {
+        let folder = folderId?.lowercased()
+        try edit(AlbumEdit(change: .move, albumId: id, folderId: folder), []) { db, _, _ in
+            try db.execute(sql: "UPDATE album SET folderId = ? WHERE id = ?", arguments: [folder, id.lowercased()])
+        }
+    }
+
     /// The album goes; its photos stay.
     public func deleteAlbum(_ id: String) throws {
         try edit(AlbumEdit(change: .delete, albumId: id), []) { db, _, _ in
@@ -235,6 +260,7 @@ extension Actions {
         case .add: if !action.assetIds.isEmpty { _ = try await client.addToAlbum(id, action.assetIds) }
         case .remove: if !action.assetIds.isEmpty { _ = try await client.removeFromAlbum(id, action.assetIds) }
         case .delete: try await client.deleteAlbum(id)
+        case .move: _ = try await client.moveAlbum(id, toFolder: edit.folderId)
         }
     }
 }
@@ -282,6 +308,19 @@ extension APIClient {
             }
         }
         return try await call("PATCH", "albums/\(id)", json: Body(name: name, cover: cover, sortOrder: sortOrder))
+    }
+
+    /// Puts an album into a folder (`nil`: to the top).
+    public func moveAlbum(_ id: String, toFolder folderId: String?) async throws -> Album {
+        struct Body: Encodable {
+            var folderId: String?
+            func encode(to encoder: Encoder) throws {
+                var container = encoder.container(keyedBy: CodingKeys.self)
+                try container.encode(folderId, forKey: .folderId)
+            }
+            enum CodingKeys: String, CodingKey { case folderId }
+        }
+        return try await call("PATCH", "albums/\(id)", json: Body(folderId: folderId))
     }
 
     public func addToAlbum(_ id: String, _ assetIds: [String]) async throws -> Album {

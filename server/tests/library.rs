@@ -403,7 +403,7 @@ async fn corrections_keep_the_original_and_their_history() {
 }
 
 /// A slow-motion video says so, and its slow part is a correction next to the unchanged
-/// original, with its history; a photo never gets a capture mode.
+/// original, with its history; a photo never gets a video's capture mode.
 #[tokio::test]
 async fn slow_motion_keeps_its_slow_part_next_to_the_original() {
     let api = Api::start().await;
@@ -442,7 +442,11 @@ async fn slow_motion_keeps_its_slow_part_next_to_the_original() {
         .get(&format!("/api/v1/assets/{photo}"), &token)
         .await
         .body;
-    assert_eq!(photo_asset["captureMode"], Value::Null, "only videos");
+    assert_eq!(
+        photo_asset["captureMode"],
+        Value::Null,
+        "slowmo is for videos"
+    );
     let other_asset = api
         .get(&format!("/api/v1/assets/{other}"), &token)
         .await

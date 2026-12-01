@@ -1,71 +1,366 @@
 import HaldenKit
 import SwiftUI
 
-/// The albums: the own ones with their cover and how many photos are in them, and below the
-/// trips Halden found, to keep as albums.
+/// The albums: folders and the own albums with their cover and size, then the kinds of photos
+/// (videos, selfies, …), Hidden and Recently Deleted, and the trips Halden found to keep as
+/// albums. Inside a folder only its folders and albums show.
 struct AlbumsView: View {
     @Environment(AppModel.self) private var app
-    let open: (String) -> Void
-    @State private var naming = false
+    /// The folder shown; `nil` for the top.
+    var folderId: String? = nil
+    let go: (PhotosView.Route) -> Void
+    @State private var naming: Naming?
     @State private var newName = ""
+    @State private var moving: Moving?
+    @State private var deletingFolder: LocalFolder?
 
     private let columns = [GridItem(.adaptive(minimum: 150), spacing: 14)]
+
+    enum Naming: Identifiable {
+        case album, folder, renameFolder(LocalFolder)
+        var id: String {
+            switch self {
+            case .album: "album"
+            case .folder: "folder"
+            case .renameFolder(let folder): "rename-\(folder.id)"
+            }
+        }
+        var title: String {
+            switch self {
+            case .album: "New album"
+            case .folder: "New folder"
+            case .renameFolder: "Rename folder"
+            }
+        }
+    }
+
+    /// An album or folder on its way into another folder.
+    struct Moving: Identifiable {
+        enum Item { case album(String), folder(String) }
+        let item: Item
+        let name: String
+        var id: String {
+            switch item {
+            case .album(let id), .folder(let id): id
+            }
+        }
+    }
+
+    private var contents: (folders: [LocalFolder], albums: [AlbumSummary]) { app.contents(ofFolder: folderId) }
+    private var isTop: Bool { folderId == nil }
 
     var body: some View {
         ScrollView {
             LazyVGrid(columns: columns, alignment: .leading, spacing: 18) {
-                ForEach(app.albums) { summary in
+                ForEach(contents.folders) { folder in
                     Button {
-                        open(summary.id)
+                        go(.folder(folder.id))
+                    } label: {
+                        FolderCard(folder: folder)
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        Button("Rename", systemImage: "pencil") {
+                            newName = folder.name
+                            naming = .renameFolder(folder)
+                        }
+                        Button("Move to folder…", systemImage: "folder") {
+                            moving = Moving(item: .folder(folder.id), name: folder.name)
+                        }
+                        Button("Delete folder", systemImage: "trash", role: .destructive) { deletingFolder = folder }
+                    }
+                    .accessibilityIdentifier("folder-\(folder.name)")
+                }
+                ForEach(contents.albums) { summary in
+                    Button {
+                        go(.album(summary.id))
                     } label: {
                         AlbumCard(title: summary.album.name, count: summary.count, cover: summary.cover)
                     }
                     .buttonStyle(.plain)
+                    .contextMenu {
+                        Button("Move to folder…", systemImage: "folder") {
+                            moving = Moving(item: .album(summary.id), name: summary.album.name)
+                        }
+                    }
                     .accessibilityIdentifier("album-\(summary.album.name)")
                 }
             }
             .padding(.horizontal)
-            if app.albums.isEmpty {
-                Text("No albums yet. Make one with +, or choose photos and add them to one.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .padding()
-                    .accessibilityIdentifier("no-albums")
-            }
-            if !app.trips.isEmpty {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Trips").font(.title3.bold())
-                    Text("Found in your photos: days far from home. Keep one to make it an album.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    ForEach(app.trips) { trip in
-                        TripRow(trip: trip)
-                    }
-                }
+            if contents.folders.isEmpty && contents.albums.isEmpty {
+                Text(
+                    isTop
+                        ? "No albums yet. Make one with +, or choose photos and add them to one."
+                        : "Nothing in this folder yet. Move albums here, or make one with +."
+                )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
                 .padding()
+                .accessibilityIdentifier("no-albums")
+            }
+            if isTop {
+                MediaKindsSection(go: go)
+                UtilitiesSection(go: go)
+                if !app.trips.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Trips").font(.title3.bold())
+                        Text("Found in your photos: days far from home. Keep one to make it an album.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        ForEach(app.trips) { trip in
+                            TripRow(trip: trip)
+                        }
+                    }
+                    .padding()
+                }
             }
         }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button {
-                    newName = ""
-                    naming = true
+                Menu {
+                    Button("New album", systemImage: "rectangle.stack.badge.plus") {
+                        newName = ""
+                        naming = .album
+                    }
+                    .accessibilityIdentifier("new-album")
+                    Button("New folder", systemImage: "folder.badge.plus") {
+                        newName = ""
+                        naming = .folder
+                    }
+                    .accessibilityIdentifier("new-folder")
                 } label: {
                     Image(systemName: "plus")
                 }
-                .accessibilityLabel("New album")
-                .accessibilityIdentifier("new-album")
+                .accessibilityLabel("New")
+                .accessibilityIdentifier("new-menu")
             }
         }
-        .task(id: app.libraryVersion) { app.findTrips() }
-        .alert("New album", isPresented: $naming) {
+        .task(id: app.libraryVersion) { if isTop { app.findTrips() } }
+        .alert(naming?.title ?? "", isPresented: .constant(naming != nil), presenting: naming) { what in
             TextField("Name", text: $newName).accessibilityIdentifier("album-name")
-            Button("Make") {
+            Button(confirmTitle(what)) {
                 let name = newName.trimmingCharacters(in: .whitespaces)
-                if !name.isEmpty { app.createAlbum(named: name) }
+                naming = nil
+                guard !name.isEmpty else { return }
+                switch what {
+                case .album:
+                    if let id = app.createAlbum(named: name), let folderId { app.moveAlbum(id, toFolder: folderId) }
+                case .folder: app.createFolder(named: name, in: folderId)
+                case .renameFolder(let folder): app.renameFolder(folder.id, to: name)
+                }
             }
             .accessibilityIdentifier("make-album")
-            Button("Cancel", role: .cancel) {}
+            Button("Cancel", role: .cancel) { naming = nil }
+        }
+        .confirmationDialog(
+            "Delete \(deletingFolder?.name ?? "folder")?", isPresented: .constant(deletingFolder != nil),
+            titleVisibility: .visible, presenting: deletingFolder
+        ) { folder in
+            Button("Delete folder", role: .destructive) {
+                app.deleteFolder(folder.id)
+                deletingFolder = nil
+            }
+            Button("Cancel", role: .cancel) { deletingFolder = nil }
+        } message: { _ in
+            Text("The albums and folders in it move up one level.")
+        }
+        .sheet(item: $moving) { moving in FolderPicker(moving: moving) }
+    }
+
+    private func confirmTitle(_ what: Naming) -> String {
+        if case .renameFolder = what { return "Rename" }
+        return "Make"
+    }
+}
+
+/// A folder: an icon, its name and what is in it.
+struct FolderCard: View {
+    @Environment(AppModel.self) private var app
+    let folder: LocalFolder
+
+    var body: some View {
+        let inside = app.contents(ofFolder: folder.id)
+        VStack(alignment: .leading, spacing: 4) {
+            Color.secondary.opacity(0.15)
+                .aspectRatio(1, contentMode: .fit)
+                .overlay {
+                    Image(systemName: "folder.fill")
+                        .font(.system(size: 44))
+                        .foregroundStyle(.tint)
+                }
+                .clipShape(.rect(cornerRadius: 10))
+            Text(folder.name).font(.subheadline.weight(.medium)).lineLimit(1)
+            Text(Self.describe(folders: inside.folders.count, albums: inside.albums.count))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    static func describe(folders: Int, albums: Int) -> String {
+        var parts: [String] = []
+        if folders > 0 { parts.append(folders == 1 ? "1 folder" : "\(folders) folders") }
+        if albums > 0 || folders == 0 { parts.append(albums == 1 ? "1 album" : "\(albums) albums") }
+        return parts.joined(separator: ", ")
+    }
+}
+
+/// "Media Types": every kind of photo that has at least one.
+struct MediaKindsSection: View {
+    @Environment(AppModel.self) private var app
+    let go: (PhotosView.Route) -> Void
+    @State private var counts: [(MediaKind, Int)] = []
+
+    var body: some View {
+        if !counts.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Media Types").font(.title3.bold()).padding(.bottom, 8)
+                ForEach(counts, id: \.0) { kind, count in
+                    Button {
+                        go(.mediaKind(kind))
+                    } label: {
+                        UtilityRow(title: kind.title, symbol: kind.symbol, count: count)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("kind-\(kind.rawValue)")
+                }
+            }
+            .padding()
+            .task(id: app.libraryVersion) { count() }
+        } else {
+            Color.clear.frame(height: 0).task(id: app.libraryVersion) { count() }
+        }
+    }
+
+    private func count() {
+        counts = MediaKind.groups(in: app.library).map { ($0.kind, $0.assets.count) }
+    }
+}
+
+/// Hidden and Recently Deleted.
+struct UtilitiesSection: View {
+    @Environment(AppModel.self) private var app
+    let go: (PhotosView.Route) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Utilities").font(.title3.bold()).padding(.bottom, 8)
+            Button {
+                go(.hidden)
+            } label: {
+                UtilityRow(
+                    title: "Hidden", symbol: "eye.slash", count: nil,
+                    trailing: app.settings.lockHidden ? "lock.fill" : nil)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("hidden-album")
+            Button {
+                go(.trash)
+            } label: {
+                UtilityRow(title: "Recently Deleted", symbol: "trash", count: nil)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("recently-deleted")
+        }
+        .padding()
+    }
+}
+
+/// One row of "Media Types" or "Utilities".
+struct UtilityRow: View {
+    let title: String
+    let symbol: String
+    let count: Int?
+    var trailing: String? = nil
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .frame(width: 28)
+                .foregroundStyle(.tint)
+            Text(title)
+            Spacer()
+            if let count {
+                Text("\(count)").foregroundStyle(.secondary)
+            }
+            if let trailing {
+                Image(systemName: trailing).font(.caption).foregroundStyle(.secondary)
+            }
+            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+        }
+        .padding(.vertical, 10)
+        .contentShape(.rect)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Chooses the folder an album or folder goes into.
+struct FolderPicker: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    let moving: AlbumsView.Moving
+
+    /// Folders it may go into: not itself and not one inside it.
+    private var targets: [LocalFolder] {
+        guard case .folder(let id) = moving.item else { return app.folders }
+        return app.folders.filter { !HaldenDatabase.isInside($0.id, id, in: app.folders) }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Button("Top level", systemImage: "rectangle.stack") { move(to: nil) }
+                    .accessibilityIdentifier("move-top")
+                ForEach(targets) { folder in
+                    Button {
+                        move(to: folder.id)
+                    } label: {
+                        Label(
+                            HaldenDatabase.path(of: folder, in: app.folders).map(\.name).joined(separator: " › "),
+                            systemImage: "folder")
+                    }
+                    .accessibilityIdentifier("move-to-\(folder.name)")
+                }
+            }
+            .navigationTitle("Move \(moving.name)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            }
+        }
+    }
+
+    private func move(to folder: String?) {
+        switch moving.item {
+        case .album(let id): app.moveAlbum(id, toFolder: folder)
+        case .folder(let id): app.moveFolder(id, into: folder)
+        }
+        dismiss()
+    }
+}
+
+/// Every photo of one kind (videos, selfies, …).
+struct MediaKindView: View {
+    @Environment(AppModel.self) private var app
+    let kind: MediaKind
+    let openPhoto: (String, [String]) -> Void
+    @State private var photos: [LocalAsset] = []
+    @State private var loaded = 0
+
+    var body: some View {
+        LibraryGrid(assets: photos, version: loaded, uploads: app.uploads, pipeline: app.pipeline) { id in
+            openPhoto(id, photos.map(\.id))
+        }
+        .ignoresSafeArea(edges: .bottom)
+        .overlay {
+            if photos.isEmpty {
+                ContentUnavailableView(kind.title, systemImage: kind.symbol, description: Text("Nothing here yet."))
+            }
+        }
+        .navigationTitle(kind.title)
+        .task(id: app.libraryVersion) {
+            photos = app.library.filter(kind.matches)
+            loaded += 1
         }
     }
 }
