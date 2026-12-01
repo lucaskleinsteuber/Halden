@@ -64,8 +64,12 @@ jobs:
         run: packaging/docker/smoke-test.sh halden:ci
 
   imagegen:
-    # halden-imagegen (editing by text) builds and starts on the oldest Ubuntu the releases use.
-    runs-on: ubuntu-22.04
+    # halden-imagegen (editing by text) builds and starts on the oldest Ubuntu the releases use,
+    # for both processor families.
+    strategy:
+      matrix:
+        runner: [ubuntu-22.04, ubuntu-22.04-arm]
+    runs-on: ${{ matrix.runner }}
     defaults:
       run:
         working-directory: .

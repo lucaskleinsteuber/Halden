@@ -14,10 +14,15 @@ git -C "$work/src" remote add origin https://github.com/leejet/stable-diffusion.
 git -C "$work/src" fetch -q --depth 1 origin "$commit"
 git -C "$work/src" checkout -q FETCH_HEAD
 git -C "$work/src" submodule update -q --init --recursive --depth 1
+# x86: every variant, chosen when it runs. ARM: one plain build (Ubuntu 22.04's compiler doesn't
+# know the newest ARM variants), which runs on any 64-bit ARM server.
+variants=(-DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON)
+if [ "$(uname -m)" = aarch64 ] || [ "$(uname -m)" = arm64 ]; then
+  variants=(-DGGML_CPU_ARM_ARCH=armv8-a)
+fi
 cmake -S "$work/src" -B "$work/build" -DCMAKE_BUILD_TYPE=Release \
-  -DBUILD_SHARED_LIBS=ON -DSD_BUILD_SHARED_GGML_LIB=ON -DGGML_NATIVE=OFF \
-  -DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON -DCMAKE_BUILD_RPATH='$ORIGIN' \
-  -DCMAKE_INSTALL_RPATH='$ORIGIN' >/dev/null
+  -DBUILD_SHARED_LIBS=ON -DSD_BUILD_SHARED_GGML_LIB=ON -DGGML_NATIVE=OFF "${variants[@]}" \
+  -DCMAKE_BUILD_RPATH='$ORIGIN' -DCMAKE_INSTALL_RPATH='$ORIGIN' >/dev/null
 cmake --build "$work/build" --config Release -j "$(nproc 2>/dev/null || sysctl -n hw.ncpu)" --target sd-cli >/dev/null
 mkdir -p "$folder"
 install -m 755 "$work/build/bin/sd-cli" "$folder/halden-imagegen"
