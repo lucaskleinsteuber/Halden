@@ -224,6 +224,12 @@ public final class HaldenDatabase: Sendable {
                 t.column("createdAt", .integer).notNull()
             }
         }
+        migrator.registerMigration("12: versions made with models") { db in
+            try db.alter(table: "asset") { t in
+                t.add(column: "versionId", .text)
+                t.add(column: "versions", .jsonText)
+            }
+        }
         return migrator
     }
 }
@@ -291,6 +297,10 @@ public struct LocalAsset: Codable, Sendable, Equatable, Identifiable, FetchableR
     public var hiddenAt: Int64?
     /// The lens as the file says it, from the server.
     public var lens: String?
+    /// The version shown instead of the original (made with a model), or `nil`.
+    public var versionId: String?
+    /// Every version made with a model, oldest first.
+    public var versions: [AssetVersion]?
 
     public var isVideo: Bool { kind == "video" }
     public var isSlowMotion: Bool { isVideo && captureMode == "slowmo" }

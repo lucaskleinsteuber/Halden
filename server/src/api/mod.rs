@@ -320,6 +320,7 @@ pub fn router(state: AppState) -> Router {
                 .put(assets::put_file)
                 .delete(assets::delete_file),
         )
+        .route("/api/v1/assets/{id}/versions", post(ai::upload_version))
         .route("/api/v1/files/{sha256}", get(library::file_by_hash))
         .route("/api/v1/thumbnails", post(library::bulk));
 

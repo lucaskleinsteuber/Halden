@@ -641,6 +641,10 @@ Files are downloaded over https and checked against their SHA-256 before they ar
   the version shown (`null`: the original). A new version is shown at once.
   Every version file carries the IPTC `DigitalSourceType`
   `compositeWithTrainedAlgorithmicMedia` in its XMP ("edited with AI").
+- `POST /assets/{id}/versions`: a version made on a device. Body: the PNG or JPEG (at most
+  64 MiB); headers `Content-Type`, `Halden-Sha256`, `Halden-Kind` (`background`, `erase`,
+  `prompt`) and `Halden-Model` (what made it, e.g. `apple-vision`). Credited like the server's
+  own and shown at once; `201` with the asset.
 - `PUT /assets/{id}/version` `{"versionId": "<id>" | null}`: which one is shown; answers with
   the asset. `DELETE /assets/{id}/versions/{version}`: removes one (`204`); the original is
   shown again if it was the one shown.

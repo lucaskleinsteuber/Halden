@@ -44,6 +44,14 @@ part of the first versions.
   synced to every device (`versions` and `versionId` on assets); switch between them
   (`PUT /api/v1/assets/{id}/version`) or remove one. Every version file says in its metadata
   that it was edited with AI (IPTC `DigitalSourceType` `compositeWithTrainedAlgorithmicMedia`).
+- Retouch in the app (the wand next to Edit on a photo): remove the background (on this iPhone
+  with Apple's own tools, or on the server: Settings › Remove backgrounds on the server), with
+  nothing, white, black or the blurred photo behind; erase by painting over what should go (on
+  the server); choose between the original and every version, or delete one. Versions show in
+  the library, the viewer and when sharing "As edited"; Albums › Media Types › Edited with AI.
+- Settings › Photo Editing Models (owners): the server's hardware, the suggested models rated
+  for it, installing with progress, removing.
+- `POST /api/v1/assets/{id}/versions`: a version made on a phone, credited like the server's.
 - Model downloads try again by themselves (up to eight times, going on where they stopped)
   when the connection stalls.
 - Tests: editing with the real models end to end (cut out, erase, the AI credit in the file,

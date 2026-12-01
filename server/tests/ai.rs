@@ -357,3 +357,98 @@ async fn real_models_make_versions() {
     assert_eq!(asset["versions"].as_array().unwrap().len(), 1);
     api.stop().await;
 }
+
+/// A version made on the phone (Apple's own cut-out) is kept like the server's: credited as made
+/// with AI, shown at once; bad uploads are refused.
+#[tokio::test]
+async fn versions_made_on_the_phone_are_kept() {
+    use sha2::Digest;
+    let api = Api::start().await;
+    api.add_user("lucas", LUCAS_PASSWORD, Role::Owner).await;
+    api.add_user("anna", ANNA_PASSWORD, Role::Member).await;
+    let lucas = api.token("lucas", LUCAS_PASSWORD, iphone()).await;
+    let anna = api
+        .token(
+            "anna",
+            ANNA_PASSWORD,
+            device("Anna's iPhone", "install-anna"),
+        )
+        .await;
+    let photo = Uuid::new_v4().to_string();
+    api.upload(&lucas, &photo, &gradient_jpeg(), "image/jpeg", json!({}))
+        .await;
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::RgbaImage::from_pixel(40, 30, image::Rgba([1, 2, 3, 128]))
+        .write_to(&mut png, image::ImageFormat::Png)
+        .unwrap();
+    let png = png.into_inner();
+    let sha = hex::encode(sha2::Sha256::digest(&png));
+    let send = |token: &str, mime: &str, sha: &str, body: Vec<u8>| {
+        api.http
+            .post(api.url(&format!("/api/v1/assets/{photo}/versions")))
+            .bearer_auth(token)
+            .header("content-type", mime)
+            .header("halden-sha256", sha)
+            .header("halden-kind", "background")
+            .header("halden-model", "apple-vision")
+            .body(body)
+            .send()
+    };
+    assert_eq!(
+        send(&lucas, "image/png", &"0".repeat(64), png.clone())
+            .await
+            .unwrap()
+            .status(),
+        422
+    );
+    assert_eq!(
+        send(&lucas, "image/gif", &sha, png.clone())
+            .await
+            .unwrap()
+            .status(),
+        415
+    );
+    assert_eq!(
+        send(&anna, "image/png", &sha, png.clone())
+            .await
+            .unwrap()
+            .status(),
+        404
+    );
+    let made = send(&lucas, "image/png", &sha, png.clone()).await.unwrap();
+    assert_eq!(made.status(), 201);
+    let asset: Value = made.json().await.unwrap();
+    let version = &asset["versions"][0];
+    assert_eq!(version["model"], "apple-vision");
+    assert_eq!(version["width"], 40);
+    assert_eq!(asset["versionId"], version["id"]);
+    // Stored with the credit (so its hash is not the phone's).
+    assert_ne!(version["sha256"], sha.as_str());
+    let file = api
+        .http
+        .get(api.url(&format!(
+            "/api/v1/files/{}",
+            version["sha256"].as_str().unwrap()
+        )))
+        .bearer_auth(&lucas)
+        .send()
+        .await
+        .unwrap()
+        .bytes()
+        .await
+        .unwrap();
+    assert!(String::from_utf8_lossy(&file).contains("compositeWithTrainedAlgorithmicMedia"));
+    // Anna can't fetch it.
+    let foreign = api
+        .http
+        .get(api.url(&format!(
+            "/api/v1/files/{}",
+            version["sha256"].as_str().unwrap()
+        )))
+        .bearer_auth(&anna)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(foreign.status(), 404);
+    api.stop().await;
+}

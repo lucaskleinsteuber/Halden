@@ -23,6 +23,12 @@ public actor ImagePipeline {
     private var loader: ThumbnailLoader
     private var waiting: [String: (asset: LocalAsset, callers: [CheckedContinuation<URL?, Never>])] = [:]
     private var flushing = false
+    /// Where versions made with a model come from (they are shown instead of the thumbnail).
+    private var versions: MediaFiles?
+
+    public func use(versions: MediaFiles) {
+        self.versions = versions
+    }
 
     /// How long requests are collected before they go out together.
     static let batchDelay = Duration.milliseconds(15)
@@ -40,7 +46,8 @@ public actor ImagePipeline {
     nonisolated static func key(_ asset: LocalAsset, pixels: Int) -> NSString {
         // An edited photo is another picture.
         let edit = asset.edit.map { "-e\($0.hashValue)" } ?? ""
-        return "\(asset.thumbnailSha256 ?? asset.id)-\(pixels)\(edit)" as NSString
+        let version = asset.shownVersion.map { "-v\($0.sha256)" } ?? ""
+        return "\(asset.thumbnailSha256 ?? asset.id)-\(pixels)\(edit)\(version)" as NSString
     }
 
     /// The picture if it is decoded already; never waits.
@@ -52,7 +59,13 @@ public actor ImagePipeline {
     public func image(for asset: LocalAsset, pixels: Int) async -> DecodedImage? {
         let key = Self.key(asset, pixels: pixels)
         if let found = memory.object(forKey: key) { return found }
-        var url = loader.cached(asset)
+        var url: URL?
+        if let version = asset.shownVersion, let versions {
+            // A version made with a model is the picture now.
+            url = versions.cachedVersion(version)
+            if url == nil { url = try? await versions.version(version) }
+        }
+        if url == nil { url = loader.cached(asset) }
         if url == nil {
             url = await fetch(asset)
         }

@@ -19,6 +19,8 @@ public actor MediaFiles {
         self.client = client
     }
 
+    var currentClient: APIClient? { client }
+
     nonisolated var originalsCache: URL {
         files.thumbnails.deletingLastPathComponent().appendingPathComponent("Originals", isDirectory: true)
     }
@@ -26,6 +28,8 @@ public actor MediaFiles {
     /// The preview: from the cache, else from the server (asked for by asset), else made from
     /// the original on this iPhone. `nil` when there is none yet.
     public func preview(of asset: LocalAsset) async -> URL? {
+        // A version made with a model is the picture now.
+        if let version = asset.shownVersion, let url = try? await self.version(version) { return url }
         if let sha = asset.previewSha256 {
             let url = files.thumbnail(sha256: sha)
             if FileManager.default.fileExists(atPath: url.path) { return url }

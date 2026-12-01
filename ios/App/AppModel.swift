@@ -87,6 +87,8 @@ final class AppModel {
     /// Uploads the system goes on with while Halden is in the background.
     let background: BackgroundUploads
     private var client: APIClient?
+    /// The connection to the server, for pages that talk to it directly.
+    var apiClient: APIClient? { client }
     private let networkWatcher = NetworkWatcher()
     private let uploadActivity = UploadActivity()
     private var observation: AnyDatabaseCancellable?
@@ -123,6 +125,7 @@ final class AppModel {
         self.tripFinder = TripFinder(database: database)
         self.pipeline = ImagePipeline(loader: ThumbnailLoader(files: files, client: nil))
         self.media = MediaFiles(files: files, client: nil)
+        Task { [pipeline, media] in await pipeline.use(versions: media) }
         self.photos = PhotosSync(library: SystemPhotoLibrary(), database: database, files: files)
         self.camera = CameraModel.make(standIn: standInCamera)
         self.background = BackgroundUploads(database: database, files: files, configuration: backgroundConfiguration)
@@ -701,6 +704,89 @@ final class AppModel {
     }
     func deleteFolder(_ id: String) { albumChange("deleted") { try actions.deleteFolder(id) } }
 
+    // MARK: Retouching (versions made with models)
+
+    /// Editing tasks running on the server, by photo.
+    private(set) var retouching: [String: ModelTask] = [:]
+    /// What the server can do right now (task → model name), looked up when Retouch opens.
+    private(set) var serverEdits: [String: String] = [:]
+
+    func lookUpServerEdits() async {
+        guard let client else { return }
+        if let ready = try? await client.modelTasks() { serverEdits = ready }
+    }
+
+    /// Asks the server to edit a photo and follows the task until it is done; the new version
+    /// arrives with the sync.
+    func retouchOnServer(_ asset: LocalAsset, _ edit: ModelEdit) {
+        guard let client else {
+            problem = "Not connected to the server."
+            return
+        }
+        Task {
+            do {
+                var task = try await client.edit(asset.id, edit)
+                retouching[asset.id] = task
+                while !task.isFinished {
+                    try await Task.sleep(for: .milliseconds(800))
+                    task = try await client.modelTask(task.id)
+                    retouching[asset.id] = task
+                }
+                retouching[asset.id] = nil
+                if task.state == "failed" {
+                    problem = "The photo could not be edited: \(task.error ?? "unknown error")"
+                }
+                refresh()
+            } catch {
+                retouching[asset.id] = nil
+                problem = "The photo could not be edited: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    /// Cuts out the subject on this iPhone with Apple's tools and keeps it as a version.
+    func removeBackgroundHere(_ asset: LocalAsset, _ backdrop: ModelEdit.Backdrop) {
+        guard let client else {
+            problem = "Not connected to the server."
+            return
+        }
+        retouching[asset.id] = ModelTask(
+            id: "local", assetId: asset.id, task: "background", state: "running", progress: 0.3, error: nil,
+            versionId: nil)
+        Task {
+            defer { retouching[asset.id] = nil }
+            do {
+                let url = try await media.original(of: asset)
+                let made = try await Task.detached(priority: .userInitiated) {
+                    try SubjectCutOut.make(from: url, backdrop: backdrop)
+                }.value
+                let updated = try await client.uploadVersion(
+                    asset.id, data: made.data, mimeType: made.mimeType, kind: "background", model: "apple-vision")
+                try await database.writer.write { db in try Syncer.merge(updated, into: db) }
+                refresh()
+            } catch {
+                problem = "The background could not be removed: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    /// Shows a version (`nil`: the original).
+    func showVersion(_ asset: String, _ version: String?) {
+        perform("changed") { try $0.show(asset, version: version) }
+    }
+
+    func removeVersion(_ asset: String, _ version: String) {
+        guard let client else { return }
+        Task {
+            do {
+                try await client.removeVersion(asset, version)
+                refresh()
+            } catch {
+                problem = "The version could not be removed: \(error.localizedDescription)"
+            }
+        }
+    }
+
     // MARK: Hidden
 
     func hiddenAssets() -> [LocalAsset] {
@@ -928,7 +1014,11 @@ final class AppModel {
             }
             return named
         case .edited:
-            let source = try await media.original(of: asset)
+            // A version made with a model is the picture the edit applies to.
+            let source =
+                if let version = asset.shownVersion { try await media.version(version) } else {
+                    try await media.original(of: asset)
+                }
             guard let edit = asset.edit else { return source }
             if asset.isVideo {
                 let original = AVURLAsset(url: source)

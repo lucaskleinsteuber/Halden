@@ -19,6 +19,7 @@ struct PhotoView: View {
     @State private var editingAudioMix = false
     @State private var addingToAlbum: ChosenPhotos?
     @State private var editing = false
+    @State private var retouching = false
     @State private var pickingBurst = false
     @State private var linking: ChosenPhotos?
     @Environment(\.dismiss) private var dismiss
@@ -59,7 +60,7 @@ struct PhotoView: View {
                         Button("Original") { share(.original) }
                         Button("With corrected time and place") { share(.corrected) }
                         Button("In the preferred format") { share(.preferred) }
-                        if asset?.edit != nil {
+                        if asset?.edit != nil || asset?.shownVersion != nil {
                             Button("As edited") { share(.edited) }.accessibilityIdentifier("share-edited")
                         }
                         if asset?.isSlowMotion == true {
@@ -106,6 +107,16 @@ struct PhotoView: View {
                     }
                     .accessibilityLabel("Edit")
                     .accessibilityIdentifier("edit")
+
+                    if asset?.isVideo == false {
+                        Button {
+                            retouching = true
+                        } label: {
+                            Image(systemName: "wand.and.rays")
+                        }
+                        .accessibilityLabel("Retouch")
+                        .accessibilityIdentifier("retouch")
+                    }
 
                     if asset?.isLivePhoto == true {
                         Button {
@@ -189,6 +200,7 @@ struct PhotoView: View {
             .fullScreenCover(isPresented: $editing) {
                 if let asset { EditView(asset: asset) }
             }
+            .fullScreenCover(isPresented: $retouching) { RetouchView(assetId: current) }
             .sheet(isPresented: $editingSlowMotion) {
                 if let asset { SlowMotionEditor(asset: asset) }
             }

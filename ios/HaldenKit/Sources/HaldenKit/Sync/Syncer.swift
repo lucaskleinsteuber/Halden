@@ -90,6 +90,8 @@ public actor Syncer {
         local.playback = asset.playback
         local.edit = asset.edit
         local.hiddenAt = asset.hiddenAt
+        local.versionId = asset.versionId
+        local.versions = (asset.versions ?? []).isEmpty ? nil : asset.versions
         local.lens = asset.camera?.lens ?? local.lens
         local.streamSha256 = asset.file("stream")?.sha256 ?? local.streamSha256
         local.liveEffectSha256 = asset.file("live_effect")?.sha256

@@ -147,6 +147,9 @@ public struct AppSettings: Codable, Sendable, Equatable {
     public var tripKilometres = 50.0
     /// The "Hidden" view asks for Face ID (or the passcode) first.
     public var lockHidden = true
+    /// Where backgrounds are removed: on this iPhone (Apple's own tools, nothing to install) or
+    /// on the server (its model).
+    public var removeBackgroundsOnServer = false
     /// Which copy of a video plays from the server.
     public var videoCopy = VideoCopy.automatic
     /// This iPhone makes the small copies of its videos (else the server does).
@@ -189,7 +192,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
             preserveExposure,
             keptExposureBias,
             preserveLivePhoto, preserveResolution, preserveMacro
-        case keepManualSettings, keptManual, tripKilometres, lockHidden, videoCopy, makeSmallCopies
+        case keepManualSettings, keptManual, tripKilometres, lockHidden, removeBackgroundsOnServer, videoCopy, makeSmallCopies
         case locationAccuracyLimit, inaccurateLocation
         case locateScreenshots, screenshotPlaceMaxMinutes, locateScreenRecordings
         case importFromPhotos, saveToPhotos, syncDeletionsWithPhotos
@@ -268,6 +271,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         read(.keptManual, into: &settings.keptManual)
         read(.tripKilometres, into: &settings.tripKilometres)
         read(.lockHidden, into: &settings.lockHidden)
+        read(.removeBackgroundsOnServer, into: &settings.removeBackgroundsOnServer)
         read(.videoCopy, into: &settings.videoCopy)
         read(.makeSmallCopies, into: &settings.makeSmallCopies)
         read(.locationAccuracyLimit, into: &settings.locationAccuracyLimit)

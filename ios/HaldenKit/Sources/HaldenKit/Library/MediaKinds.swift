@@ -4,7 +4,7 @@ import Foundation
 /// the camera, Apple Photos or the file said about it. Hidden photos are never in them.
 public enum MediaKind: String, CaseIterable, Sendable, Identifiable, Hashable {
     case videos, selfies, livePhotos, panoramas, slowMotion, timeLapse, cinematic, bursts, screenshots,
-        screenRecordings
+        screenRecordings, editedWithModels
 
     public var id: String { rawValue }
 
@@ -20,6 +20,7 @@ public enum MediaKind: String, CaseIterable, Sendable, Identifiable, Hashable {
         case .bursts: "Bursts"
         case .screenshots: "Screenshots"
         case .screenRecordings: "Screen Recordings"
+        case .editedWithModels: "Edited with AI"
         }
     }
 
@@ -36,6 +37,7 @@ public enum MediaKind: String, CaseIterable, Sendable, Identifiable, Hashable {
         case .bursts: "square.stack.3d.down.right"
         case .screenshots: "camera.viewfinder"
         case .screenRecordings: "record.circle"
+        case .editedWithModels: "wand.and.rays"
         }
     }
 
@@ -54,6 +56,7 @@ public enum MediaKind: String, CaseIterable, Sendable, Identifiable, Hashable {
         case .bursts: return !asset.isVideo && asset.burstId != nil
         case .screenshots: return !asset.isVideo && asset.captureMode == "screenshot"
         case .screenRecordings: return asset.isVideo && asset.captureMode == "screen_recording"
+        case .editedWithModels: return asset.hasVersions
         }
     }
 

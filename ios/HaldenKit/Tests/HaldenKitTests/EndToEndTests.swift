@@ -672,6 +672,64 @@ struct EndToEndTests {
         #expect(Set(try database.library().map(\.id)) == Set(ids))
     }
 
+    /// A version made on one phone (a cut-out) reaches the other with the sync and is shown
+    /// there; switching back to the original on the other phone reaches the first; the photo
+    /// is listed as edited with AI.
+    @Test func versionsReachOtherPhones() async throws {
+        let server = try RealServer()
+        let info = try await server.ready()
+        let (connection, token) = try await Connector.login(
+            address: "127.0.0.1", port: server.port, fingerprint: info.fingerprint,
+            username: "lucas", password: RealServer.password,
+            device: DeviceDescription(name: "phone", platform: "ios", installationId: "install-e2e-versions"))
+        let client = APIClient(
+            base: APIClient.base(address: "127.0.0.1", port: server.port)!, trust: .pinned(connection.fingerprint),
+            token: token)
+        let database = try HaldenDatabase()
+        try database.save(
+            server: StoredServer(serverId: connection.serverId, connection: connection, syncSince: 0, backup: nil))
+        let root = server.folder.appendingPathComponent("phone")
+        let files = try FileLocations(root: root, caches: root.appendingPathComponent("caches"))
+        let id = UUID().uuidString.lowercased()
+        try noiseJPEG(at: files.original("v.jpg"), seed: 99)
+        try Uploader.enqueue(
+            database: database, files: files, assetId: id, fileName: "v.jpg", kind: "photo",
+            mimeType: "image/jpeg", metadata: UploadMetadata(takenAt: 1_795_443_730_000))
+        #expect(await Uploader(database: database, files: files, client: client).drain() == 1)
+
+        let png = try Data(contentsOf: files.original("v.jpg"))
+        let updated = try await client.uploadVersion(
+            id, data: png, mimeType: "image/jpeg", kind: "background", model: "apple-vision")
+        let version = try #require(updated.versions?.first)
+        #expect(updated.versionId == version.id)
+        #expect(version.model == "apple-vision" && version.kind == "background")
+        // The status of what the server can do: nothing installed in the test server.
+        #expect(try await client.modelTasks().isEmpty)
+
+        let other = try HaldenDatabase()
+        try other.save(
+            server: StoredServer(serverId: connection.serverId, connection: connection, syncSince: 0, backup: nil))
+        try await Syncer(database: other, client: client).run()
+        let synced = try #require(try other.asset(id))
+        #expect(synced.shownVersion?.id == version.id)
+        #expect(MediaKind.editedWithModels.matches(synced))
+        // The version's file can be fetched (it carries the AI credit).
+        let media = MediaFiles(files: files, client: client)
+        let url = try await media.version(version)
+        #expect(String(decoding: try Data(contentsOf: url), as: UTF8.self).contains("compositeWithTrainedAlgorithmicMedia"))
+
+        try Actions(database: other).show(id, version: nil)
+        #expect(try other.asset(id)?.shownVersion == nil, "the original at once")
+        #expect(await Actions(database: other).send(with: client) == .done)
+        try await Syncer(database: database, client: client).run()
+        #expect(try database.asset(id)?.versionId == nil)
+        #expect(try database.asset(id)?.versions?.count == 1, "the version stays")
+
+        try await client.removeVersion(id, version.id)
+        try await Syncer(database: database, client: client).run()
+        #expect(try database.asset(id)?.hasVersions == false)
+    }
+
     /// Two phones send the same photo; the second finishes while the first is halfway. When the
     /// first one's last piece arrives, the server says "duplicate", and the first phone's photo
     /// becomes the one that is already there.

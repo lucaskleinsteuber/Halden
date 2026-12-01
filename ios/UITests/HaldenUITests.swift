@@ -1724,4 +1724,35 @@ final class HaldenUITests: XCTestCase {
         app.buttons["folder-Trips"].tap()
         XCTAssertTrue(app.buttons["album-Italy"].waitForExistence(timeout: 10), "inside the folder")
     }
+
+    /// Retouch opens from a photo with its three tools; erasing needs something painted.
+    @MainActor
+    func testRetouchOpensWithItsTools() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-ui-testing-signed-in", "-ui-testing-library", "20"]
+        app.launch()
+        let tabs = Tabs(app)
+        XCTAssertTrue(tabs.waitForExistence(timeout: 30))
+        tabs.buttons["Photos"].tap()
+        let grid = app.collectionViews["library-grid"]
+        XCTAssertTrue(grid.cells.element(boundBy: 1).waitForExistence(timeout: 20))
+        grid.cells.element(boundBy: 1).tap()
+        let retouch = app.buttons["retouch"]
+        XCTAssertTrue(retouch.waitForExistence(timeout: 10))
+        retouch.tap()
+        XCTAssertTrue(app.navigationBars["Retouch"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["remove-background"].exists)
+        app.segmentedControls["retouch-tool"].buttons["Erase"].tap()
+        let erase = app.buttons["erase-painted"]
+        XCTAssertTrue(erase.waitForExistence(timeout: 5))
+        XCTAssertFalse(erase.isEnabled, "nothing painted yet")
+        app.segmentedControls["retouch-tool"].buttons["Versions"].tap()
+        XCTAssertTrue(app.buttons["version-original"].waitForExistence(timeout: 5))
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "retouch-versions"
+        shot.lifetime = .keepAlways
+        add(shot)
+        app.buttons["retouch-done"].tap()
+        XCTAssertTrue(retouch.waitForExistence(timeout: 5))
+    }
 }

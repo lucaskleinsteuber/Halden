@@ -126,6 +126,10 @@ public struct Asset: Codable, Sendable, Equatable {
     public var edit: EditRecipe?
     /// When it was hidden, or `nil`.
     public var hiddenAt: Int64?
+    /// The version shown instead of the original, or `nil`.
+    public var versionId: String?
+    /// Versions made with a model (older servers send none).
+    public var versions: [AssetVersion]?
 
     public func file(_ role: String) -> AssetFile? {
         files.first { $0.role == role }

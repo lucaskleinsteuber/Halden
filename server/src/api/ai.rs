@@ -345,3 +345,108 @@ pub async fn remove_version(
         Err(ApiError::not_found())
     }
 }
+
+/// Versions made on a device may be this big.
+const MAX_VERSION_BYTES: usize = 64 * 1024 * 1024;
+
+/// `POST /assets/{id}/versions`: a version made on a device (e.g. cut out with Apple's own
+/// tools on the iPhone). Body: the PNG or JPEG; headers `Content-Type`, `Halden-Sha256`,
+/// `Halden-Kind` (`background`, `erase` or `prompt`) and `Halden-Model` (what made it). It is
+/// credited as made with AI like the server's own, and shown at once. `201` with the asset.
+pub async fn upload_version(
+    State(state): State<AppState>,
+    auth: Auth,
+    Path(id): Path<String>,
+    headers: axum::http::HeaderMap,
+    body: axum::body::Body,
+) -> Result<(StatusCode, Json<crate::library::assets::Asset>), ApiError> {
+    use crate::library::versions::{NewVersion, VersionKind};
+    let text = |name: &str| {
+        headers
+            .get(name)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .trim()
+            .to_owned()
+    };
+    let mime: &'static str = match text("content-type").as_str() {
+        "image/png" => "image/png",
+        "image/jpeg" => "image/jpeg",
+        _ => {
+            return Err(ApiError::unsupported_media_type(
+                "Versions must be PNG or JPEG.",
+            ));
+        }
+    };
+    let kind = match text("halden-kind").as_str() {
+        "background" => VersionKind::Background,
+        "erase" => VersionKind::Erase,
+        "prompt" => VersionKind::Prompt,
+        _ => {
+            return Err(ApiError::validation(
+                "Halden-Kind must be background, erase or prompt.",
+            ));
+        }
+    };
+    let model = text("halden-model");
+    if model.is_empty() || model.len() > 80 {
+        return Err(ApiError::validation(
+            "Halden-Model must name what made it (at most 80 characters).",
+        ));
+    }
+    let expected = text("halden-sha256").to_ascii_lowercase();
+    let data = axum::body::to_bytes(body, MAX_VERSION_BYTES)
+        .await
+        .map_err(|_| ApiError::too_large("Versions may have at most 64 MiB."))?;
+    let actual = {
+        use sha2::Digest;
+        hex::encode(sha2::Sha256::digest(&data))
+    };
+    if actual != expected {
+        return Err(ApiError::validation(
+            "The file does not match Halden-Sha256.",
+        ));
+    }
+    let size = tokio::task::spawn_blocking({
+        let data = data.clone();
+        move || {
+            image::ImageReader::new(std::io::Cursor::new(data))
+                .with_guessed_format()
+                .ok()?
+                .into_dimensions()
+                .ok()
+        }
+    })
+    .await
+    .ok()
+    .flatten()
+    .ok_or_else(|| ApiError::validation("The file is not a picture."))?;
+    let id = id.to_lowercase();
+    let version = crate::library::versions::add(
+        state.db(),
+        state.derived_dir(),
+        &auth.user.id,
+        &id,
+        NewVersion {
+            kind,
+            prompt: None,
+            model: &model,
+            mime,
+            data: data.to_vec(),
+            width: size.0,
+            height: size.1,
+        },
+    )
+    .await
+    .map_err(|error| {
+        tracing::error!(%error, "could not store a version");
+        ApiError::internal()
+    })?;
+    if version.is_none() {
+        return Err(ApiError::not_found());
+    }
+    let asset = crate::library::assets::get(state.db().read(), &auth.user.id, &id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    Ok((StatusCode::CREATED, Json(asset)))
+}
