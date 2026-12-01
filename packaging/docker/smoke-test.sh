@@ -7,6 +7,14 @@ name=halden-smoke
 work=$(mktemp -d)
 cleanup() { docker rm -f "$name" >/dev/null 2>&1 || true; sudo rm -rf "$work"; }
 trap cleanup EXIT
+# When it fails: what the server said, and libraries the program can't find in the image.
+diagnose() {
+  echo "--- container log ---" >&2
+  docker logs "$name" >&2 2>&1 || true
+  echo "--- missing libraries ---" >&2
+  docker run --rm --entrypoint /bin/sh "$image" -c 'ldd /usr/local/bin/halden | grep -i "not found" || echo none' >&2 || true
+}
+trap 'diagnose' ERR
 mkdir -p "$work/config" "$work/data" "$work/library"
 sudo chown -R 10001:10001 "$work"
 
