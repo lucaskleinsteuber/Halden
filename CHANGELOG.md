@@ -8,6 +8,12 @@ part of the first versions.
 
 ## 01.12.2026
 
+### Fixed
+
+- The server image didn't start after ONNX Runtime came in: the library `ort` downloads needs
+  glibc 2.43, newer than Debian's and Ubuntu's; it is now loaded at run time from Microsoft's
+  build instead (see above). The Docker smoke test shows the container's log when it fails.
+
 ### Added
 
 - Models for photo editing and faces on the server (round 5, part E0): a catalogue of suggested
@@ -21,8 +27,11 @@ part of the first versions.
   for owners only), and `halden ai status | install | add | use | remove`.
 - Settings `ai.enabled`, `ai.models_dir`, `ai.{background,erase,prompt,faces}_model`,
   `ai.threads`, `ai.prompt_timeout_minutes`.
-- ONNX Runtime is built into the server (`ort`); models run on the processor unless asked
-  otherwise (never handed to Core ML by themselves on a Mac).
+- ONNX Runtime for the small models: Microsoft's official build (1.31.1, runs on glibc 2.28 and
+  newer, so on Ubuntu 20.04 and later) comes with the release package, the Docker image and
+  `halden update` in `/usr/local/lib/halden`, and is loaded when a model first runs; without it
+  the server runs as usual and only editing says it is missing (`runtimeInstalled` in
+  `GET /api/v1/ai`, `halden ai status`). Models run on the processor unless asked otherwise.
 - Hidden photos (round 5, part E6): hide from the library selection or a photo's menu; they leave
   the library, albums, the map, "without location" and shared links on every device and show
   only in Albums › Utilities › Hidden, which asks for Face ID or the passcode first (Settings ›

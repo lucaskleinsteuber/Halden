@@ -9,7 +9,11 @@
 FROM rust:1-trixie AS build
 WORKDIR /src
 COPY server/ ./
-RUN cargo build --release --locked && cp target/release/halden /halden
+COPY packaging/onnxruntime.sh /onnxruntime.sh
+RUN apt-get update && apt-get install -y --no-install-recommends unzip && rm -rf /var/lib/apt/lists/*
+RUN cargo build --release --locked && cp target/release/halden /halden \
+ && case "$(uname -m)" in x86_64) ort=linux-x64 ;; aarch64) ort=linux-arm64 ;; esac \
+ && /onnxruntime.sh "$ort" /ort
 
 FROM debian:trixie-slim AS runtime
 # ffmpeg and libheif make thumbnails of videos and HEIC photos and convert formats; tini passes
@@ -36,6 +40,8 @@ ENTRYPOINT ["/usr/bin/tini", "--", "halden-entrypoint"]
 FROM runtime AS release
 ARG TARGETARCH
 COPY --chmod=755 dist/${TARGETARCH}/halden /usr/local/bin/halden
+COPY dist/${TARGETARCH}/lib/ /usr/local/lib/halden/
 
 FROM runtime AS source
 COPY --from=build --chmod=755 /halden /usr/local/bin/halden
+COPY --from=build /ort/ /usr/local/lib/halden/

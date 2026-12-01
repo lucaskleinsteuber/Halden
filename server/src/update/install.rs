@@ -364,6 +364,7 @@ pub async fn install(
     }
     put_program(&machine.binary, &machine.previous())?;
     put_program(&downloaded.program, &machine.binary)?;
+    install_runtime(&downloaded.folder, &machine.binary);
     install_units(&downloaded.folder).await;
 
     let Some(service) = &machine.service else {
@@ -385,6 +386,25 @@ pub async fn install(
     let _ = systemctl(&["reset-failed", service]).await;
     systemctl(&["start", service]).await?;
     Ok(Outcome::RolledBack)
+}
+
+/// Puts the package's ONNX Runtime (for editing with models) into `../lib/halden` next to the
+/// program, where the server looks for it. A failure only costs the editing, not the update.
+fn install_runtime(package: &Path, binary: &Path) {
+    let Some(source) = find_dir(package, "lib").map(|dir| dir.join("libonnxruntime.so")) else {
+        return;
+    };
+    let Ok(bytes) = std::fs::read(&source) else {
+        return;
+    };
+    let Some(target) = binary.parent().map(|bin| bin.join("../lib/halden")) else {
+        return;
+    };
+    let result = crate::fsutil::create_dir(&target, 0o755)
+        .and_then(|()| fsutil::write_atomic(&target.join("libonnxruntime.so"), &bytes, 0o644));
+    if let Err(error) = result {
+        tracing::warn!(%error, "could not install ONNX Runtime; editing with models won't work");
+    }
 }
 
 /// Installs the package's systemd units when they differ from the installed ones.

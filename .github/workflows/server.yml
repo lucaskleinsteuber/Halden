@@ -57,6 +57,7 @@ jobs:
         run: |
           mkdir -p dist/amd64
           cp server/target/release/halden dist/amd64/halden
+          packaging/onnxruntime.sh linux-x64 dist/amd64/lib
           docker build -f packaging/docker/Dockerfile --target release -t halden:ci .
       - name: Docker smoke test
         working-directory: .

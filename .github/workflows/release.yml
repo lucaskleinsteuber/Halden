@@ -61,6 +61,9 @@ jobs:
           folder="halden-${{ steps.version.outputs.version }}-${{ matrix.arch }}-linux"
           mkdir -p "dist/$folder/systemd"
           cp server/target/release/halden "dist/$folder/"
+          # ONNX Runtime for editing photos with models (Microsoft's build, glibc 2.28+).
+          case "${{ matrix.arch }}" in x86_64) ort=linux-x64 ;; aarch64) ort=linux-arm64 ;; esac
+          packaging/onnxruntime.sh "$ort" "dist/$folder/lib"
           cp packaging/linux/install.sh "dist/$folder/"
           cp packaging/systemd/halden*.service packaging/systemd/halden*.path "dist/$folder/systemd/"
           cp LICENSE README.md "dist/$folder/"

@@ -114,6 +114,13 @@ pub async fn run(config_path: &Path, command: AiCommand) -> Result<()> {
                     ))
             );
             println!(
+                "ONNX Runtime: {}",
+                crate::ai::onnx::library_path().map_or(
+                    "not found (editing with the small models won't work)".to_owned(),
+                    |p| p.display().to_string()
+                )
+            );
+            println!(
                 "Models: {} ({} used){}\n",
                 store.dir().display(),
                 gb(store.used_bytes()),

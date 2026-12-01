@@ -40,6 +40,8 @@ pub struct TaskState {
 #[serde(rename_all = "camelCase")]
 pub struct Overview {
     enabled: bool,
+    /// ONNX Runtime is there (the small models need it).
+    runtime_installed: bool,
     tasks: Vec<TaskState>,
     /// The rest only for owners.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -68,10 +70,13 @@ pub async fn overview(
 ) -> Result<Json<Overview>, ApiError> {
     let config = &state.config().ai;
     let store = state.ai_store();
+    let runtime = ai::onnx::library_path().is_some();
     let tasks = Task::ALL
         .into_iter()
         .map(|task| {
-            let model = ai::model_for(config, store, task);
+            // A model that can't run here doesn't count.
+            let model = ai::model_for(config, store, task)
+                .filter(|m| runtime || m.format != catalog::Format::Onnx);
             TaskState {
                 task,
                 model_id: model.as_ref().map(|m| m.id.clone()),
@@ -81,6 +86,7 @@ pub async fn overview(
         .collect();
     let mut overview = Overview {
         enabled: config.enabled,
+        runtime_installed: runtime,
         tasks,
         hardware: None,
         used_bytes: None,
@@ -233,7 +239,15 @@ pub async fn edit(
         .params
         .check(request.task)
         .map_err(ApiError::validation)?;
-    if ai::model_for(&state.config().ai, state.ai_store(), request.task).is_none() {
+    let model = ai::model_for(&state.config().ai, state.ai_store(), request.task);
+    if model.as_ref().is_some_and(|m| m.format == Format::Onnx)
+        && ai::onnx::library_path().is_none()
+    {
+        return Err(ApiError::conflict(
+            "ONNX Runtime is missing on the server; reinstall or update Halden to get it.",
+        ));
+    }
+    if model.is_none() {
         return Err(ApiError::conflict(
             "No model is installed for this. An owner can install one in Settings › Photo Editing.",
         ));

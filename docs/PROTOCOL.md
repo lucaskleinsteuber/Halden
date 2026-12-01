@@ -601,7 +601,7 @@ Files are downloaded over https and checked against their SHA-256 before they ar
 - `GET /ai`: for everyone, which model each task runs with (`null`: none installed):
 
   ```json
-  { "enabled": true,
+  { "enabled": true, "runtimeInstalled": true,
     "tasks": [{ "task": "background" | "erase" | "prompt" | "faces",
                 "modelId": "lama" | null, "modelName": "LaMa" | null }] }
   ```

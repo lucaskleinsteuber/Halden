@@ -39,6 +39,7 @@ jobs:
           for pair in x86_64:amd64 aarch64:arm64; do
             tar -xzf "work/halden-$version-${pair%%:*}-linux.tar.gz" -C work
             cp "work/halden-$version-${pair%%:*}-linux/halden" "dist/${pair##*:}/halden"
+            cp -r "work/halden-$version-${pair%%:*}-linux/lib" "dist/${pair##*:}/lib"
           done
           echo "VERSION=$version" >> "$GITHUB_ENV"
       - uses: docker/setup-qemu-action@v3
