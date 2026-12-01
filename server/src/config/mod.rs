@@ -36,6 +36,7 @@ pub struct Config {
     pub mirror: MirrorConfig,
     pub update: UpdateConfig,
     pub share: ShareConfig,
+    pub ai: AiConfig,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -206,6 +207,41 @@ impl Default for JobsConfig {
             stream_versions: true,
             stream_height: 720,
             stream_kbps: 3000,
+        }
+    }
+}
+
+/// Photo editing with models (cutting out, erasing, editing by text) and finding faces. Halden
+/// ships no big models: the owner installs the ones they want (`halden ai`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AiConfig {
+    /// Editing and face finding on this server at all.
+    pub enabled: bool,
+    /// Where models are kept (empty: `models` in the data folder).
+    pub models_dir: Option<PathBuf>,
+    /// The model for each task, by id (empty: the suggested one, if it is installed).
+    pub background_model: String,
+    pub erase_model: String,
+    pub prompt_model: String,
+    pub faces_model: String,
+    /// Processor threads a model may use (0: half of them, so the server stays quick).
+    pub threads: u32,
+    /// An edit by text is stopped after this many minutes.
+    pub prompt_timeout_minutes: u32,
+}
+
+impl Default for AiConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            models_dir: None,
+            background_model: String::new(),
+            erase_model: String::new(),
+            prompt_model: String::new(),
+            faces_model: String::new(),
+            threads: 0,
+            prompt_timeout_minutes: 60,
         }
     }
 }
@@ -401,6 +437,14 @@ impl Config {
     /// Thumbnails and previews, named by their hash, on the fast disk.
     pub fn derived_dir(&self) -> PathBuf {
         self.storage.data_dir.join("derived")
+    }
+
+    /// The models for editing and face finding.
+    pub fn models_dir(&self) -> PathBuf {
+        self.ai
+            .models_dir
+            .clone()
+            .unwrap_or_else(|| self.storage.data_dir.join("models"))
     }
 
     pub fn incoming_dir(&self) -> PathBuf {

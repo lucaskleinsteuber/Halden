@@ -561,6 +561,38 @@ deleted for good, they leave every album.
 
 Other accounts' albums answer `404`.
 
+## Models for editing and faces
+
+The server edits photos (cutting out the subject, erasing objects, editing by text) and finds
+faces with models the owner installs. Halden suggests models; it ships none of the big ones.
+Files are downloaded over https and checked against their SHA-256 before they are used.
+
+- `GET /ai`: for everyone, which model each task runs with (`null`: none installed):
+
+  ```json
+  { "enabled": true,
+    "tasks": [{ "task": "background" | "erase" | "prompt" | "faces",
+                "modelId": "lama" | null, "modelName": "LaMa" | null }] }
+  ```
+
+  Owners also get `hardware` (`memoryBytes`, `cpuThreads`, `gpu`: `{kind, name, memoryBytes}` or
+  `null`), `usedBytes`, `freeBytes`, `suggested` (every catalogue entry: `id`, `task`, `name`,
+  `about`, `license`, `commercialUse`, `format` (`onnx`/`gguf`), `files`, `ramBytes`,
+  `gpuBytes`, `steps`, `builtin`, `bytes`, `fit` (`good`, `slow`, `tooBig`), `installed`,
+  `progress`: `{doneBytes, totalBytes, error}` or `null`) and `custom` (the owner's own models).
+- `POST /ai/models` `{"id": "lama"}` (owners): starts downloading a suggested model, `202`.
+  `404` for an unknown id, `409` when it is installed already. A download that broke off goes on
+  where it stopped when started again.
+- `POST /ai/models/custom` `{"task", "name", "format", "files": [{"role": "main" | "second" |
+  "textEncoder" | "vision" | "decoder" | "lora", "url": "https://…"}]}` (owners): an own model,
+  `202` with `{"id": "custom-…"}`; `422` for plain http, no `main` file or a bad name.
+- `POST /ai/models/{id}/cancel` (owners): stops a download, `204`.
+- `DELETE /ai/models/{id}` (owners): removes a model and its files, `204`; `404` if it isn't
+  installed.
+
+Which model a task uses is a setting (`ai.background_model`, `ai.erase_model`,
+`ai.prompt_model`, `ai.faces_model`; empty: the suggested one), as is `ai.enabled`.
+
 ## Shared links
 
 Photos or an album as a web page for people without Halden (see `docs/SHARING.md`).

@@ -1,6 +1,7 @@
 //! The HTTP API the apps talk to. All routes live under `/api/v1`; see `docs/PROTOCOL.md`.
 
 mod admin;
+mod ai;
 mod albums;
 mod assets;
 mod auth;
@@ -72,6 +73,8 @@ struct Inner {
     control: crate::server::Control,
     /// The settings this server runs with.
     config: Config,
+    ai_store: crate::ai::store::Store,
+    hardware: std::sync::OnceLock<crate::ai::hardware::Hardware>,
 }
 
 /// What the running server hands to the API.
@@ -105,6 +108,8 @@ impl AppState {
             mirror_dir: config.mirror.path.clone(),
             backup_status: services.backup_status,
             control: services.control,
+            ai_store: crate::ai::store::Store::new(config.models_dir()),
+            hardware: std::sync::OnceLock::new(),
             config: config.clone(),
         }))
     }
@@ -115,6 +120,18 @@ impl AppState {
 
     pub fn config(&self) -> &Config {
         &self.0.config
+    }
+
+    /// The models for editing and face finding.
+    pub fn ai_store(&self) -> &crate::ai::store::Store {
+        &self.0.ai_store
+    }
+
+    /// This machine's memory and graphics card, looked at once.
+    pub fn hardware(&self) -> &crate::ai::hardware::Hardware {
+        self.0
+            .hardware
+            .get_or_init(crate::ai::hardware::Hardware::detect)
     }
 
     pub fn server_id(&self) -> Uuid {
@@ -222,6 +239,11 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/shares", get(shares::list).post(shares::create))
         .route("/api/v1/shares/{id}", delete(shares::revoke))
         .route("/api/v1/albums", get(albums::list).post(albums::create))
+        .route("/api/v1/ai", get(ai::overview))
+        .route("/api/v1/ai/models", post(ai::install))
+        .route("/api/v1/ai/models/custom", post(ai::add_custom))
+        .route("/api/v1/ai/models/{id}", delete(ai::remove))
+        .route("/api/v1/ai/models/{id}/cancel", post(ai::cancel))
         .route(
             "/api/v1/albums/{id}",
             get(albums::get)

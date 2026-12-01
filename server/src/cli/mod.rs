@@ -3,6 +3,7 @@
 //! The account, device and log commands work on the database directly, without the HTTP API,
 //! so they also work while the server is stopped.
 
+mod ai;
 mod backup;
 mod config;
 mod devices;
@@ -74,6 +75,9 @@ enum Command {
     /// Show and change settings; the server picks up changes by itself.
     #[command(subcommand)]
     Config(config::ConfigCommand),
+    /// Models for photo editing and face finding: suggestions, installing, your own.
+    #[command(subcommand)]
+    Ai(ai::AiCommand),
     /// Check the server and say how to fix what's wrong.
     Doctor(doctor::DoctorArgs),
     /// Bring photos in from Google Takeout or Immich (the server must be running).
@@ -158,6 +162,7 @@ async fn run(cli: Cli) -> Result<()> {
         Command::Mirror(command) => mirror::run(&cli.config, command).await,
         Command::Import(command) => import::run(&cli.config, command).await,
         Command::Config(command) => config::run(&cli.config, command).await,
+        Command::Ai(command) => ai::run(&cli.config, command).await,
         Command::Doctor(args) => doctor::run(&cli.config, args).await,
         Command::Update(args) => update::run(&cli.config, args).await,
         Command::Health => {

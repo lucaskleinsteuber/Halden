@@ -6,6 +6,23 @@ The server and the iPhone app have version numbers of their own (semantic versio
 from 0.1.0 on 25.11.2026; a heading names the versions released that day. Everything before is
 part of the first versions.
 
+## 01.12.2026
+
+### Added
+
+- Models for photo editing and faces on the server (round 5, part E0): a catalogue of suggested
+  models (BiRefNet lite for cutting out, LaMa for erasing, Qwen-Image-Edit for editing by text,
+  YuNet + SFace for faces) with licence, size and what each needs; the server looks at its
+  memory and graphics card and rates every model as fits, slow or too big.
+- Downloading models: every file checked against its SHA-256, a broken-off download goes on
+  where it stopped, room on the disk checked first; own models from any https address.
+- `GET /api/v1/ai`, `POST /api/v1/ai/models`, `POST /api/v1/ai/models/custom`,
+  `POST /api/v1/ai/models/{id}/cancel`, `DELETE /api/v1/ai/models/{id}` (installing and removing
+  for owners only), and `halden ai status | install | add | use | remove`.
+- Settings `ai.enabled`, `ai.models_dir`, `ai.{background,erase,prompt,faces}_model`,
+  `ai.threads`, `ai.prompt_timeout_minutes`.
+- ONNX Runtime is built into the server (`ort`), ready for the small models.
+
 ## 27.11.2026 – App 0.3.0
 
 ### Added

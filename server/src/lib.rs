@@ -6,6 +6,7 @@
 
 pub mod accounts;
 pub mod activity;
+pub mod ai;
 pub mod api;
 pub mod auth;
 pub mod backup;

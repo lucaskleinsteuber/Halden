@@ -27,6 +27,8 @@ minisign-verify = "0.3.0"
 if-addrs = "0.15.0"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "tiff", "webp", "gif"] }
 nom-exif = "3.8.0"
+ndarray = { version = "0.17", default-features = false, features = ["std"] }
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "ndarray", "tracing", "download-binaries", "tls-rustls", "api-31"] }
 qrcode = { version = "0.15.0", default-features = false }
 rand = "0.10.4"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider", "json", "http2", "stream"] }
