@@ -19,6 +19,18 @@ part of the first versions.
   longer makes a "Favourites (Immich)" album). Server: `favoriteAt` on every asset,
   `POST /assets/favorite`, `PATCH /assets/{id}` `{"favorite"}` and `favorite` in the upload
   metadata.
+- Search on the server. Every photo and video becomes searchable in the background from its
+  preview: a search vector (SigLIP 2 B/32 suggested, CLIP B/32 for servers with little memory)
+  and the text read in it by the built-in PP-OCRv5 (English, German with umlauts and ß, other
+  Latin-script languages). `POST /search` finds photos by plain English words, by the text in
+  them (parts of words, without accents), by title and description, and by people, place, time,
+  kind and favourites, merging the rankings; words in quotes look only in the text.
+  `GET /search/status` tells how far the library is. `halden search "dog on the beach" --user
+  lucas` searches from the terminal, `halden ai status` shows each account's progress. New
+  settings `ai.search`, `ai.text` and `ai.search_keep_loaded`. Measured on a Pentium Gold
+  without AVX: about 0.6 s per photo (one night for 20,000), a search in under 0.3 s. On a test
+  set of 273 photos and 38 searches, 96 % of the first ten results are right with SigLIP 2
+  (89 % with CLIP); pictures are prepared exactly as OpenCLIP does (checked against it).
 - `halden ai bench`: measures how fast ONNX model files load and run on this machine (made-up
   inputs of the right size), how much memory they need, and how long a search over many stored
   vectors takes; `--ort-format` measures a model saved once in ONNX Runtime's own format and run
@@ -31,6 +43,9 @@ part of the first versions.
 ### Changed
 
 - Models the server has not used for 15 minutes are closed and their memory given back.
+- Faces are found in the 2048-pixel preview instead of the original, which is much quicker for
+  HEIC photos on small servers (the original is used when no preview came).
+- ONNX Runtime logs only errors (PaddleOCR's models made it warn about every unused weight).
 
 ### Fixed
 

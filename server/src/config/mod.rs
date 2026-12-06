@@ -233,6 +233,19 @@ pub struct AiConfig {
     pub prompt_timeout_minutes: u32,
     /// Find faces in the photos and group them into people.
     pub faces: bool,
+    /// Make photos searchable in plain words (needs a search model).
+    pub search: bool,
+    /// Read the text in photos, so search finds receipts, signs and screenshots.
+    pub text: bool,
+    /// Keep the search model's text part loaded instead of closing it after 15 minutes without
+    /// a search: the first search after a pause is quicker, but its memory (about 2 GB for
+    /// SigLIP 2) stays taken.
+    pub search_keep_loaded: bool,
+    /// Tests only: stand-in models that turn colours and words into vectors and read text from
+    /// a PNG's `Halden-Text` field, so search can be tested without gigabytes of models. Set by
+    /// `HALDEN_FAKE_MODELS=1` in debug builds; never read from the config file.
+    #[serde(skip)]
+    pub fake_models: bool,
     /// The program for editing by text (empty: `halden-imagegen` that comes with Halden). For
     /// your own build of stable-diffusion.cpp, e.g. one for your graphics card.
     pub imagegen: Option<PathBuf>,
@@ -252,6 +265,11 @@ impl Default for AiConfig {
             threads: 0,
             prompt_timeout_minutes: 60,
             faces: true,
+            search: true,
+            text: true,
+            search_keep_loaded: false,
+            fake_models: cfg!(debug_assertions)
+                && std::env::var_os("HALDEN_FAKE_MODELS").is_some_and(|v| v == "1"),
             imagegen: None,
         }
     }

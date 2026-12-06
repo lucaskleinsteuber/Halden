@@ -282,6 +282,24 @@ pub const KEYS: &[Key] = &[
         "Find faces in the photos and group them into people.",
     ),
     key(
+        "ai.search",
+        Bool,
+        Owner,
+        "Make photos searchable in plain words (needs a search model).",
+    ),
+    key(
+        "ai.text",
+        Bool,
+        Owner,
+        "Read the text in photos, so search finds receipts, signs and screenshots.",
+    ),
+    key(
+        "ai.search_keep_loaded",
+        Bool,
+        Owner,
+        "Keep the search model loaded: quicker first search, but about 2 GB of memory stay taken.",
+    ),
+    key(
         "ai.imagegen",
         OptionalPath,
         Terminal,

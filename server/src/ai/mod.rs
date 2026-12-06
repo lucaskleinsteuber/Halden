@@ -2,11 +2,15 @@
 //! finding faces. Halden suggests models and downloads the ones the owner picks; it ships only a
 //! small face model. Nothing here is advertised as "AI" in the apps: they are editing tools.
 
+pub mod analysis;
 pub mod bench;
 pub mod catalog;
 pub mod edit;
+pub mod embed;
 pub mod faces;
+pub mod fake;
 pub mod hardware;
+pub mod ocr;
 pub mod onnx;
 pub mod prompt;
 pub mod store;

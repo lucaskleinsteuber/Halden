@@ -202,8 +202,9 @@ pub async fn purge(
 }
 
 /// Removes what the models worked out about a photo that is gone for good: its faces (and their
-/// descriptions), and a person nobody is left of. The asset row stays as a tombstone, so the
-/// tables' `ON DELETE CASCADE` never fires; this does it by hand.
+/// descriptions), a person nobody is left of, its search vector and the text read in it. The
+/// asset row stays as a tombstone, so the tables' `ON DELETE CASCADE` never fires; this does it
+/// by hand.
 async fn forget_analysis(
     tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
     id: &str,
@@ -222,6 +223,15 @@ async fn forget_analysis(
     .execute(&mut **tx)
     .await?;
     sqlx::query("DELETE FROM faces WHERE asset_id = ?")
+        .bind(id)
+        .execute(&mut **tx)
+        .await?;
+    // What search knew: its vector and the text read in it.
+    sqlx::query("DELETE FROM asset_vectors WHERE asset_id = ?")
+        .bind(id)
+        .execute(&mut **tx)
+        .await?;
+    sqlx::query("DELETE FROM asset_text WHERE asset_id = ?")
         .bind(id)
         .execute(&mut **tx)
         .await?;

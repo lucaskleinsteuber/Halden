@@ -208,6 +208,10 @@ pub struct Runner {
     pub config: AiConfig,
     pub store: Store,
     pub sessions: Sessions,
+    /// Search vectors in memory, let go of when not searched for a while.
+    pub search_index: crate::library::search::Index,
+    /// The search models last checked for photos made with others (see `analysis`).
+    pub checked_models: std::sync::Mutex<String>,
 }
 
 impl Runner {
@@ -227,14 +231,27 @@ impl Runner {
                 }
             };
             let Some(task) = claimed else {
-                // Nothing asked for: look for faces in photos not looked at yet.
-                match self.find_faces().await {
-                    Ok(true) => continue,
-                    Ok(false) => {}
+                // Nothing asked for: look for faces and make photos searchable, a few at a
+                // time, so a task someone asks for waits only briefly.
+                let faces = match self.find_faces().await {
+                    Ok(did) => did,
                     Err(error) => {
-                        tracing::warn!(error = %format!("{error:#}"), "finding faces failed")
+                        tracing::warn!(error = %format!("{error:#}"), "finding faces failed");
+                        false
                     }
+                };
+                let searchable = match self.analyse().await {
+                    Ok(did) => did,
+                    Err(error) => {
+                        tracing::warn!(error = %format!("{error:#}"),
+                            "making photos searchable failed");
+                        false
+                    }
+                };
+                if faces || searchable {
+                    continue;
                 }
+                self.search_index.close_idle(CLOSE_MODELS_AFTER * 2);
                 let closed = self.sessions.close_idle(CLOSE_MODELS_AFTER);
                 if closed > 0 {
                     tracing::debug!(closed, "closed models that were not used for a while");
@@ -277,7 +294,7 @@ impl Runner {
             return Ok(false);
         }
         let Some(model) = super::model_for(&self.config, &self.store, Task::Faces) else {
-            self.fetch_builtin_face_model();
+            self.fetch_builtin(Task::Faces);
             return Ok(false);
         };
         if super::onnx::library_path().is_none() {
@@ -299,8 +316,8 @@ impl Runner {
         let mut known: Option<(String, crate::library::people::Known)> = None;
         for (user, asset) in waiting {
             let ctx = &self.jobs;
-            let image = match self.photo(&user, &asset).await {
-                Ok(image) => image,
+            let image = match self.working_picture(&user, &asset).await {
+                Ok((image, _)) => image,
                 Err(error) => {
                     tracing::debug!(%asset, error = %format!("{error:#}"), "no faces: photo unreadable");
                     crate::library::people::skip(&ctx.db, &asset, &model.id).await?;
@@ -333,14 +350,15 @@ impl Runner {
         Ok(true)
     }
 
-    /// The small face model is built in: fetched once by itself (not in test builds).
-    fn fetch_builtin_face_model(&self) {
+    /// The small face and text models are built in: fetched once by themselves (not in test
+    /// builds).
+    pub(super) fn fetch_builtin(&self, task: Task) {
         if cfg!(debug_assertions) && std::env::var_os("HALDEN_FETCH_BUILTIN").is_none() {
             return;
         }
         if let Some(model) = super::catalog::MODELS
             .iter()
-            .find(|m| m.builtin && m.task == Task::Faces)
+            .find(|m| m.builtin && m.task == task)
             && self.store.get(model.id).is_none()
             && !self.store.progress().contains_key(model.id)
         {

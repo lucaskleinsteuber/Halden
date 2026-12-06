@@ -253,6 +253,13 @@ mod upgrade_tests {
              VALUES ('f1', 'a1', 'u1', 'p1', 0.1, 0.1, 0.2, 0.2, 0.9, 1)",
             // 18
             "UPDATE assets SET favorite_at = 7 WHERE id = 'a1'",
+            // 19
+            "INSERT INTO asset_vectors (asset_id, user_id, model, embedding) \
+             VALUES ('a1', 'u1', 'siglip2-b32', x'0000803f'); \
+             INSERT INTO asset_text (asset_id, user_id, model, text, lines_json) \
+             VALUES ('a1', 'u1', 'ppocr-v5-latin', 'Stromrechnung', '[]'); \
+             UPDATE assets SET search_model = 'siglip2-b32', text_model = 'ppocr-v5-latin' \
+             WHERE id = 'a1'",
         ];
         for statement in &statements[..level.min(statements.len())] {
             sqlx::raw_sql(*statement)
@@ -321,6 +328,15 @@ mod upgrade_tests {
                         .await
                         .unwrap();
                 assert_eq!(favorite, Some(7), "level {level}");
+            }
+            if level >= 19 {
+                let (found,): (i64,) = sqlx::query_as(
+                    "SELECT count(*) FROM asset_text_index WHERE asset_text_index MATCH 'rechnung'",
+                )
+                .fetch_one(db.read())
+                .await
+                .unwrap();
+                assert_eq!(found, 1, "level {level}: the text index survives");
             }
             sqlx::query("PRAGMA foreign_key_check")
                 .fetch_all(db.read())

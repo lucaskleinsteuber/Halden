@@ -48,21 +48,37 @@ pub fn library_path() -> Option<PathBuf> {
 struct Open {
     session: Arc<Mutex<Session>>,
     used: Instant,
+    /// Never closed for being idle (the owner wants quick searches).
+    keep: bool,
+}
+
+/// A loaded tokenizer (SigLIP 2's is 34 MB of JSON: read once, not per search).
+struct Loaded {
+    tokens: Arc<super::embed::TextTokens>,
+    used: Instant,
+    keep: bool,
 }
 
 /// Open sessions by model file. A session runs one image at a time.
 #[derive(Clone, Default)]
 pub struct Sessions {
     open: Arc<Mutex<HashMap<PathBuf, Open>>>,
+    tokenizers: Arc<Mutex<HashMap<PathBuf, Loaded>>>,
     environment: Arc<std::sync::OnceLock<Environment>>,
 }
 
 impl Sessions {
     /// The session for a model file, opened the first time.
     pub fn get(&self, path: &Path, threads: usize) -> Result<Arc<Mutex<Session>>> {
+        self.get_kept(path, threads, false)
+    }
+
+    /// The same; with `keep` it stays open even when it isn't used for a long time.
+    pub fn get_kept(&self, path: &Path, threads: usize, keep: bool) -> Result<Arc<Mutex<Session>>> {
         let mut open = self.open.lock().map_err(|_| anyhow::anyhow!("poisoned"))?;
         if let Some(entry) = open.get_mut(path) {
             entry.used = Instant::now();
+            entry.keep |= keep;
             return Ok(entry.session.clone());
         }
         let session = self
@@ -76,9 +92,38 @@ impl Sessions {
             Open {
                 session: session.clone(),
                 used: Instant::now(),
+                keep,
             },
         );
         Ok(session)
+    }
+
+    /// The tokenizer in `path` for a search model, read the first time.
+    pub fn tokens(
+        &self,
+        path: &Path,
+        spec: super::embed::Spec,
+        keep: bool,
+    ) -> Result<Arc<super::embed::TextTokens>> {
+        let mut loaded = self
+            .tokenizers
+            .lock()
+            .map_err(|_| anyhow::anyhow!("poisoned"))?;
+        if let Some(entry) = loaded.get_mut(path) {
+            entry.used = Instant::now();
+            entry.keep |= keep;
+            return Ok(entry.tokens.clone());
+        }
+        let tokens = Arc::new(super::embed::TextTokens::load(path, spec)?);
+        loaded.insert(
+            path.to_path_buf(),
+            Loaded {
+                tokens: tokens.clone(),
+                used: Instant::now(),
+                keep,
+            },
+        );
+        Ok(tokens)
     }
 
     /// A session builder with Halden's settings, on the shared ONNX Runtime (loaded the first
@@ -112,6 +157,10 @@ impl Sessions {
             .map_err(|e| anyhow::anyhow!("{e}"))?
             .with_optimization_level(level)
             .map_err(|e| anyhow::anyhow!("{e}"))?
+            // ONNX Runtime warns about every unused weight of some exports (PaddleOCR's): only
+            // errors are worth the log.
+            .with_log_level(ort::logging::LogLevel::Error)
+            .map_err(|e| anyhow::anyhow!("{e}"))?
             .with_intra_threads(threads)
             .map_err(|e| anyhow::anyhow!("{e}"))
     }
@@ -124,8 +173,11 @@ impl Sessions {
         };
         let before = open.len();
         open.retain(|_, entry| {
-            entry.used.elapsed() < idle || Arc::strong_count(&entry.session) > 1
+            entry.keep || entry.used.elapsed() < idle || Arc::strong_count(&entry.session) > 1
         });
+        if let Ok(mut loaded) = self.tokenizers.lock() {
+            loaded.retain(|_, entry| entry.keep || entry.used.elapsed() < idle);
+        }
         before - open.len()
     }
 
@@ -142,6 +194,9 @@ impl Sessions {
     pub fn clear(&self) {
         if let Ok(mut open) = self.open.lock() {
             open.clear();
+        }
+        if let Ok(mut loaded) = self.tokenizers.lock() {
+            loaded.clear();
         }
     }
 }

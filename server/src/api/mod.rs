@@ -12,6 +12,7 @@ mod folders;
 mod library;
 mod manage;
 mod people;
+mod search;
 mod shares;
 mod uploads;
 
@@ -77,6 +78,8 @@ struct Inner {
     config: Config,
     ai_store: crate::ai::store::Store,
     hardware: std::sync::OnceLock<crate::ai::hardware::Hardware>,
+    sessions: crate::ai::onnx::Sessions,
+    search_index: crate::library::search::Index,
 }
 
 /// What the running server hands to the API.
@@ -90,6 +93,10 @@ pub struct Services {
     pub wake: Arc<tokio::sync::Notify>,
     pub backup_status: Arc<crate::backup::mirror::StatusCell>,
     pub control: crate::server::Control,
+    /// Open models, shared with the background work.
+    pub sessions: crate::ai::onnx::Sessions,
+    /// Search vectors in memory (the background work lets go of idle ones).
+    pub search_index: crate::library::search::Index,
 }
 
 impl AppState {
@@ -112,6 +119,8 @@ impl AppState {
             control: services.control,
             ai_store: crate::ai::store::Store::new(config.models_dir()),
             hardware: std::sync::OnceLock::new(),
+            sessions: services.sessions,
+            search_index: services.search_index,
             config: config.clone(),
         }))
     }
@@ -127,6 +136,16 @@ impl AppState {
     /// The models for editing and face finding.
     pub fn ai_store(&self) -> &crate::ai::store::Store {
         &self.0.ai_store
+    }
+
+    /// Open models (search turns words into vectors with them).
+    pub fn sessions(&self) -> &crate::ai::onnx::Sessions {
+        &self.0.sessions
+    }
+
+    /// The accounts' search vectors, kept in memory while searched.
+    pub fn search_index(&self) -> &crate::library::search::Index {
+        &self.0.search_index
     }
 
     /// This machine's memory and graphics card, looked at once.
@@ -220,6 +239,8 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/assets/location", post(library::set_location))
         .route("/api/v1/assets/hidden", post(library::set_hidden))
         .route("/api/v1/assets/favorite", post(library::set_favorite))
+        .route("/api/v1/search", post(search::search))
+        .route("/api/v1/search/status", get(search::status))
         .route("/api/v1/assets/trash", post(library::trash))
         .route("/api/v1/assets/restore", post(library::restore))
         .route("/api/v1/assets/delete", post(library::delete))

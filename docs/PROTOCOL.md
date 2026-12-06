@@ -665,7 +665,8 @@ Files are downloaded over https and checked against their SHA-256 before they ar
   shown again if it was the one shown.
 
 Which model a task uses is a setting (`ai.background_model`, `ai.erase_model`,
-`ai.prompt_model`, `ai.faces_model`; empty: the suggested one), as is `ai.enabled`.
+`ai.prompt_model`, `ai.faces_model`, `ai.search_model`, `ai.text_model`; empty: the suggested
+one), as is `ai.enabled`.
 
 ## People
 
@@ -683,6 +684,41 @@ Faces the server found (see `docs/AI_EDITING.md`), grouped by person. A face:
   given to" (never given to them again). Set by hand, it stays.
 - `POST /faces` `{"assetId", "x", "y", "width", "height", "personId" | "name"}`: a face the
   finder missed; `201` with the face.
+
+## Search
+
+Photos are found by what they show, in plain English words ("dog on the beach"), by the text
+read in them (receipts, signs, screenshots: any language with Latin letters), by their title and
+description, and by filters. The server makes each photo searchable in the background, from its
+`preview` (a photo whose preview doesn't come within ten minutes from its original): a search
+vector (setting `ai.search`, model `ai.search_model`, suggested: SigLIP 2 B/32) and the text in
+it (`ai.text`, `ai.text_model`, built in: PP-OCRv5). Both stay on the server, per account, and
+go when the photo is deleted for good.
+
+- `POST /search`:
+
+  ```json
+  { "q": "dog on the beach",
+    "people": ["<person id>"], "place": {"lat": 50.94, "lon": 6.96, "radiusM": 2000},
+    "from": 1700000000000, "to": 1800000000000,
+    "kinds": ["photo", "video", "live", "burst", "selfie", "panorama", "screenshot", "document",
+              "slowmo", "timelapse", "cinematic", "spatial", "screen_recording"],
+    "favorite": true, "limit": 1000 }
+  ```
+
+  Everything is optional; all that is given must hold (people: all of them; kinds: any of them;
+  `from` inclusive, `to` exclusive, both `takenAt`). Words in `"quotes"` are looked for only in
+  the text, as a whole; other words both in the text (all of them, parts of words count:
+  "rechnung" finds "Stromrechnung"; case and accents don't matter) and by what the photo shows.
+  The two rankings are merged. Without `q`: the photos that pass the filters, newest first.
+  Photos in the trash and hidden ones are never found.
+  Answer: `{"results": [{"id", "text": "<the line that matched>" (only for text matches)}],
+  "understood": bool}`, best first, at most `limit` (1 to 1000). `understood` is `false` when no
+  search model is installed: the words were then looked for in the text and titles only.
+  `422` for more than 500 characters, more than 10 people, an unknown kind or a place off Earth.
+- `GET /search/status`: `{"enabled": bool (search by what photos show works), "text": bool,
+  "model": "<id>" | null, "textModel": "<id>" | null, "total", "searchable", "textDone",
+  "etaSeconds": <about how long until all are done> | null}` for the account's photos and videos.
 
 ## Shared links
 

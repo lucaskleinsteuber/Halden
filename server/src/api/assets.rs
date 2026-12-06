@@ -167,6 +167,10 @@ pub async fn put_file(
         },
     )
     .await?;
+    if role == DerivedRole::Preview {
+        // A preview is what makes a photo searchable and its faces findable: look now.
+        state.wake_workers();
+    }
     Ok(Json(asset))
 }
 

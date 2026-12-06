@@ -10,6 +10,7 @@ pub mod journal;
 pub mod metadata;
 pub mod paths;
 pub mod people;
+pub mod search;
 pub mod settings;
 pub mod space;
 pub mod sync;

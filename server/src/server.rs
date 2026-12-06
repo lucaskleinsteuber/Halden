@@ -249,12 +249,16 @@ async fn start_inner(
         );
     }
     uploads.recover(&pool).await?;
+    // Models stay open between uses; the API (search) and the background work share them.
+    let sessions = crate::ai::onnx::Sessions::default();
+    let search_index = crate::library::search::Index::default();
     let workers = jobs::Workers::start(
         config,
         pool.clone(),
         wake.clone(),
         placing,
         activity.clone(),
+        (sessions.clone(), search_index.clone()),
     )
     .await?;
 
@@ -273,6 +277,8 @@ async fn start_inner(
             wake: wake.clone(),
             backup_status: backup_status.clone(),
             control,
+            sessions,
+            search_index,
         },
     );
     let app = api::router(state).into_make_service_with_connect_info::<SocketAddr>();

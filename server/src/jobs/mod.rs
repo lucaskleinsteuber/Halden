@@ -172,6 +172,7 @@ impl Workers {
         wake: Arc<Notify>,
         placing: Arc<tokio::sync::Mutex<()>>,
         activity: crate::activity::Activity,
+        (sessions, search_index): (crate::ai::onnx::Sessions, crate::library::search::Index),
     ) -> anyhow::Result<Self> {
         // Jobs that were running when the server stopped start over.
         sqlx::query("UPDATE jobs SET state = 'queued' WHERE state = 'running'")
@@ -210,7 +211,9 @@ impl Workers {
             jobs: context.clone(),
             config: config.ai.clone(),
             store: crate::ai::store::Store::new(config.models_dir()),
-            sessions: crate::ai::onnx::Sessions::default(),
+            sessions,
+            search_index,
+            checked_models: Default::default(),
         });
         tasks.push(tokio::spawn(runner.run(wake.clone())));
         Ok(Self { wake, tasks })

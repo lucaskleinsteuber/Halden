@@ -120,6 +120,36 @@ fn gb(bytes: u64) -> String {
     }
 }
 
+/// How far each account's photos are searchable (when the database can be opened).
+async fn searchable(config: &Config, store: &Store) {
+    let model = ai::analysis::search_model(&config.ai, store);
+    let text = ai::analysis::text_model(&config.ai, store);
+    if model.is_none() && text.is_none() {
+        return;
+    }
+    let Ok(database) = super::Database::open(config).await else {
+        return;
+    };
+    if let Ok(users) = crate::accounts::list_users(database.pool()).await {
+        for user in users {
+            if let Ok(progress) = ai::analysis::progress(
+                database.pool(),
+                &user.user.id,
+                model.as_deref(),
+                text.as_deref(),
+            )
+            .await
+            {
+                println!(
+                    "{:<11} {} of {} photos searchable, text read in {}",
+                    user.user.username, progress.searchable, progress.total, progress.text_done
+                );
+            }
+        }
+    }
+    let _ = database.close().await;
+}
+
 pub async fn run(config_path: &Path, command: AiCommand) -> Result<()> {
     let config = Config::load(config_path)?;
     let store = Store::new(config.models_dir());
@@ -161,6 +191,7 @@ pub async fn run(config_path: &Path, command: AiCommand) -> Result<()> {
                     .map_or("nothing installed".to_owned(), |m| m.name);
                 println!("{:<11} uses {using}", task.as_str());
             }
+            searchable(&config, &store).await;
             println!("\nSuggested:");
             let installed = store.installed();
             for model in catalog::MODELS {
