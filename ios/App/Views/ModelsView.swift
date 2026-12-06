@@ -2,10 +2,11 @@ import HaldenKit
 import SwiftUI
 
 /// Settings › Photo Editing Models (owners): what the server suggests for its hardware, what is
-/// installed, downloads with their progress, and removing models.
+/// installed, downloads with their progress, removing models, and how far search is.
 struct ModelsView: View {
     @Environment(AppModel.self) private var app
     @State private var overview: ModelOverview?
+    @State private var search: SearchStatus?
     @State private var problem: String?
 
     var body: some View {
@@ -30,8 +31,14 @@ struct ModelsView: View {
                     } header: {
                         Text(Self.title(task))
                     } footer: {
-                        if let using = overview.tasks.first(where: { $0.task == task })?.modelName {
-                            Text("In use: \(using)")
+                        VStack(alignment: .leading, spacing: 2) {
+                            if let using = overview.tasks.first(where: { $0.task == task })?.modelName {
+                                Text("In use: \(using)")
+                            }
+                            // How far the server is with making this account's photos searchable.
+                            if task == "search", let line = search?.progressLine {
+                                Text(line).accessibilityIdentifier("models-search-progress")
+                            }
                         }
                     }
                 }
@@ -99,6 +106,7 @@ struct ModelsView: View {
         }
         do {
             overview = try await client.modelOverview()
+            search = try? await client.searchStatus()
             problem = nil
         } catch {
             problem = error.localizedDescription

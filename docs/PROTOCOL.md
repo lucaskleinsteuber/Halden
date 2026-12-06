@@ -710,7 +710,11 @@ go when the photo is deleted for good.
   `from` inclusive, `to` exclusive, both `takenAt`). Words in `"quotes"` are looked for only in
   the text, as a whole; other words both in the text (all of them, parts of words count:
   "rechnung" finds "Stromrechnung"; case and accents don't matter) and by what the photo shows.
-  The two rankings are merged. Without `q`: the photos that pass the filters, newest first.
+  The two rankings are merged. By what it shows, a photo is found only when it matches well
+  enough; when even the best one matches weakly (words that say more than the photo shows, like
+  "dog on a leash"), photos close to the best come too, so a search for something the library
+  doesn't have finds nothing rather than whatever comes closest. Without `q`: the photos that
+  pass the filters, newest first.
   Photos in the trash and hidden ones are never found.
   Answer: `{"results": [{"id", "text": "<the line that matched>" (only for text matches)}],
   "understood": bool}`, best first, at most `limit` (1 to 1000). `understood` is `false` when no

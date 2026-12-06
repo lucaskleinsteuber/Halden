@@ -40,9 +40,14 @@ pub struct Spec {
     /// Numbers in a vector.
     pub dims: usize,
     /// A photo matches some words when their vectors' dot product is at least this. Set with
-    /// `tests/search_quality.rs` on 273 COCO photos and 38 searches: about 90 % of the right
+    /// `tests/search_quality.rs` on 273 COCO photos and 55 searches: about 87 % of the right
     /// photos are kept and under 1 % of the others let in (results are ranked, so these sit last).
     pub min_score: f32,
+    /// When even the best photo scores under `min_score` (words that say more than the photo
+    /// shows, like "dog on a leash"), photos near the best may score this little (see
+    /// `library::search::Threshold`). Set with the same test so that every search shows at least
+    /// one right photo.
+    pub floor: f32,
 }
 
 /// The settings of the catalogue's search models (`None` for others: their settings aren't
@@ -59,6 +64,7 @@ pub fn spec(model: &str) -> Option<Spec> {
             canonicalize: true,
             dims: 768,
             min_score: 0.075,
+            floor: 0.06,
         }),
         "clip-b32" => Some(Spec {
             size: 224,
@@ -70,6 +76,9 @@ pub fn spec(model: &str) -> Option<Spec> {
             canonicalize: false,
             dims: 512,
             min_score: 0.245,
+            // CLIP's scores lie close together: near the best would let in much more, and
+            // `min_score` alone already shows a right photo for every search.
+            floor: 0.245,
         }),
         _ => None,
     }

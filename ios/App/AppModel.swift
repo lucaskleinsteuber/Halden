@@ -61,6 +61,8 @@ final class AppModel {
     private(set) var photosRequests = 0
     /// Goes up when Settings should come to the front (from the camera's own small tab bar).
     private(set) var settingsRequests = 0
+    /// Goes up when Search should come to the front (from the camera's own small tab bar).
+    private(set) var searchRequests = 0
 
     let database: HaldenDatabase
     let files: FileLocations
@@ -796,6 +798,47 @@ final class AppModel {
         }
     }
 
+    // MARK: Search
+
+    /// Searches on the server. The photos it finds that this iPhone knows, best first, with the
+    /// line of text that matched (for text matches).
+    func search(_ query: SearchQuery) async throws -> (
+        assets: [LocalAsset], captions: [String: String], understood: Bool
+    ) {
+        guard let client else { throw APIError.unreachable("not connected") }
+        let result = try await client.search(query)
+        let byId = Dictionary(library.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var captions: [String: String] = [:]
+        var assets: [LocalAsset] = []
+        for hit in result.results {
+            guard let asset = byId[hit.id] else { continue }
+            assets.append(asset)
+            if let text = hit.text { captions[hit.id] = text }
+        }
+        return (assets, captions, result.understood)
+    }
+
+    /// How far the server is with making the photos searchable (`nil` without the server).
+    func searchStatus() async -> SearchStatus? {
+        guard let client else { return nil }
+        return try? await client.searchStatus()
+    }
+
+    /// Searches made on this iPhone, newest first.
+    func recentSearches() -> [RecentSearch] { database.recentSearches() }
+
+    func rememberSearch(_ search: RecentSearch) {
+        database.setRecentSearches(Search.remember(search, in: database.recentSearches()))
+    }
+
+    /// One recent search, or all of them (`nil`).
+    func forgetSearch(_ id: String?) {
+        database.setRecentSearches(id.map { id in database.recentSearches().filter { $0.id != id } } ?? [])
+    }
+
+    /// Places to search in: the towns this iPhone looked up for trips.
+    func searchPlaces() -> [NamedPlace] { database.searchPlaces() }
+
     // MARK: People
 
     /// The people the server found, named ones first.
@@ -1168,6 +1211,10 @@ final class AppModel {
 
     func showSettings() {
         settingsRequests += 1
+    }
+
+    func showSearch() {
+        searchRequests += 1
     }
 
     private func backgroundUploadEnded() {

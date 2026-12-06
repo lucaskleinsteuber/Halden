@@ -74,7 +74,9 @@ final class RealServer: @unchecked Sendable {
         return Int(UInt16(bigEndian: address.sin_port))
     }
 
-    init() throws {
+    /// `environment` is added to the server's, e.g. `HALDEN_FAKE_MODELS=1` for stand-in search
+    /// models.
+    init(environment: [String: String] = [:]) throws {
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("halden-e2e-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         config = folder.appendingPathComponent("config.toml")
@@ -123,6 +125,7 @@ final class RealServer: @unchecked Sendable {
                 """,
                 "halden-e2e", String(ProcessInfo.processInfo.processIdentifier), Self.binary.path,
             ] + base + ["serve"]
+        process.environment = ProcessInfo.processInfo.environment.merging(environment) { _, new in new }
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         try process.run()

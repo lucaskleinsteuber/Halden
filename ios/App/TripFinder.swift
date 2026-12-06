@@ -29,6 +29,8 @@ actor TripFinder {
         let kept = keptTrips()
         let trips = Trips.find(in: points, rules: rules).filter { !kept.contains($0.id) }
         var found: [TripSuggestion] = []
+        // Home gets a name too, so search can offer it as a place.
+        if let home = Trips.home(of: points) { _ = await name(home.latitude, home.longitude) }
         for trip in trips.prefix(30) {
             let place = await name(trip.latitude, trip.longitude) ?? "Trip"
             found.append(TripSuggestion(trip: trip, title: Trips.title(place: place, start: trip.start, end: trip.end)))

@@ -29,8 +29,19 @@ part of the first versions.
   lucas` searches from the terminal, `halden ai status` shows each account's progress. New
   settings `ai.search`, `ai.text` and `ai.search_keep_loaded`. Measured on a Pentium Gold
   without AVX: about 0.6 s per photo (one night for 20,000), a search in under 0.3 s. On a test
-  set of 273 photos and 38 searches, 96 % of the first ten results are right with SigLIP 2
-  (89 % with CLIP); pictures are prepared exactly as OpenCLIP does (checked against it).
+  set of 273 photos and 55 searches, 95 % of the first ten results are right with SigLIP 2
+  (88 % with CLIP) and every search shows a right photo; words that say more than a photo shows
+  ("dog on a leash") still find the photo meant, and a search for something the library doesn't
+  have finds nothing. Pictures are prepared exactly as OpenCLIP does (checked against it).
+- The Search tab: the round magnifier next to the tabs (and in the camera's tab bar). Words,
+  text in photos and people are searched on your server; while typing, marks for people, places
+  (from the trips the iPhone found, home included), years and months, kinds of photos and
+  Favourites are suggested, and marks alone work on the iPhone without the server. Before typing
+  it shows recent searches (kept on the iPhone only; swipe to delete, or Clear), people, places
+  and the kinds of photos in the library. Results are the usual grid, best first, and a photo
+  found by its text shows the line that matched. Without the server it says so. How far the
+  server is shows in Search and in Settings › Photo Editing Models ("12,400 of 20,000 photos
+  searchable · about 3 hours left").
 - `halden ai bench`: measures how fast ONNX model files load and run on this machine (made-up
   inputs of the right size), how much memory they need, and how long a search over many stored
   vectors takes; `--ort-format` measures a model saved once in ONNX Runtime's own format and run
@@ -46,6 +57,9 @@ part of the first versions.
 - Faces are found in the 2048-pixel preview instead of the original, which is much quicker for
   HEIC photos on small servers (the original is used when no preview came).
 - ONNX Runtime logs only errors (PaddleOCR's models made it warn about every unused weight).
+- The photo view's retouch, live effect, slow motion, cinematic and audio tools sit in the top
+  bar, so share, favourite, delete, edit and info fit the bottom bar on every iPhone (with the
+  heart, Info had slipped into a "More" menu on 6.1-inch iPhones).
 
 ### Fixed
 

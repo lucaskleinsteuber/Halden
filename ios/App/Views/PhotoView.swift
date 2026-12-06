@@ -112,7 +112,7 @@ struct PhotoView: View {
                     .accessibilityIdentifier("delete")
                 }
                 ToolbarSpacer(.flexible, placement: .bottomBar)
-                ToolbarItemGroup(placement: .bottomBar) {
+                ToolbarItem(placement: .bottomBar) {
                     Button {
                         editing = true
                     } label: {
@@ -120,7 +120,10 @@ struct PhotoView: View {
                     }
                     .accessibilityLabel("Edit")
                     .accessibilityIdentifier("edit")
-
+                }
+                // The tools for this kind of photo up top: with the heart, the bottom bar has no
+                // room left on a 6.1-inch iPhone (iOS 26 would move Info into "More").
+                ToolbarItemGroup(placement: .topBarTrailing) {
                     if asset?.isVideo == false {
                         Button {
                             retouching = true

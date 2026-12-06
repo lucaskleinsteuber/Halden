@@ -63,7 +63,7 @@ pub async fn run(config_path: &Path, args: SearchArgs) -> Result<()> {
         };
         let vector = vector
             .as_ref()
-            .map(|(model, v)| (model.as_str(), v.as_slice(), analysis::min_score(model)));
+            .map(|(model, v)| (model.as_str(), v.as_slice(), analysis::threshold(model)));
         let found = search::run(db, &Index::default(), &user.id, &query, vector).await?;
         if !found.understood {
             println!("(no search model: looked for the words in the text of the photos only)");

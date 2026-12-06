@@ -231,6 +231,51 @@ async fn photos_are_found_by_words_text_and_filters() {
         1
     );
 
+    // People: only the photos they are in, with words too ("Anna snow").
+    let pool = api.pool().await;
+    let (owner,): (String,) = sqlx::query_as("SELECT user_id FROM assets WHERE id = ?")
+        .bind(&red)
+        .fetch_one(pool.read())
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO people (id, user_id, name, created_at, updated_at) \
+         VALUES ('anna', ?, 'Anna', 0, 0)",
+    )
+    .bind(&owner)
+    .execute(pool.write())
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO faces (id, asset_id, user_id, person_id, x, y, width, height, score, \
+                            manual, created_at) \
+         VALUES ('face-1', ?, ?, 'anna', 0.4, 0.3, 0.2, 0.2, 1.0, 1, 0)",
+    )
+    .bind(&red)
+    .bind(&owner)
+    .execute(pool.write())
+    .await
+    .unwrap();
+    assert_eq!(
+        search(&api, &lucas, json!({ "people": ["anna"] })).await,
+        [red.as_str()]
+    );
+    assert_eq!(
+        search(&api, &lucas, json!({ "q": "red", "people": ["anna"] })).await,
+        [red.as_str()]
+    );
+    assert!(
+        search(&api, &lucas, json!({ "q": "blue", "people": ["anna"] }))
+            .await
+            .is_empty()
+    );
+    assert!(
+        search(&api, &anna, json!({ "people": ["anna"] }))
+            .await
+            .is_empty(),
+        "someone else's person finds nothing of theirs"
+    );
+
     // Bad searches are turned away.
     for bad in [
         json!({ "kinds": ["holograms"] }),
@@ -274,7 +319,6 @@ async fn photos_are_found_by_words_text_and_filters() {
         )
         .await;
     assert_eq!(deleted.body["changed"], 2, "{:?}", deleted.body);
-    let pool = api.pool().await;
     for table in ["asset_vectors", "asset_text"] {
         let (left,): (i64,) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT count(*) FROM {table} WHERE asset_id IN (?, ?)"

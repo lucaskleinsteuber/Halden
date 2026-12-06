@@ -40,7 +40,7 @@ pub async fn search(
         (
             model.as_str(),
             vector.as_slice(),
-            analysis::min_score(model),
+            analysis::threshold(model),
         )
     });
     let found = search::run(

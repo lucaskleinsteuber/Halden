@@ -606,9 +606,22 @@ pub fn embed_words(
 }
 
 /// How sure a match must be for the model (its vectors spread differently).
-pub fn min_score(model: &str) -> f32 {
+pub fn threshold(model: &str) -> crate::library::search::Threshold {
+    use crate::library::search::Threshold;
     match model {
-        fake::SEARCH_MODEL => fake::MIN_SCORE,
-        id => embed::spec(id).map_or(0.2, |spec| spec.min_score),
+        fake::SEARCH_MODEL => Threshold {
+            min: fake::MIN_SCORE,
+            floor: fake::MIN_SCORE,
+        },
+        id => embed::spec(id).map_or(
+            Threshold {
+                min: 0.2,
+                floor: 0.2,
+            },
+            |spec| Threshold {
+                min: spec.min_score,
+                floor: spec.floor,
+            },
+        ),
     }
 }

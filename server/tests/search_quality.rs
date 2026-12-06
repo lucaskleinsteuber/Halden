@@ -12,9 +12,15 @@
 
 use std::{collections::HashSet, path::PathBuf};
 
-use halden::ai::{embed, onnx::Sessions};
+use halden::{
+    ai::{embed, onnx::Sessions},
+    library::search::Threshold,
+};
 use ort::value::Tensor;
 use serde_json::Value;
+
+/// One search: every photo's score and id, best first, and the ids of the right photos.
+type Ranking = (Vec<(f32, i64)>, HashSet<i64>);
 
 fn dot(a: &[f32], b: &[f32]) -> f32 {
     a.iter().zip(b).map(|(x, y)| x * y).sum()
@@ -59,6 +65,8 @@ fn search_finds_the_right_photos() {
         let per_photo = started.elapsed() / images.len() as u32;
         let mut precision_sum = 0.0;
         let mut asked = 0usize;
+        // Per search: every photo's score, best first, and which ones are right.
+        let mut rankings: Vec<Ranking> = Vec::new();
         let mut matches = Vec::new();
         let mut others = Vec::new();
         for query in queries {
@@ -96,6 +104,7 @@ fn search_finds_the_right_photos() {
             if precision < 0.8 {
                 eprintln!("  {model}: {text:?}: {right} of {top} right");
             }
+            rankings.push((scored, relevant));
         }
         let precision = precision_sum / asked.max(1) as f64;
         // The score that best separates matches from the rest (most pairs on the right side).
@@ -137,8 +146,71 @@ fn search_finds_the_right_photos() {
                 false_at(t) * 100.0
             );
         }
+        // The rule search uses (`Threshold`): what it keeps when the right photos are there, and
+        // how many photos a search finds when none of them is (all right ones taken out).
+        let rule = |floor: f32| {
+            let threshold = Threshold {
+                min: spec.min_score,
+                floor,
+            };
+            let (mut kept, mut right, mut wrong, mut others, mut junk, mut empty) =
+                (0, 0, 0, 0, 0, 0);
+            for (scored, relevant) in &rankings {
+                let cutoff = threshold.cutoff(scored[0].0.max(floor));
+                // The right photos are there, but the search shows none of them.
+                empty += usize::from(
+                    !scored
+                        .iter()
+                        .any(|(score, id)| *score >= cutoff && relevant.contains(id)),
+                );
+                for (score, id) in scored {
+                    if relevant.contains(id) {
+                        right += 1;
+                        kept += usize::from(*score >= cutoff);
+                    } else {
+                        others += 1;
+                        wrong += usize::from(*score >= cutoff);
+                    }
+                }
+                let without: Vec<f32> = scored
+                    .iter()
+                    .filter(|(_, id)| !relevant.contains(id))
+                    .map(|(score, _)| *score)
+                    .collect();
+                if without[0] >= floor {
+                    let cutoff = threshold.cutoff(without[0]);
+                    junk += without.iter().filter(|s| **s >= cutoff).count();
+                }
+            }
+            (
+                kept as f64 / right as f64,
+                wrong as f64 / others as f64,
+                junk as f64 / rankings.len() as f64,
+                empty,
+            )
+        };
+        for step in 0..=5 {
+            let floor = spec.min_score - step as f32 * 0.005;
+            let (kept, wrong, junk, empty) = rule(floor);
+            eprintln!(
+                "    near the best down to {floor:.3}{}: keeps {:.0} %, lets in {:.1} %; \
+                 {empty} of {} searches show none of the right photos; \
+                 with nothing to find, {junk:.1} photos per search",
+                if (floor - spec.floor).abs() < 1e-4 {
+                    " (chosen)"
+                } else {
+                    ""
+                },
+                kept * 100.0,
+                wrong * 100.0,
+                rankings.len()
+            );
+        }
         if model == "siglip2-b32" {
             assert!(precision >= 0.8, "SigLIP 2 should find the right photos");
+            let (kept, wrong, junk, empty) = rule(spec.floor);
+            assert!(kept >= 0.85 && wrong <= 0.01, "{kept} {wrong}");
+            assert!(junk <= 4.0 && empty == 0, "{junk} {empty}");
         }
     }
 }

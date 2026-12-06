@@ -21,6 +21,8 @@ struct CameraView: View {
                 app.showPhotos()
             } settings: {
                 app.showSettings()
+            } search: {
+                app.showSearch()
             }
         }
         .toolbar(.hidden, for: .tabBar)
@@ -48,13 +50,15 @@ extension CameraView {
 }
 
 /// The camera's own tab bar: three symbols, no labels, 44 points high just above the home
-/// indicator. The camera tab is the one shown.
+/// indicator, and the search button on its own beside it (as the system bar has it). The camera
+/// tab is the one shown.
 struct CameraTabBar: View {
     /// Points the bar needs beyond the bottom safe area.
     static let extraHeight: CGFloat = 18
     let capturing: Bool
     let photos: () -> Void
     let settings: () -> Void
+    let search: () -> Void
 
     var body: some View {
         ZStack {
@@ -70,6 +74,14 @@ struct CameraTabBar: View {
                 .padding(.horizontal, 6)
                 .frame(height: 44)
                 .background(.white.opacity(0.1), in: .capsule)
+                .overlay(alignment: .trailing) {
+                    item(
+                        "magnifyingglass", label: "Search", selected: false, id: "camera-tab-search", width: 44,
+                        action: search
+                    )
+                    .background(.white.opacity(0.1), in: .circle)
+                        .offset(x: 44 + 10)
+                }
                 .transition(.opacity)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("camera-tab-bar")
@@ -82,13 +94,14 @@ struct CameraTabBar: View {
     }
 
     private func item(
-        _ symbol: String, label: String, selected: Bool, id: String, action: @escaping () -> Void
+        _ symbol: String, label: String, selected: Bool, id: String, width: CGFloat = 64,
+        action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.body.weight(.semibold))
                 .foregroundStyle(selected ? .yellow : .white.opacity(0.85))
-                .frame(width: 64, height: 44)
+                .frame(width: width, height: 44)
                 .contentShape(.rect)
         }
         .accessibilityLabel(label)

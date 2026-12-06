@@ -2,10 +2,10 @@ import HaldenKit
 import LockedCameraCapture
 import SwiftUI
 
-/// Before pairing: connect to a server. After: camera, photos, settings.
+/// Before pairing: connect to a server. After: camera, photos, settings, and search.
 struct RootView: View {
     enum Screen: Hashable {
-        case camera, photos, settings
+        case camera, photos, settings, search
     }
 
     @Environment(AppModel.self) private var model
@@ -20,12 +20,15 @@ struct RootView: View {
                     Tab("Camera", systemImage: "camera", value: .camera) { CameraView() }
                     Tab("Photos", systemImage: "photo.on.rectangle", value: .photos) { PhotosView() }
                     Tab("Settings", systemImage: "gear", value: .settings) { SettingsView() }
+                    // The round search button beside the tab bar.
+                    Tab("Search", systemImage: "magnifyingglass", value: .search, role: .search) { SearchView() }
                 }
             }
         }
         .onChange(of: model.cameraRequests) { screen = .camera }
         .onChange(of: model.photosRequests) { screen = .photos }
         .onChange(of: model.settingsRequests) { screen = .settings }
+        .onChange(of: model.searchRequests) { screen = .search }
         // The camera control, or "Open Halden" in the lock-screen camera.
         .onReceive(NotificationCenter.default.publisher(for: .haldenOpenCamera)) { _ in model.showCamera() }
         .onReceive(NotificationCenter.default.publisher(for: .haldenCameraAction)) { note in

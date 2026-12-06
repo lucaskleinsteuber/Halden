@@ -1778,6 +1778,105 @@ final class HaldenUITests: XCTestCase {
         XCTAssertEqual(favouritesGrid.cells.count, 2)
     }
 
+    /// Search without the server: marks for kinds and dates work on the iPhone, before typing and
+    /// while typing; words need the server and say so; recent searches can be cleared.
+    @MainActor
+    func testSearchOnThePhone() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-ui-testing-signed-in", "-ui-testing-library", "40", "-uitest-unlocked"]
+        app.launch()
+        let tabs = Tabs(app)
+        XCTAssertTrue(tabs.waitForExistence(timeout: 30))
+        tabs.buttons["Search"].tap()
+        let videos = app.buttons["search-kind-video"]
+        XCTAssertTrue(videos.waitForExistence(timeout: 10), "kinds of photos are offered before typing")
+        videos.tap()
+        let grid = app.collectionViews["library-grid"]
+        XCTAssertTrue(grid.cells.element(boundBy: 0).waitForExistence(timeout: 10))
+        XCTAssertEqual(grid.cells.count, 3, "the three videos")
+
+        // The mark goes with the delete key; then a year, suggested while typing.
+        let field = app.searchFields.firstMatch
+        field.tap()
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3))
+        XCTAssertTrue(videos.waitForExistence(timeout: 5), "back to the start")
+        field.typeText("2026")
+        let year = app.buttons["suggest-year-2026"]
+        XCTAssertTrue(year.waitForExistence(timeout: 5))
+        year.tap()
+        XCTAssertTrue(grid.cells.element(boundBy: 0).waitForExistence(timeout: 10))
+        XCTAssertGreaterThan(grid.cells.count, 3, "all photos of 2026")
+
+        // Words need the server.
+        field.typeText("snow\n")
+        XCTAssertTrue(app.descendants(matching: .any)["search-offline"].waitForExistence(timeout: 10))
+
+        // The search is remembered on this iPhone, and can be forgotten.
+        field.tap()
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 7))
+        let recent = app.buttons["recent-search"].firstMatch
+        XCTAssertTrue(recent.waitForExistence(timeout: 5))
+        XCTAssertTrue(recent.label.contains("2026 snow"), recent.label)
+        app.buttons["clear-recent-searches"].tap()
+        XCTAssertTrue(recent.waitForNonExistence(timeout: 5))
+    }
+
+    /// Search against the real server: a photo taken here gets a title, and the title finds it;
+    /// words that match nothing say so (the server answered, nothing is "offline").
+    @MainActor
+    func testSearchAgainstTheRealServer() throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let server = environment["HALDEN_TEST_SERVER"], let password = environment["HALDEN_TEST_PASSWORD"]
+        else {
+            throw XCTSkip("no server: run ios/ui-tests.sh")
+        }
+        allowLocation()
+        let app = XCUIApplication()
+        app.launchArguments = ["-ui-testing", "-ui-testing-sign-in"]
+        app.launchEnvironment = ["HALDEN_TEST_SERVER": server, "HALDEN_TEST_PASSWORD": password]
+        app.launch()
+        let tabs = Tabs(app)
+        XCTAssertTrue(tabs.waitForExistence(timeout: 60), "signed in")
+        tabs.buttons["Camera"].tap()
+        XCTAssertTrue(app.buttons["shutter"].waitForExistence(timeout: 10))
+        app.buttons["shutter"].tap()
+        tabs.buttons["Photos"].tap()
+        let grid = app.collectionViews["library-grid"]
+        let newest = grid.cells.firstMatch
+        XCTAssertTrue(newest.waitForExistence(timeout: 30))
+        expectation(for: NSPredicate(format: "label == 'Photo, backed up'"), evaluatedWith: newest)
+        waitForExpectations(timeout: 120)
+        let id = newest.identifier
+        newest.tap()
+        XCTAssertTrue(app.buttons["info"].waitForExistence(timeout: 10))
+        app.buttons["info"].tap()
+        XCTAssertTrue(app.buttons["correct"].waitForExistence(timeout: 5))
+        app.buttons["correct"].tap()
+        let title = app.textFields["title-field"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        title.tap()
+        title.typeText("Lighthouse at dusk")
+        app.buttons["save-correction"].tap()
+        XCTAssertTrue(app.staticTexts["title"].waitForExistence(timeout: 60), "the server keeps the title")
+        app.buttons["Done"].firstMatch.tap()
+        app.navigationBars.buttons["BackButton"].firstMatch.tapWhenHittable()
+
+        tabs.buttons["Search"].tap()
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText("dog on the beach\n")
+        XCTAssertTrue(
+            app.descendants(matching: .any)["search-nothing"].waitForExistence(timeout: 20), "the server found nothing")
+        field.tap()
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20))
+        field.typeText("lighthouse\n")
+        let found = app.collectionViews["library-grid"].cells[id]
+        XCTAssertTrue(found.waitForExistence(timeout: 20), "the title finds the photo")
+        found.tap()
+        XCTAssertTrue(app.buttons["info"].waitForExistence(timeout: 10), "it opens")
+    }
+
     /// Retouch opens from a photo with its three tools; erasing needs something painted.
     @MainActor
     func testRetouchOpensWithItsTools() throws {

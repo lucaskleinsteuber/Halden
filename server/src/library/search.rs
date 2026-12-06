@@ -157,6 +157,26 @@ struct Vectors {
 
 type ByAccount = HashMap<(String, String), Arc<Mutex<Vectors>>>;
 
+/// How close a photo's vector must be to the words' for a match. A photo near the best match
+/// is kept a little under `min`: "dog on a leash" scores a dog without a leash lower than "dog"
+/// would, yet it is the photo meant. Never under `floor`, so a search for something the library
+/// doesn't have finds nothing rather than whatever comes closest.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Threshold {
+    pub min: f32,
+    pub floor: f32,
+}
+
+impl Threshold {
+    /// Share of the best score a photo near it needs.
+    pub const NEAR_BEST: f32 = 0.8;
+
+    /// The lowest score kept when the best photo scored `best`.
+    pub fn cutoff(self, best: f32) -> f32 {
+        self.min.min(self.floor.max(best * Self::NEAR_BEST))
+    }
+}
+
 /// Search vectors in memory, per account and model; and how fast photos become searchable.
 #[derive(Clone, Default)]
 pub struct Index {
@@ -202,7 +222,7 @@ impl Index {
         user_id: &str,
         model: &str,
         query: &[f32],
-        min: f32,
+        threshold: Threshold,
         limit: usize,
     ) -> Result<Vec<(String, f32)>, sqlx::Error> {
         let entry = {
@@ -265,10 +285,14 @@ impl Index {
                 .enumerate()
                 .filter_map(|(at, row)| {
                     let score: f32 = row.iter().zip(&query).map(|(a, b)| a * b).sum();
-                    (score >= min).then_some((score, at))
+                    (score >= threshold.floor).then_some((score, at))
                 })
                 .collect();
             scored.sort_unstable_by(|a, b| b.0.total_cmp(&a.0));
+            if let Some(&(best, _)) = scored.first() {
+                let cutoff = threshold.cutoff(best);
+                scored.retain(|(score, _)| *score >= cutoff);
+            }
             scored.truncate(limit);
             scored
                 .into_iter()
@@ -567,7 +591,7 @@ pub async fn run(
     index: &Index,
     user_id: &str,
     query: &Query,
-    vector: Option<(&str, &[f32], f32)>,
+    vector: Option<(&str, &[f32], Threshold)>,
 ) -> Result<Found, sqlx::Error> {
     let limit = query.limit.unwrap_or(MAX_RESULTS).min(MAX_RESULTS);
     let (words, quoted) = split(&query.q);
@@ -593,10 +617,10 @@ pub async fn run(
     // Quoted phrases only in the text: the words' vector would find look-alikes too.
     let understood = vector.is_some() || words.is_empty();
     if quoted.is_empty()
-        && let Some((model, vector, min)) = vector
+        && let Some((model, vector, threshold)) = vector
     {
         let near = index
-            .nearest(db, user_id, model, vector, min, CANDIDATES)
+            .nearest(db, user_id, model, vector, threshold, CANDIDATES)
             .await?;
         lists.push(near.into_iter().map(|(id, _)| id).collect());
     }
@@ -697,6 +721,26 @@ mod tests {
             .words(),
             None
         );
+    }
+
+    #[test]
+    fn photos_near_the_best_are_kept_a_little_lower() {
+        let threshold = Threshold {
+            min: 0.075,
+            floor: 0.06,
+        };
+        // A good match: only `min` counts.
+        assert_eq!(threshold.cutoff(0.2), 0.075);
+        // The best is under `min`: photos near it come too, but never under `floor`.
+        assert!((threshold.cutoff(0.07) - 0.06).abs() < 1e-6);
+        assert!((threshold.cutoff(0.09) - 0.072).abs() < 1e-6);
+        // With `floor` at `min` the rule is off.
+        let off = Threshold {
+            min: 0.245,
+            floor: 0.245,
+        };
+        assert_eq!(off.cutoff(0.25), 0.245);
+        assert_eq!(off.cutoff(0.1), 0.245);
     }
 
     #[test]

@@ -17,6 +17,8 @@ struct LibraryGrid: UIViewControllerRepresentable {
     var burstCounts: [String: Int] = [:]
     /// A small heart on favourites.
     var showFavorites = true
+    /// A line over the picture (search: the text that matched), by asset ID.
+    var captions: [String: String] = [:]
     let open: (String) -> Void
 
     func makeUIViewController(context: Context) -> GridController {
@@ -27,7 +29,7 @@ struct LibraryGrid: UIViewControllerRepresentable {
         controller.open = open
         controller.show(
             assets: assets, version: version, uploads: uploads, selection: selection, burstCounts: burstCounts,
-            showFavorites: showFavorites)
+            showFavorites: showFavorites, captions: captions)
     }
 }
 
@@ -44,6 +46,7 @@ final class GridController: UIViewController, UICollectionViewDelegate, UICollec
     private var selection: Set<String>?
     private var burstCounts: [String: Int] = [:]
     private var showFavorites = true
+    private var captions: [String: String] = [:]
     private var shownVersion = -1
 
     init(pipeline: ImagePipeline, open: @escaping (String) -> Void) {
@@ -100,7 +103,7 @@ final class GridController: UIViewController, UICollectionViewDelegate, UICollec
     func show(
         assets list: [LocalAsset], version: Int, uploads newUploads: [String: Double],
         selection newSelection: Set<String>?, burstCounts newBurstCounts: [String: Int] = [:],
-        showFavorites newShowFavorites: Bool = true
+        showFavorites newShowFavorites: Bool = true, captions newCaptions: [String: String] = [:]
     ) {
         guard dataSource != nil else { return }
         var snapshot = dataSource.snapshot()
@@ -137,6 +140,12 @@ final class GridController: UIViewController, UICollectionViewDelegate, UICollec
         for (id, progress) in newUploads where uploads[id] != progress { changed.insert(id) }
         for id in uploads.keys where newUploads[id] == nil { changed.insert(id) }
         uploads = newUploads
+        if newCaptions != captions {
+            for id in Set(captions.keys).union(newCaptions.keys) where captions[id] != newCaptions[id] {
+                changed.insert(id)
+            }
+            captions = newCaptions
+        }
         if newShowFavorites != showFavorites {
             showFavorites = newShowFavorites
             changed.formUnion(collectionView.indexPathsForVisibleItems.compactMap { dataSource.itemIdentifier(for: $0) })
@@ -164,7 +173,7 @@ final class GridController: UIViewController, UICollectionViewDelegate, UICollec
         guard let asset = assets[id] else { return }
         cell.show(
             asset: asset, upload: uploads[id], selected: selection.map { $0.contains(id) },
-            burstCount: burstCounts[id] ?? 1, showFavorite: showFavorites)
+            burstCount: burstCounts[id] ?? 1, showFavorite: showFavorites, caption: captions[id])
         let pixels = cellPixels
         if let image = pipeline.cached(asset, pixels: pixels) {
             cell.setImage(UIImage(cgImage: image.cgImage), for: id)
@@ -195,6 +204,8 @@ final class GridCell: UICollectionViewCell {
     private let duration = UILabel()
     private let burstBadge = UILabel()
     private let check = UIImageView()
+    private let captionBack = UIView()
+    private let caption = UILabel()
     private(set) var shownId: String?
     var loading: Task<Void, Never>?
 
@@ -213,7 +224,15 @@ final class GridCell: UICollectionViewCell {
         burstBadge.layer.cornerRadius = 7
         burstBadge.layer.masksToBounds = true
         burstBadge.isHidden = true
-        for view in [imageView, badge, progress, duration, burstBadge, check] as [UIView] {
+        captionBack.backgroundColor = UIColor.black.withAlphaComponent(0.55)
+        captionBack.isHidden = true
+        caption.font = .systemFont(ofSize: 10, weight: .semibold)
+        caption.textColor = .white
+        caption.numberOfLines = 2
+        caption.lineBreakMode = .byTruncatingTail
+        caption.translatesAutoresizingMaskIntoConstraints = false
+        captionBack.addSubview(caption)
+        for view in [imageView, badge, progress, duration, burstBadge, captionBack, check] as [UIView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             contentView.addSubview(view)
         }
@@ -238,6 +257,13 @@ final class GridCell: UICollectionViewCell {
             check.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -4),
             check.widthAnchor.constraint(equalToConstant: 22),
             check.heightAnchor.constraint(equalToConstant: 22),
+            captionBack.topAnchor.constraint(equalTo: contentView.topAnchor),
+            captionBack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+            captionBack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+            caption.topAnchor.constraint(equalTo: captionBack.topAnchor, constant: 3),
+            caption.bottomAnchor.constraint(equalTo: captionBack.bottomAnchor, constant: -3),
+            caption.leadingAnchor.constraint(equalTo: captionBack.leadingAnchor, constant: 4),
+            caption.trailingAnchor.constraint(equalTo: captionBack.trailingAnchor, constant: -4),
         ])
         isAccessibilityElement = true
     }
@@ -253,9 +279,12 @@ final class GridCell: UICollectionViewCell {
 
     /// `selected`: `nil` while not choosing.
     func show(
-        asset: LocalAsset, upload: Double?, selected: Bool? = nil, burstCount: Int = 1, showFavorite: Bool = true
+        asset: LocalAsset, upload: Double?, selected: Bool? = nil, burstCount: Int = 1, showFavorite: Bool = true,
+        caption text: String? = nil
     ) {
         shownId = asset.id
+        caption.text = text
+        captionBack.isHidden = text == nil
         check.isHidden = selected == nil
         check.image = UIImage(systemName: selected == true ? "checkmark.circle.fill" : "circle")?
             .withConfiguration(
@@ -328,7 +357,8 @@ final class GridCell: UICollectionViewCell {
             ? "Burst of \(burstCount) photos"
             : asset.isSlowMotion
                 ? "Slow-motion video" : asset.isTimeLapse ? "Time-lapse" : asset.isVideo ? "Video" : "Photo"
-        accessibilityLabel = isFavorite ? "\(kind), favorite, \(state)" : "\(kind), \(state)"
+        let label = isFavorite ? "\(kind), favorite, \(state)" : "\(kind), \(state)"
+        accessibilityLabel = text.map { "\(label), text: \($0)" } ?? label
     }
 
     func setImage(_ image: UIImage?, for id: String) {
