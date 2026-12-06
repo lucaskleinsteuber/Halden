@@ -57,6 +57,8 @@ pub struct Verdict {
     pub ncc: f32,
     /// Structural similarity at 256 pixels.
     pub ssim: f32,
+    /// How much fine detail the softer picture keeps of the other's (1: as much).
+    pub sharpness: f32,
     /// Correlation of the fine detail, at most at 512 pixels.
     pub detail: f32,
     /// How far parts of the pictures sit apart once lined up as a whole (the most of 3 × 3
@@ -75,6 +77,7 @@ pub struct Limits {
     pub ncc: f32,
     pub ssim: f32,
     pub detail: f32,
+    pub sharpness: f32,
     pub drift: f32,
     pub overlap: f32,
     /// Two screenshots without a photo in them (the same screen twice) must agree more.
@@ -88,6 +91,7 @@ impl Default for Limits {
             ncc: 0.9,
             ssim: 0.7,
             detail: 0.2,
+            sharpness: 0.85,
             drift: 0.006,
             overlap: 0.75,
             screen_ncc: 0.95,
@@ -116,6 +120,7 @@ impl Limits {
             && v.ncc >= ncc
             && v.ssim >= ssim
             && v.detail >= self.detail
+            && v.sharpness >= self.sharpness
             && v.drift <= self.drift
     }
 }
@@ -182,7 +187,6 @@ fn pearson(n: f64, sa: f64, sb: f64, saa: f64, sbb: f64, sab: f64) -> Option<f32
 /// shot of the same scene may line up in the middle, but never in every corner too (it is
 /// turned a little, things moved); a copy does.
 fn detail_correlation(a: &Plane, b: &Plane) -> f32 {
-    let (a, b) = (detail_of(a), detail_of(b));
     let (w, h) = (a.width, a.height);
     if w < 9 || h < 9 {
         return 0.0;
@@ -219,6 +223,27 @@ fn detail_correlation(a: &Plane, b: &Plane) -> f32 {
         1 => tiles[0],
         _ => tiles[1],
     }
+}
+
+/// How much fine detail the less detailed of two pictures keeps of the other's, at the same size
+/// (1: as much). A copy keeps nearly all of it; a blurred shot of the same scene does not, and
+/// must not stand in for the sharp one.
+fn sharpness_ratio(a: &Plane, b: &Plane) -> f32 {
+    let energy = |p: &Plane| {
+        let n = p.values.len().max(1) as f64;
+        let mean = p.values.iter().map(|v| f64::from(*v)).sum::<f64>() / n;
+        p.values
+            .iter()
+            .map(|v| (f64::from(*v) - mean).powi(2))
+            .sum::<f64>()
+            / n
+    };
+    let (ea, eb) = (energy(a), energy(b));
+    // Plain pictures have no detail to compare.
+    if ea.max(eb) < 0.25 {
+        return 1.0;
+    }
+    (ea.min(eb) / ea.max(eb)).sqrt() as f32
 }
 
 /// Correlation of two pictures of the same size.
@@ -589,6 +614,7 @@ pub fn compare(a: &Side, b: &Side, limits: &Limits) -> Verdict {
             ncc: 0.0,
             ssim: 0.0,
             detail: 0.0,
+            sharpness: 0.0,
             drift: f32::INFINITY,
             overlap_a: 0.0,
             overlap_b: 0.0,
@@ -686,8 +712,11 @@ pub fn compare(a: &Side, b: &Side, limits: &Limits) -> Verdict {
     // pictures really are (a small copy has no detail finer than its own pixels).
     let k_detail = (512.0 / long_a).min(0.6 * (1.0f64).min(1.0 / at.s));
     let a_detail = pa.part(k_detail, true);
-    let detail = lined_up(&a_detail, &mut pb, at, k_detail, true)
-        .map_or(0.0, |(x, y)| detail_correlation(&x, &y));
+    let (detail, sharpness) =
+        lined_up(&a_detail, &mut pb, at, k_detail, true).map_or((0.0, 0.0), |(x, y)| {
+            let (x, y) = (detail_of(&x), detail_of(&y));
+            (detail_correlation(&x, &y), sharpness_ratio(&x, &y))
+        });
     // Drift is measured a little finer: a fraction of a pixel at 384 pixels is enough.
     let k_drift = (384.0 / long_a).min(1.0).max(k_detail);
     let a_drift = pa.part(k_drift, true);
@@ -728,6 +757,7 @@ pub fn compare(a: &Side, b: &Side, limits: &Limits) -> Verdict {
         ncc,
         ssim: ssim_value,
         detail,
+        sharpness,
         drift,
         overlap_a,
         overlap_b,

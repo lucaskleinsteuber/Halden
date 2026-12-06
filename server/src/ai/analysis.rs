@@ -3,17 +3,20 @@
 //! and reads the text in it. A few at a time between editing tasks, newest first, so new photos
 //! are searchable within seconds and the rest follows over a night. Which models did the work is
 //! kept per photo (`search_model`, `text_model`); another model picked later does it again.
+//! The same pass works out how each photo looks and checks it for duplicates (see `looks`),
+//! which needs no models.
 
 use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
-use image::DynamicImage;
+use image::{DynamicImage, GrayImage};
 use sqlx::Row;
 
 use super::{
     catalog::{Role, Task},
     embed::{self, Spec},
     fake,
+    looks::{self, Check},
     ocr::{self, Dictionary, Line},
     tasks::Runner,
 };
@@ -21,12 +24,18 @@ use crate::{
     db::{Db, now_ms},
     library::{
         assets,
+        duplicates::{
+            look::{self, Look},
+            store as looks_store,
+        },
         paths::{MediaKind, MediaType},
     },
 };
 
 /// Photos looked at in one go before editing tasks get their turn.
 const BATCH: i64 = 8;
+/// ... unless they take longer than this (comparing photos for duplicates can).
+const BATCH_TIME: std::time::Duration = std::time::Duration::from_secs(10);
 /// A photo without a preview waits this long for the phone's (or the server's own) before its
 /// original is decoded instead.
 const WAIT_FOR_PREVIEW_MS: i64 = 10 * 60_000;
@@ -137,6 +146,12 @@ struct Waiting {
     capture_mode: Option<String>,
     search: bool,
     text: bool,
+    /// Its look is to be worked out and checked for duplicates.
+    look: bool,
+    screenshot: bool,
+    burst: Option<String>,
+    /// When its camera took it, if the file says.
+    camera_time: Option<i64>,
 }
 
 /// What came out for one photo.
@@ -144,50 +159,84 @@ struct Waiting {
 struct Found {
     vector: Option<Vec<f32>>,
     lines: Option<Vec<Line>>,
+    look: Option<Look>,
+    /// The search vector of the photo found inside a screenshot.
+    region_vector: Option<Vec<f32>>,
+    /// The grey picture duplicates are compared on.
+    gray: Option<GrayImage>,
+}
+
+/// What to keep for one photo.
+struct Results<'a> {
+    search_model: Option<&'a str>,
+    vector: Option<&'a [f32]>,
+    text_model: Option<&'a str>,
+    lines: Option<&'a [Line]>,
+    look: Option<&'a Look>,
+    region_vector: Option<&'a [f32]>,
 }
 
 impl Runner {
     /// Looks at a few photos. Returns true when it did (there may be more).
     pub(super) async fn analyse(&self) -> Result<bool> {
-        let search = search_with(&self.config, &self.store);
-        let read = read_with(&self.config, &self.store);
+        let mut search = search_with(&self.config, &self.store);
+        let mut read = read_with(&self.config, &self.store);
         if read.is_none() && self.config.enabled && self.config.text && !self.config.fake_models {
             self.fetch_builtin(Task::Text);
         }
-        if search.is_none() && read.is_none() {
+        // Without the runtime for models only what needs none: stand-ins and looks.
+        if super::onnx::library_path().is_none() {
+            search = search.filter(|with| matches!(with, SearchWith::Fake));
+            read = read.filter(|with| matches!(with, ReadWith::Fake));
+        }
+        let look_key = self
+            .find_duplicates
+            .then(|| looks::look_key(search.as_ref().map(SearchWith::id)));
+        if search.is_none() && read.is_none() && look_key.is_none() {
             return Ok(false);
         }
-        let real_models = matches!(search, Some(SearchWith::Model { .. }))
-            || matches!(read, Some(ReadWith::Model { .. }));
-        if real_models && super::onnx::library_path().is_none() {
-            return Ok(false);
-        }
-        self.forget_other_models(search.as_ref(), read.as_ref())
+        self.forget_other_models(search.as_ref(), read.as_ref(), look_key.as_deref())
             .await?;
-        let waiting = waiting(&self.jobs.db, search.is_some(), read.is_some()).await?;
+        let waiting = waiting(
+            &self.jobs.db,
+            search.is_some(),
+            read.is_some(),
+            look_key.is_some(),
+        )
+        .await?;
         if waiting.is_empty() {
             return Ok(false);
         }
         let threads = super::threads(&self.config);
         let sessions = &self.sessions;
         let visual = match &search {
-            Some(SearchWith::Model { visual, .. }) => Some(sessions.get(visual, threads)?),
+            Some(SearchWith::Model { visual, .. })
+                if waiting.iter().any(|p| p.search || p.look) =>
+            {
+                Some(sessions.get(visual, threads)?)
+            }
             _ => None,
         };
         let (detector, reader) = match &read {
             Some(ReadWith::Model {
                 detector, reader, ..
-            }) => (
+            }) if waiting.iter().any(|p| p.text) => (
                 Some(sessions.get(detector, threads)?),
                 Some(sessions.get(reader, threads)?),
             ),
             _ => (None, None),
         };
         let started = std::time::Instant::now();
-        let count = waiting.len();
+        let mut count = 0;
         for photo in waiting {
-            let search = search.clone().filter(|_| photo.search);
-            let read = read.clone().filter(|_| photo.text);
+            if count > 0 && started.elapsed() > BATCH_TIME {
+                break;
+            }
+            count += 1;
+            let search_job = search.clone().filter(|_| photo.search);
+            let read_job = read.clone().filter(|_| photo.text);
+            let region_job = search.clone().filter(|_| photo.look);
+            let look_job = photo.look;
             let ctx = &self.jobs;
             let (image, png) = match self.working_picture(&photo.user_id, &photo.asset_id).await {
                 Ok(picture) => picture,
@@ -198,8 +247,9 @@ impl Runner {
                     mark(
                         &ctx.db,
                         &photo.asset_id,
-                        search.as_ref().map(|s| unreadable(s.id())),
-                        read.as_ref().map(|r| unreadable(r.id())),
+                        search_job.as_ref().map(|s| unreadable(s.id())),
+                        read_job.as_ref().map(|r| unreadable(r.id())),
+                        look_key.as_deref().filter(|_| look_job),
                     )
                     .await?;
                     continue;
@@ -210,23 +260,29 @@ impl Runner {
                 Some("screenshot" | "document")
             ) || png.is_some();
             let (visual, detector, reader) = (visual.clone(), detector.clone(), reader.clone());
-            let (search_job, read_job) = (search.clone(), read.clone());
+            let (search_task, read_task) = (search_job.clone(), read_job.clone());
+            let screenshot = photo.screenshot;
             let found = ctx
                 .background
                 .run(move || -> Result<Found> {
                     let rgb = image.to_rgb8();
                     let mut found = Found::default();
-                    match &search_job {
-                        Some(SearchWith::Model { spec, .. }) => {
-                            let visual = visual.context("no picture model")?;
-                            let mut visual =
-                                visual.lock().map_err(|_| anyhow::anyhow!("model busy"))?;
-                            found.vector = Some(embed::embed_image(&mut visual, &rgb, spec)?);
-                        }
-                        Some(SearchWith::Fake) => found.vector = Some(fake::image_vector(&rgb)),
-                        None => {}
+                    let embed =
+                        |picture: &image::RgbImage, with: &SearchWith| -> Result<Vec<f32>> {
+                            match with {
+                                SearchWith::Model { spec, .. } => {
+                                    let visual = visual.as_ref().context("no picture model")?;
+                                    let mut visual =
+                                        visual.lock().map_err(|_| anyhow::anyhow!("model busy"))?;
+                                    embed::embed_image(&mut visual, picture, spec)
+                                }
+                                SearchWith::Fake => Ok(fake::image_vector(picture)),
+                            }
+                        };
+                    if let Some(with) = &search_task {
+                        found.vector = Some(embed(&rgb, with)?);
                     }
-                    match &read_job {
+                    match &read_task {
                         Some(ReadWith::Model { dictionary, .. }) => {
                             let side = if dense {
                                 TEXT_SIDE_DENSE
@@ -260,19 +316,53 @@ impl Runner {
                         }
                         None => {}
                     }
+                    if look_job {
+                        let look = look::look(&rgb, screenshot);
+                        if look.region
+                            && let Some(with) = &region_job
+                        {
+                            found.region_vector = Some(embed(&looks::crop(&rgb, look.rect), with)?);
+                        }
+                        found.gray = Some(looks::matching_picture(&rgb));
+                        found.look = Some(look);
+                    }
                     Ok(found)
                 })
                 .await
                 .context("making the photo searchable crashed")??;
+            let region_model = search.as_ref().map(SearchWith::id);
             store(
                 &ctx.db,
                 &photo,
-                search.as_ref().map(SearchWith::id),
-                found.vector.as_deref(),
-                read.as_ref().map(ReadWith::id),
-                found.lines.as_deref(),
+                &Results {
+                    search_model: search_job.as_ref().map(SearchWith::id),
+                    vector: found.vector.as_deref(),
+                    text_model: read_job.as_ref().map(ReadWith::id),
+                    lines: found.lines.as_deref(),
+                    look: found.look.as_ref(),
+                    region_vector: found
+                        .region_vector
+                        .as_deref()
+                        .filter(|_| region_model.is_some()),
+                },
+                region_model,
             )
             .await?;
+            if let (Some(look), Some(gray), Some(key)) = (&found.look, found.gray, &look_key) {
+                self.check_duplicates(Check {
+                    user_id: &photo.user_id,
+                    asset_id: &photo.asset_id,
+                    look,
+                    gray,
+                    screenshot: photo.screenshot,
+                    burst: photo.burst.as_deref(),
+                    camera_time: photo.camera_time,
+                    search_model: region_model,
+                    region_vector: found.region_vector.as_deref(),
+                    key,
+                })
+                .await?;
+            }
         }
         self.search_index.note_pace(count, started.elapsed());
         Ok(true)
@@ -284,11 +374,13 @@ impl Runner {
         &self,
         search: Option<&SearchWith>,
         read: Option<&ReadWith>,
+        look_key: Option<&str>,
     ) -> Result<()> {
         let key = format!(
-            "{}|{}",
+            "{}|{}|{}",
             search.map_or("", SearchWith::id),
-            read.map_or("", ReadWith::id)
+            read.map_or("", ReadWith::id),
+            look_key.unwrap_or("-")
         );
         {
             let checked = self
@@ -323,6 +415,20 @@ impl Runner {
             .bind(id)
             .execute(db.write())
             .await?;
+        }
+        // Another look or search model: photos are checked for duplicates again (the pairs
+        // found stay).
+        if let Some(look_key) = look_key {
+            let again = sqlx::query(
+                "UPDATE assets SET look_key = NULL WHERE look_key IS NOT NULL AND look_key != ?",
+            )
+            .bind(look_key)
+            .execute(db.write())
+            .await?
+            .rows_affected();
+            if again > 0 {
+                self.looks.clear();
+            }
         }
         *self
             .checked_models
@@ -402,14 +508,25 @@ fn shrink(image: &DynamicImage, side: u32) -> Result<DynamicImage> {
 /// Photos and videos still to look at, newest first: those with a preview, photos whose preview
 /// didn't come within ten minutes, and anything older than a day (marked unreadable if it can't
 /// be read).
-async fn waiting(db: &Db, search: bool, text: bool) -> Result<Vec<Waiting>, sqlx::Error> {
+async fn waiting(
+    db: &Db,
+    search: bool,
+    text: bool,
+    looks: bool,
+) -> Result<Vec<Waiting>, sqlx::Error> {
     let now = now_ms();
     let rows = sqlx::query(
         "SELECT a.user_id, a.id, a.capture_mode, a.search_model IS NULL AS need_search, \
-                a.text_model IS NULL AS need_text \
+                a.text_model IS NULL AS need_text, \
+                a.kind = 'photo' AND a.look_key IS NULL AS need_look, \
+                (SELECT f.mime FROM asset_files f WHERE f.asset_id = a.id AND f.role = 'original'), \
+                a.width, a.height, a.burst_id, \
+                CASE WHEN (a.camera_make IS NOT NULL OR a.camera_model IS NOT NULL) \
+                      AND a.taken_at_source != 'upload' THEN a.taken_at END \
          FROM assets a \
          WHERE a.deleted_at IS NULL AND a.kind IN ('photo', 'video') \
-           AND ((?1 AND a.search_model IS NULL) OR (?2 AND a.text_model IS NULL)) \
+           AND ((?1 AND a.search_model IS NULL) OR (?2 AND a.text_model IS NULL) \
+                OR (?6 AND a.kind = 'photo' AND a.look_key IS NULL)) \
            AND (EXISTS (SELECT 1 FROM asset_files f WHERE f.asset_id = a.id AND f.role = 'preview') \
                 OR (a.kind = 'photo' AND a.created_at < ?3 \
                     AND EXISTS (SELECT 1 FROM asset_files f \
@@ -422,16 +539,30 @@ async fn waiting(db: &Db, search: bool, text: bool) -> Result<Vec<Waiting>, sqlx
     .bind(now - WAIT_FOR_PREVIEW_MS)
     .bind(now - GIVE_UP_MS)
     .bind(BATCH)
+    .bind(looks)
     .fetch_all(db.read())
     .await?;
     Ok(rows
         .into_iter()
-        .map(|row| Waiting {
-            user_id: row.get(0),
-            asset_id: row.get(1),
-            capture_mode: row.get(2),
-            search: search && row.get::<bool, _>(3),
-            text: text && row.get::<bool, _>(4),
+        .map(|row| {
+            let capture_mode: Option<String> = row.get(2);
+            let mime: Option<String> = row.get(6);
+            Waiting {
+                user_id: row.get(0),
+                asset_id: row.get(1),
+                screenshot: looks_store::is_screenshot(
+                    capture_mode.as_deref(),
+                    mime.as_deref(),
+                    row.get(7),
+                    row.get(8),
+                ),
+                capture_mode,
+                search: search && row.get::<bool, _>(3),
+                text: text && row.get::<bool, _>(4),
+                look: looks && row.get::<bool, _>(5),
+                burst: row.get(9),
+                camera_time: row.get(10),
+            }
         })
         .collect())
 }
@@ -442,13 +573,15 @@ async fn mark(
     asset: &str,
     search: Option<String>,
     text: Option<String>,
+    look_key: Option<&str>,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
         "UPDATE assets SET search_model = coalesce(?, search_model), \
-             text_model = coalesce(?, text_model) WHERE id = ?",
+             text_model = coalesce(?, text_model), look_key = coalesce(?, look_key) WHERE id = ?",
     )
     .bind(search)
     .bind(text)
+    .bind(look_key)
     .bind(asset)
     .execute(db.write())
     .await?;
@@ -459,10 +592,8 @@ async fn mark(
 async fn store(
     db: &Db,
     photo: &Waiting,
-    search_model: Option<&str>,
-    vector: Option<&[f32]>,
-    text_model: Option<&str>,
-    lines: Option<&[Line]>,
+    results: &Results<'_>,
+    region_model: Option<&str>,
 ) -> Result<()> {
     let mut tx = db.begin().await?;
     let alive: Option<(i64,)> =
@@ -473,7 +604,7 @@ async fn store(
     if alive.is_none() {
         return Ok(());
     }
-    if let (Some(model), Some(vector)) = (search_model, vector) {
+    if let (Some(model), Some(vector)) = (results.search_model, results.vector) {
         // Made again: a new row (with a higher number), so the search index sees it.
         sqlx::query(
             "DELETE FROM asset_vectors WHERE asset_id = ? AND model = ? AND kind = 'photo'",
@@ -498,7 +629,7 @@ async fn store(
             .execute(&mut *tx)
             .await?;
     }
-    if let (Some(model), Some(lines)) = (text_model, lines) {
+    if let (Some(model), Some(lines)) = (results.text_model, results.lines) {
         if lines.is_empty() {
             sqlx::query("DELETE FROM asset_text WHERE asset_id = ?")
                 .bind(&photo.asset_id)
@@ -524,6 +655,25 @@ async fn store(
             .bind(&photo.asset_id)
             .execute(&mut *tx)
             .await?;
+    }
+    if let Some(look) = results.look {
+        looks_store::save_look(&mut tx, &photo.user_id, &photo.asset_id, look).await?;
+        sqlx::query("DELETE FROM asset_vectors WHERE asset_id = ? AND kind = 'region'")
+            .bind(&photo.asset_id)
+            .execute(&mut *tx)
+            .await?;
+        if let (Some(model), Some(vector)) = (region_model, results.region_vector) {
+            sqlx::query(
+                "INSERT INTO asset_vectors (asset_id, user_id, model, kind, embedding) \
+                 VALUES (?, ?, ?, 'region', ?)",
+            )
+            .bind(&photo.asset_id)
+            .bind(&photo.user_id)
+            .bind(model)
+            .bind(embed::to_blob(vector))
+            .execute(&mut *tx)
+            .await?;
+        }
     }
     tx.commit().await?;
     Ok(())

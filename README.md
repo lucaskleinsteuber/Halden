@@ -209,6 +209,7 @@ upload_expiry_days = 7       # throw away unfinished uploads after this long
 location_suggest_minutes = 120  # suggest a place from photos at most this far apart in time
 trash_days = 30              # deleted photos stay in the trash this long
 tombstone_days = 90          # devices learn about deletions within this time
+find_duplicates = true       # find copies of a photo (smaller, screenshots) and similar series
 
 [jobs]
 workers = 1                  # background jobs at once (lowest priority)

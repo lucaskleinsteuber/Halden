@@ -350,6 +350,38 @@ pub async fn delete(db: &Db, user_id: &str, id: &str) -> Result<bool, sqlx::Erro
     Ok(true)
 }
 
+/// Puts `to` into every album of the account that one of `from` is in (when duplicates are
+/// merged, the photo kept stays in their albums). Returns how many albums got it.
+pub(crate) async fn copy_memberships(
+    tx: &mut SqliteConnection,
+    user_id: &str,
+    from: &[String],
+    to: &str,
+) -> Result<u64, sqlx::Error> {
+    let from = serde_json::to_string(from).unwrap_or_else(|_| "[]".into());
+    let albums: Vec<(String,)> = sqlx::query_as(
+        "SELECT DISTINCT aa.album_id FROM album_assets aa JOIN albums al ON al.id = aa.album_id \
+         WHERE al.user_id = ? AND al.deleted_at IS NULL \
+           AND aa.asset_id IN (SELECT value FROM json_each(?)) \
+           AND NOT EXISTS (SELECT 1 FROM album_assets x \
+                           WHERE x.album_id = aa.album_id AND x.asset_id = ?)",
+    )
+    .bind(user_id)
+    .bind(from)
+    .bind(to)
+    .fetch_all(&mut *tx)
+    .await?;
+    let now = now_ms();
+    let mut added = 0;
+    for (album,) in albums {
+        if add_in(tx, user_id, &album, &[to.to_owned()], now).await? > 0 {
+            touch(tx, &album).await?;
+            added += 1;
+        }
+    }
+    Ok(added)
+}
+
 /// A photo deleted for good leaves every album; those albums change.
 pub(crate) async fn forget_asset(
     tx: &mut SqliteConnection,

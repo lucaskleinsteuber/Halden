@@ -19,7 +19,7 @@ use crate::{
     library::duplicates::{
         look::{self, Look},
         matching::{self, Limits, Side},
-        testing,
+        store, testing,
     },
 };
 
@@ -61,6 +61,32 @@ enum Kind {
     Screenshot,
     SharedScreenshot,
     AnotherShot,
+    /// A second other shot: two shots against each other.
+    SecondShot,
+    /// Another shot, out of focus.
+    BlurredShot,
+}
+
+impl Kind {
+    /// A shot of its own, not a copy.
+    fn shot(self) -> bool {
+        matches!(
+            self,
+            Self::AnotherShot | Self::SecondShot | Self::BlurredShot
+        )
+    }
+
+    /// When the camera took it, as its file would say: the original and the other shots are
+    /// camera files a few seconds apart; copies and screenshots carry no camera time.
+    fn camera_time(self) -> Option<i64> {
+        match self {
+            Self::Original => Some(0),
+            Self::AnotherShot => Some(3_000),
+            Self::SecondShot => Some(6_000),
+            Self::BlurredShot => Some(9_000),
+            _ => None,
+        }
+    }
 }
 
 struct Picture {
@@ -96,7 +122,7 @@ impl Picture {
 
 /// The same picture: same source, and neither is another shot.
 fn duplicates(a: &Picture, b: &Picture) -> bool {
-    a.source == b.source && a.kind != Kind::AnotherShot && b.kind != Kind::AnotherShot
+    a.source == b.source && !a.kind.shot() && !b.kind.shot()
 }
 
 fn percentile(values: &mut [f32], p: f64) -> f32 {
@@ -189,6 +215,20 @@ fn dup_eval(args: &DupEvalArgs) -> Result<()> {
             format!("{stem}-shot"),
             Kind::AnotherShot,
             testing::another_shot(&original, seed + 12),
+            None,
+        ));
+        made.push((
+            format!("{stem}-shot2"),
+            Kind::SecondShot,
+            testing::another_shot(&original, seed + 13),
+            None,
+        ));
+        // Out of focus: blurred as much as 2 to 4 pixels of a 640-pixel photo.
+        let sigma = (2.0 + (source % 3) as f32) * long as f32 / 640.0;
+        made.push((
+            format!("{stem}-blurred"),
+            Kind::BlurredShot,
+            image::imageops::blur(&testing::another_shot(&original, seed + 14), sigma),
             None,
         ));
         for (name, kind, image, truth) in made {
@@ -288,6 +328,8 @@ fn dup_eval(args: &DupEvalArgs) -> Result<()> {
     let (mut hash_distances, mut other_distances) = (Vec::new(), Vec::new());
     let mut detail_by_kind: std::collections::BTreeMap<String, Vec<f32>> = Default::default();
     let mut hash_by_kind: std::collections::BTreeMap<String, Vec<f32>> = Default::default();
+    // Pairs of one photo (duplicates and shots), to see how sharp each kind stays.
+    let mut same_source: Vec<(String, bool, matching::Verdict)> = Vec::new();
     for i in 0..pictures.len() {
         for j in i + 1..pictures.len() {
             let (a, b) = (&pictures[i], &pictures[j]);
@@ -310,7 +352,9 @@ fn dup_eval(args: &DupEvalArgs) -> Result<()> {
                 }
                 _ => false,
             };
-            let candidate = by_hash || by_vector;
+            // As on the server: camera files seconds apart are two shots, never compared.
+            let candidate = (by_hash || by_vector)
+                && !store::two_shots(a.kind.camera_time(), b.kind.camera_time());
             if truth {
                 hash_by_kind
                     .entry(pair_kind.clone())
@@ -361,7 +405,11 @@ fn dup_eval(args: &DupEvalArgs) -> Result<()> {
                 same_detail.push(verdict.detail);
                 same_cover.push(verdict.overlap_a.min(verdict.overlap_b));
                 same_drift.push(verdict.drift);
-            } else {
+            }
+            if a.source == b.source {
+                same_source.push((pair_kind.clone(), truth, verdict));
+            }
+            if !truth {
                 if a.source == b.source {
                     shot_drift.push(verdict.drift);
                 }
@@ -433,6 +481,47 @@ fn dup_eval(args: &DupEvalArgs) -> Result<()> {
             percentile(values, 0.0),
             percentile(values, 0.05)
         );
+    }
+    // How sharp each kind of pair stays: duplicates (lowest) and shots that pass everything else.
+    let mut kinds: Vec<&String> = same_source.iter().map(|(k, _, _)| k).collect();
+    kinds.sort();
+    kinds.dedup();
+    let passes_but_sharpness = |v: &matching::Verdict| {
+        let mut loose = limits;
+        loose.sharpness = 0.0;
+        v.ncc >= loose.ncc
+            && v.ssim >= loose.ssim
+            && v.detail >= loose.detail
+            && v.drift <= loose.drift
+            && v.overlap_a.max(v.overlap_b) >= loose.overlap
+    };
+    for kind in kinds {
+        let mut same: Vec<f32> = same_source
+            .iter()
+            .filter(|(k, t, _)| k == kind && *t)
+            .map(|(_, _, v)| v.sharpness)
+            .collect();
+        let mut shots: Vec<f32> = same_source
+            .iter()
+            .filter(|(k, t, v)| k == kind && !*t && passes_but_sharpness(v))
+            .map(|(_, _, v)| v.sharpness)
+            .collect();
+        if !same.is_empty() {
+            println!(
+                "  sharpness {kind} (duplicates): lowest {:.3}, 0.5 % {:.3}, 2 % {:.3}",
+                percentile(&mut same, 0.0),
+                percentile(&mut same, 0.005),
+                percentile(&mut same, 0.02)
+            );
+        }
+        if !shots.is_empty() {
+            println!(
+                "  sharpness {kind} (shots passing all else: {}): median {:.3}, highest {:.3}",
+                shots.len(),
+                percentile(&mut shots, 0.5),
+                percentile(&mut shots, 1.0)
+            );
+        }
     }
     worst_others.sort_by(|x, y| y.0.total_cmp(&x.0));
     println!("closest pairs that are not duplicates:");

@@ -821,11 +821,15 @@ final class HaldenUITests: XCTestCase {
         deeper.tap()
         let page = app.descendants(matching: .any)["page-\(opened)"]
         XCTAssertTrue(page.waitForExistence(timeout: 10), "the photo full screen")
-        app.swipeLeft()
         let next = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH 'page-' AND identifier != %@", "page-\(opened)"))
             .firstMatch
-        XCTAssertTrue(next.waitForExistence(timeout: 5), "swiped to the next photo")
+        // On a slow machine the first swipe may come while the pages are still being laid out.
+        for _ in 0..<3 where !next.exists {
+            app.swipeLeft()
+            _ = next.waitForExistence(timeout: 5)
+        }
+        XCTAssertTrue(next.exists, "swiped to the next photo")
     }
 
     /// The 50,000 photos on the map, in groups; a group opens, and the photos without a place

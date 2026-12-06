@@ -1,0 +1,362 @@
+//! Finding duplicates in the background, next to making photos searchable (see `analysis`). A
+//! photo's look is worked out from its working picture; then it is compared with the account's
+//! photos that may show the same picture: close fingerprints, or close search vectors (the photo
+//! inside a screenshot has a vector of its own). Each pair is checked once, when the second of
+//! the two is looked at. This needs no models: without a search model only the fingerprints
+//! find the photos to compare.
+
+use std::{
+    collections::{HashMap, VecDeque},
+    sync::{Arc, Mutex},
+};
+
+use anyhow::Result;
+use image::{GrayImage, RgbImage};
+use sqlx::Row;
+
+use super::tasks::Runner;
+use crate::library::{
+    duplicates::{
+        look::{self, Look, Rect},
+        matching::{self, Limits, Side},
+        store,
+    },
+    search::Threshold,
+};
+
+/// The longest side of the pictures compared (the comparison itself looks at 600 pixels at most).
+pub const MATCH_SIDE: u32 = 1024;
+/// Photos compared with one new photo at most (the closest first).
+const MOST_CANDIDATES: usize = 48;
+/// Fingerprints that differ in at most this many bits may show the same picture.
+pub const HASH_DISTANCE: u32 = 12;
+/// Search vectors at least this alike may show the same picture.
+pub const VECTOR_SCORE: f32 = 0.85;
+/// ... or this alike when a screenshot is one of them.
+pub const VECTOR_SCORE_SCREENSHOT: f32 = 0.80;
+/// Pictures of photos compared lately kept in memory (a series is compared photo by photo).
+const PICTURES_KEPT: usize = 16;
+
+/// What a photo was checked with: the look's version and the search model.
+pub fn look_key(search_model: Option<&str>) -> String {
+    format!("{}:{}", look::VERSION, search_model.unwrap_or(""))
+}
+
+/// The grey picture that is compared, at most `MATCH_SIDE` pixels long.
+pub fn matching_picture(rgb: &RgbImage) -> GrayImage {
+    let gray = look::luma(rgb);
+    let (w, h) = gray.dimensions();
+    if w.max(h) <= MATCH_SIDE {
+        return gray;
+    }
+    let scale = f64::from(MATCH_SIDE) / f64::from(w.max(h));
+    let tw = ((f64::from(w) * scale).round() as u32).max(1);
+    let th = ((f64::from(h) * scale).round() as u32).max(1);
+    let plane = look::sample(&gray, Rect::whole(w, h), tw as usize, th as usize);
+    let values = plane
+        .values
+        .iter()
+        .map(|v| v.round().clamp(0.0, 255.0) as u8)
+        .collect();
+    GrayImage::from_raw(tw, th, values).unwrap_or(gray)
+}
+
+/// The part of `rgb` at `rect` (fractions).
+pub fn crop(rgb: &RgbImage, rect: Rect) -> RgbImage {
+    let (w, h) = (f64::from(rgb.width()), f64::from(rgb.height()));
+    let x = (rect.x * w).round().clamp(0.0, w - 1.0) as u32;
+    let y = (rect.y * h).round().clamp(0.0, h - 1.0) as u32;
+    let cw = ((rect.width * w).round() as u32).clamp(1, rgb.width() - x);
+    let ch = ((rect.height * h).round() as u32).clamp(1, rgb.height() - y);
+    image::imageops::crop_imm(rgb, x, y, cw, ch).to_image()
+}
+
+/// The accounts' fingerprints in memory (filled once per account, then as photos are looked
+/// at), and the pictures compared lately.
+#[derive(Default)]
+pub struct LookCache {
+    fingerprints: Mutex<HashMap<String, Vec<(String, u64)>>>,
+    pictures: Mutex<VecDeque<(String, Arc<GrayImage>)>>,
+}
+
+impl LookCache {
+    /// Lets go of everything (when idle, or after the looks were made again).
+    pub fn clear(&self) {
+        if let Ok(mut all) = self.fingerprints.lock() {
+            all.clear();
+        }
+        if let Ok(mut pictures) = self.pictures.lock() {
+            pictures.clear();
+        }
+    }
+
+    /// The account's photos whose fingerprints are close to `phash`, with the bits they differ in.
+    async fn near(
+        &self,
+        db: &crate::db::Db,
+        user_id: &str,
+        phash: u64,
+    ) -> Result<Vec<(String, u32)>, sqlx::Error> {
+        let loaded = self
+            .fingerprints
+            .lock()
+            .map(|all| all.contains_key(user_id))
+            .unwrap_or(false);
+        if !loaded {
+            let rows: Vec<(String, i64)> =
+                sqlx::query_as("SELECT asset_id, phash FROM asset_looks WHERE user_id = ?")
+                    .bind(user_id)
+                    .fetch_all(db.read())
+                    .await?;
+            if let Ok(mut all) = self.fingerprints.lock() {
+                all.insert(
+                    user_id.to_owned(),
+                    rows.into_iter().map(|(id, h)| (id, h as u64)).collect(),
+                );
+            }
+        }
+        let all = self
+            .fingerprints
+            .lock()
+            .map_err(|_| sqlx::Error::PoolClosed)?;
+        let mut near: Vec<(String, u32)> = all
+            .get(user_id)
+            .into_iter()
+            .flatten()
+            .filter_map(|(id, hash)| {
+                let distance = look::distance(*hash, phash);
+                (distance <= HASH_DISTANCE).then(|| (id.clone(), distance))
+            })
+            .collect();
+        near.sort_by(|x, y| x.1.cmp(&y.1).then(x.0.cmp(&y.0)));
+        near.dedup_by(|x, y| x.0 == y.0);
+        Ok(near)
+    }
+
+    /// Notes a photo's fingerprint (if its account is in memory).
+    fn remember(&self, user_id: &str, asset_id: &str, phash: u64) {
+        if let Ok(mut all) = self.fingerprints.lock()
+            && let Some(list) = all.get_mut(user_id)
+        {
+            list.retain(|(id, _)| id != asset_id);
+            list.push((asset_id.to_owned(), phash));
+        }
+    }
+
+    fn picture(&self, asset_id: &str) -> Option<Arc<GrayImage>> {
+        let pictures = self.pictures.lock().ok()?;
+        pictures
+            .iter()
+            .find(|(id, _)| id == asset_id)
+            .map(|(_, p)| p.clone())
+    }
+
+    fn keep_picture(&self, asset_id: &str, picture: Arc<GrayImage>) {
+        if let Ok(mut pictures) = self.pictures.lock() {
+            pictures.retain(|(id, _)| id != asset_id);
+            pictures.push_back((asset_id.to_owned(), picture));
+            while pictures.len() > PICTURES_KEPT {
+                pictures.pop_front();
+            }
+        }
+    }
+}
+
+/// A photo just looked at, to check for duplicates.
+pub(super) struct Check<'a> {
+    pub user_id: &'a str,
+    pub asset_id: &'a str,
+    pub look: &'a Look,
+    pub gray: GrayImage,
+    pub screenshot: bool,
+    pub burst: Option<&'a str>,
+    pub camera_time: Option<i64>,
+    pub search_model: Option<&'a str>,
+    pub region_vector: Option<&'a [f32]>,
+    pub key: &'a str,
+}
+
+/// Why a photo is compared: how close its fingerprint and its vector are.
+#[derive(Default, Clone, Copy)]
+struct Closeness {
+    distance: Option<u32>,
+    score: Option<f32>,
+    /// Its vector is that of a photo inside a screenshot.
+    region: bool,
+}
+
+impl Runner {
+    /// Compares a photo with those that may show the same picture and keeps the pairs found.
+    pub(super) async fn check_duplicates(&self, check: Check<'_>) -> Result<()> {
+        let db = &self.jobs.db;
+        let mut close: HashMap<String, Closeness> = HashMap::new();
+        for (id, distance) in self.looks.near(db, check.user_id, check.look.phash).await? {
+            close.entry(id).or_default().distance = Some(distance);
+        }
+        if let Some(model) = check.search_model {
+            let own: Option<(Vec<u8>,)> = sqlx::query_as(
+                "SELECT embedding FROM asset_vectors \
+                 WHERE asset_id = ? AND model = ? AND kind = 'photo'",
+            )
+            .bind(check.asset_id)
+            .bind(model)
+            .fetch_optional(db.read())
+            .await?;
+            let mut vectors: Vec<Vec<f32>> = own
+                .map(|(blob,)| super::embed::from_blob(&blob))
+                .into_iter()
+                .collect();
+            vectors.extend(check.region_vector.map(<[f32]>::to_vec));
+            let floor = Threshold {
+                min: VECTOR_SCORE_SCREENSHOT,
+                floor: VECTOR_SCORE_SCREENSHOT,
+            };
+            for vector in &vectors {
+                for (id, score) in self
+                    .search_index
+                    .nearest(db, check.user_id, model, vector, floor, MOST_CANDIDATES * 2)
+                    .await?
+                {
+                    let entry = close.entry(id).or_default();
+                    entry.score = Some(entry.score.map_or(score, |s| s.max(score)));
+                }
+            }
+            // The photos found inside screenshots, by their own vectors.
+            if !vectors.is_empty() {
+                let rows = sqlx::query(
+                    "SELECT asset_id, embedding FROM asset_vectors \
+                     WHERE user_id = ? AND model = ? AND kind = 'region' AND asset_id != ?",
+                )
+                .bind(check.user_id)
+                .bind(model)
+                .bind(check.asset_id)
+                .fetch_all(db.read())
+                .await?;
+                for row in rows {
+                    let theirs = super::embed::from_blob(&row.get::<Vec<u8>, _>(1));
+                    let best = vectors
+                        .iter()
+                        .filter(|v| v.len() == theirs.len())
+                        .map(|v| v.iter().zip(&theirs).map(|(a, b)| a * b).sum::<f32>())
+                        .fold(f32::MIN, f32::max);
+                    if best >= VECTOR_SCORE_SCREENSHOT {
+                        let entry = close.entry(row.get(0)).or_default();
+                        entry.score = Some(entry.score.map_or(best, |s| s.max(best)));
+                        entry.region = true;
+                    }
+                }
+            }
+        }
+        close.remove(check.asset_id);
+
+        let ids: Vec<String> = close.keys().cloned().collect();
+        let mut candidates: Vec<(store::Candidate, Closeness)> =
+            store::candidates(db, check.user_id, check.asset_id, &ids)
+                .await?
+                .into_iter()
+                .filter(|c| check.burst.is_none() || c.burst.as_deref() != check.burst)
+                .filter(|c| !store::two_shots(check.camera_time, c.camera_time))
+                .filter_map(|c| {
+                    let closeness = close.get(&c.id).copied()?;
+                    let screenshot = check.screenshot || c.screenshot || closeness.region;
+                    let least = if screenshot {
+                        VECTOR_SCORE_SCREENSHOT
+                    } else {
+                        VECTOR_SCORE
+                    };
+                    let by_vector = closeness.score.is_some_and(|s| s >= least);
+                    (closeness.distance.is_some() || by_vector).then_some((c, closeness))
+                })
+                .collect();
+        candidates.sort_by(|(x, cx), (y, cy)| {
+            cx.distance
+                .unwrap_or(u32::MAX)
+                .cmp(&cy.distance.unwrap_or(u32::MAX))
+                .then(cy.score.unwrap_or(0.0).total_cmp(&cx.score.unwrap_or(0.0)))
+                .then(x.id.cmp(&y.id))
+        });
+        candidates.truncate(MOST_CANDIDATES);
+
+        let own = Arc::new(check.gray);
+        for (candidate, _) in candidates {
+            let picture = match self.looks.picture(&candidate.id) {
+                Some(picture) => picture,
+                None => {
+                    let Ok((image, _)) = self.working_picture(check.user_id, &candidate.id).await
+                    else {
+                        continue;
+                    };
+                    let Some(picture) = self
+                        .jobs
+                        .background
+                        .run(move || matching_picture(&image.to_rgb8()))
+                        .await
+                    else {
+                        continue;
+                    };
+                    let picture = Arc::new(picture);
+                    self.looks.keep_picture(&candidate.id, picture.clone());
+                    picture
+                }
+            };
+            let (a, b) = (own.clone(), picture);
+            let (own_rect, own_region, own_screenshot) =
+                (check.look.rect, check.look.region, check.screenshot);
+            let verdict = self
+                .jobs
+                .background
+                .run(move || {
+                    let side = |gray: &GrayImage, rect: Rect, screenshot: bool, region: bool| {
+                        let (w, h) = gray.dimensions();
+                        (
+                            rect.scaled(f64::from(w), f64::from(h)),
+                            screenshot || region,
+                            region,
+                        )
+                    };
+                    let (ra, sa, ga) = side(&a, own_rect, own_screenshot, own_region);
+                    let (rb, sb, gb) =
+                        side(&b, candidate.rect, candidate.screenshot, candidate.region);
+                    matching::compare(
+                        &Side {
+                            gray: &a,
+                            rect: ra,
+                            screenshot: sa,
+                            region: ga,
+                        },
+                        &Side {
+                            gray: &b,
+                            rect: rb,
+                            screenshot: sb,
+                            region: gb,
+                        },
+                        &Limits::default(),
+                    )
+                })
+                .await;
+            let Some(verdict) = verdict else {
+                continue;
+            };
+            if verdict.same {
+                store::add_pair(
+                    db,
+                    check.user_id,
+                    check.asset_id,
+                    &candidate.id,
+                    verdict.ncc,
+                    verdict.map,
+                )
+                .await?;
+            }
+        }
+        sqlx::query("UPDATE assets SET look_key = ? WHERE id = ?")
+            .bind(check.key)
+            .bind(check.asset_id)
+            .execute(db.write())
+            .await?;
+        self.looks
+            .remember(check.user_id, check.asset_id, check.look.phash);
+        self.looks.keep_picture(check.asset_id, own);
+        Ok(())
+    }
+}

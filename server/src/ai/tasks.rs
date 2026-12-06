@@ -212,6 +212,10 @@ pub struct Runner {
     pub search_index: crate::library::search::Index,
     /// The search models last checked for photos made with others (see `analysis`).
     pub checked_models: std::sync::Mutex<String>,
+    /// Look for duplicates (`[library] find_duplicates`), even without models.
+    pub find_duplicates: bool,
+    /// Fingerprints and pictures for the duplicate check, in memory while it works.
+    pub looks: super::looks::LookCache,
 }
 
 impl Runner {
@@ -252,6 +256,7 @@ impl Runner {
                     continue;
                 }
                 self.search_index.close_idle(CLOSE_MODELS_AFTER * 2);
+                self.looks.clear();
                 let closed = self.sessions.close_idle(CLOSE_MODELS_AFTER);
                 if closed > 0 {
                     tracing::debug!(closed, "closed models that were not used for a while");

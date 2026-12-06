@@ -186,6 +186,12 @@ pub const KEYS: &[Key] = &[
         "Devices learn about deletions for this many days; a device that syncs later starts over.",
     ),
     key(
+        "library.find_duplicates",
+        Bool,
+        Owner,
+        "Find photos that show the same picture (smaller copies, screenshots) and similar series.",
+    ),
+    key(
         "jobs.workers",
         Number,
         Owner,

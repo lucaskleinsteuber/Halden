@@ -487,6 +487,12 @@ final class AppModel {
                         for: permit, on: self?.network ?? .offline, atHome: self?.atHome ?? false,
                         settings: self?.settings ?? AppSettings())
                     : nil
+                // Changes to photos already on the server go out first: a title or a trash
+                // doesn't wait behind a long queue of uploads (photos still uploading hold theirs).
+                if await actions.send(with: client) == .signedOut {
+                    await self?.signOut()
+                    return
+                }
                 await uploader.drain(permit: permit, skipping: await self?.background.running() ?? [])
                 if self?.settings.makeSmallCopies == true,
                     await Self.makeSmallCopies(database: database, files: files) > 0

@@ -166,6 +166,10 @@ pub struct LibraryConfig {
     pub trash_days: u32,
     /// Devices learn about deletions for this many days; a device that syncs later starts over.
     pub tombstone_days: u32,
+    /// Find photos that show the same picture (a smaller copy, a screenshot of it) and series
+    /// of similar photos, by how they look. Works without models; with a search model it also
+    /// finds copies that were cut or changed more.
+    pub find_duplicates: bool,
 }
 
 impl Default for LibraryConfig {
@@ -174,6 +178,7 @@ impl Default for LibraryConfig {
             location_suggest_minutes: 120,
             trash_days: 30,
             tombstone_days: 90,
+            find_duplicates: true,
         }
     }
 }

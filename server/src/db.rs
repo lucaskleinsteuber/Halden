@@ -260,6 +260,11 @@ mod upgrade_tests {
              VALUES ('a1', 'u1', 'ppocr-v5-latin', 'Stromrechnung', '[]'); \
              UPDATE assets SET search_model = 'siglip2-b32', text_model = 'ppocr-v5-latin' \
              WHERE id = 'a1'",
+            // 20
+            "INSERT INTO asset_looks (asset_id, user_id, rect_x, rect_y, rect_width, rect_height, \
+                 region, phash, dhash, sharpness, sharpness_grid, dark, bright) \
+             VALUES ('a1', 'u1', 0, 0, 1, 1, 0, 42, 7, 120.5, x'00', 0.01, 0.02); \
+             UPDATE assets SET look_key = '1:siglip2-b32' WHERE id = 'a1'",
         ];
         for statement in &statements[..level.min(statements.len())] {
             sqlx::raw_sql(*statement)
@@ -337,6 +342,14 @@ mod upgrade_tests {
                 .await
                 .unwrap();
                 assert_eq!(found, 1, "level {level}: the text index survives");
+            }
+            if level >= 20 {
+                let (phash,): (i64,) =
+                    sqlx::query_as("SELECT phash FROM asset_looks WHERE asset_id = 'a1'")
+                        .fetch_one(db.read())
+                        .await
+                        .unwrap();
+                assert_eq!(phash, 42, "level {level}");
             }
             sqlx::query("PRAGMA foreign_key_check")
                 .fetch_all(db.read())

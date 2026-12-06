@@ -215,16 +215,14 @@ impl Index {
         });
     }
 
-    /// The photos whose vectors score at least `min` against `query`, best first.
-    pub async fn nearest(
+    /// The account's vectors of `model`, brought up to date: only rows newer than the last read
+    /// are fetched (a vector made again gets a new row).
+    async fn refreshed(
         &self,
         db: &Db,
         user_id: &str,
         model: &str,
-        query: &[f32],
-        threshold: Threshold,
-        limit: usize,
-    ) -> Result<Vec<(String, f32)>, sqlx::Error> {
+    ) -> Result<Arc<Mutex<Vectors>>, sqlx::Error> {
         let entry = {
             let mut all = self.vectors.lock().expect("search index poisoned");
             all.entry((user_id.to_owned(), model.to_owned()))
@@ -233,7 +231,7 @@ impl Index {
                         ids: Vec::new(),
                         positions: HashMap::new(),
                         values: Vec::new(),
-                        dims: query.len(),
+                        dims: 0,
                         last_row: 0,
                         used: Instant::now(),
                     }))
@@ -241,7 +239,6 @@ impl Index {
                 .clone()
         };
         let last_row = entry.lock().expect("poisoned").last_row;
-        // Only rows newer than the last read (a vector made again gets a new row).
         let rows = sqlx::query(
             "SELECT id, asset_id, embedding FROM asset_vectors \
              WHERE user_id = ? AND model = ? AND kind = 'photo' AND id > ? ORDER BY id",
@@ -251,18 +248,22 @@ impl Index {
         .bind(last_row)
         .fetch_all(db.read())
         .await?;
-        let query = query.to_vec();
-        let entry = entry.clone();
-        let result = tokio::task::spawn_blocking(move || {
-            let mut vectors = entry.lock().expect("poisoned");
-            vectors.used = Instant::now();
+        if rows.is_empty() {
+            return Ok(entry);
+        }
+        let target = entry.clone();
+        tokio::task::spawn_blocking(move || {
+            let mut vectors = target.lock().expect("poisoned");
             for row in rows {
                 let row_id: i64 = row.get(0);
                 let asset: String = row.get(1);
                 let blob: Vec<u8> = row.get(2);
                 let vector = crate::ai::embed::from_blob(&blob);
                 vectors.last_row = vectors.last_row.max(row_id);
-                if vector.len() != vectors.dims {
+                if vectors.dims == 0 {
+                    vectors.dims = vector.len();
+                }
+                if vector.len() != vectors.dims || vector.is_empty() {
                     continue;
                 }
                 let dims = vectors.dims;
@@ -276,6 +277,27 @@ impl Index {
                     }
                 }
             }
+        })
+        .await
+        .map_err(|_| sqlx::Error::PoolClosed)?;
+        Ok(entry)
+    }
+
+    /// The photos whose vectors score at least `min` against `query`, best first.
+    pub async fn nearest(
+        &self,
+        db: &Db,
+        user_id: &str,
+        model: &str,
+        query: &[f32],
+        threshold: Threshold,
+        limit: usize,
+    ) -> Result<Vec<(String, f32)>, sqlx::Error> {
+        let entry = self.refreshed(db, user_id, model).await?;
+        let query = query.to_vec();
+        let result = tokio::task::spawn_blocking(move || {
+            let mut vectors = entry.lock().expect("poisoned");
+            vectors.used = Instant::now();
             if query.len() != vectors.dims {
                 return Vec::new();
             }
@@ -302,6 +324,43 @@ impl Index {
         .await
         .unwrap_or_default();
         Ok(result)
+    }
+
+    /// Runs `work` with the account's vectors of `model` at hand (on a blocking thread, without
+    /// copying them): e.g. to find series of similar photos.
+    pub async fn with_vectors<T, F>(
+        &self,
+        db: &Db,
+        user_id: &str,
+        model: &str,
+        work: F,
+    ) -> Result<T, sqlx::Error>
+    where
+        T: Send + 'static,
+        F: FnOnce(&VectorView) -> T + Send + 'static,
+    {
+        let entry = self.refreshed(db, user_id, model).await?;
+        tokio::task::spawn_blocking(move || {
+            let mut vectors = entry.lock().expect("poisoned");
+            vectors.used = Instant::now();
+            work(&VectorView { vectors: &vectors })
+        })
+        .await
+        .map_err(|_| sqlx::Error::PoolClosed)
+    }
+}
+
+/// The vectors of one account and model, to look up by photo.
+pub struct VectorView<'a> {
+    vectors: &'a Vectors,
+}
+
+impl VectorView<'_> {
+    /// The photo's vector, if it has one.
+    pub fn get(&self, asset_id: &str) -> Option<&[f32]> {
+        let at = *self.vectors.positions.get(asset_id)?;
+        let dims = self.vectors.dims;
+        self.vectors.values.get(at * dims..(at + 1) * dims)
     }
 }
 

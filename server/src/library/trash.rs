@@ -41,7 +41,7 @@ pub async fn restore(db: &Db, user_id: &str, ids: &[String]) -> Result<u64, sqlx
     let mut restored = 0;
     for id in ids {
         let changed = sqlx::query(
-            "UPDATE assets SET trashed_at = NULL \
+            "UPDATE assets SET trashed_at = NULL, merged_into = NULL \
              WHERE id = ? AND user_id = ? AND trashed_at IS NOT NULL AND deleted_at IS NULL",
         )
         .bind(id)
@@ -128,7 +128,7 @@ pub async fn purge(
                  edit_location_source = NULL, burst_id = NULL, \
                  camera_make = NULL, camera_model = NULL, lens = NULL, playback_json = NULL, \
                  edit_json = NULL, version_id = NULL, versions_json = NULL, hidden_at = NULL, \
-                 favorite_at = NULL \
+                 favorite_at = NULL, merged_into = NULL \
              WHERE id = ? AND deleted_at IS NULL AND trashed_at IS NOT NULL AND trashed_at < ?",
         )
         .bind(now_ms())
@@ -202,9 +202,9 @@ pub async fn purge(
 }
 
 /// Removes what the models worked out about a photo that is gone for good: its faces (and their
-/// descriptions), a person nobody is left of, its search vector and the text read in it. The
-/// asset row stays as a tombstone, so the tables' `ON DELETE CASCADE` never fires; this does it
-/// by hand.
+/// descriptions), a person nobody is left of, its search vector, the text read in it, how it
+/// looks and which photos it is a duplicate of. The asset row stays as a tombstone, so the
+/// tables' `ON DELETE CASCADE` never fires; this does it by hand.
 async fn forget_analysis(
     tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
     id: &str,
@@ -232,6 +232,23 @@ async fn forget_analysis(
         .execute(&mut **tx)
         .await?;
     sqlx::query("DELETE FROM asset_text WHERE asset_id = ?")
+        .bind(id)
+        .execute(&mut **tx)
+        .await?;
+    // What duplicate finding knew: how it looks, its pairs, and "not duplicates".
+    sqlx::query("DELETE FROM asset_looks WHERE asset_id = ?")
+        .bind(id)
+        .execute(&mut **tx)
+        .await?;
+    sqlx::query("DELETE FROM duplicate_pairs WHERE a = ?1 OR b = ?1")
+        .bind(id)
+        .execute(&mut **tx)
+        .await?;
+    sqlx::query("DELETE FROM duplicate_dismissals WHERE a = ?1 OR b = ?1")
+        .bind(id)
+        .execute(&mut **tx)
+        .await?;
+    sqlx::query("UPDATE assets SET merged_into = NULL WHERE merged_into = ?")
         .bind(id)
         .execute(&mut **tx)
         .await?;

@@ -724,6 +724,48 @@ go when the photo is deleted for good.
   "model": "<id>" | null, "textModel": "<id>" | null, "total", "searchable", "textDone",
   "etaSeconds": <about how long until all are done> | null}` for the account's photos and videos.
 
+## Duplicates and similar photos
+
+The server finds photos that show the same picture, by how they look and never by their dates
+or other data: a copy a messenger sent on (smaller, compressed again, cut a little, with another
+date and no place), a screenshot of the photo, the same picture uploaded twice. And series of
+similar photos: shots taken within 90 seconds of each other that show nearly the same. Each
+photo is looked at in the background from its `preview` (setting `library.find_duplicates`,
+default on): plain borders and the photo inside a screenshot are found, then the photo is
+compared with the account's photos whose fingerprints are close, or (with a search model) whose
+search vectors are. Two files that both carry the time their camera took them, seconds apart,
+are two shots and never duplicates (they may be a series). Photos of one burst are neither.
+What is found stays on the server, per account, and goes when a photo is deleted for good.
+Photos in the trash and hidden ones are left out of both lists.
+
+- `GET /duplicates?kind=duplicate|similar` (default `duplicate`): `{"groups": [{"id": "<its
+  smallest photo id>", "keep": ["<the photo suggested to keep>"], "photos": [{"id", "width",
+  "height", "bytes", "format": "HEIC" | "JPEG" | "PNG" | ..., "origin": "camera" | "screenshot"
+  | "copy", "takes": [...], "quality": <series only>}]}]}`, newest first. Duplicates list the
+  photo suggested first, then the others, best file first: the camera's own file, not a
+  screenshot, more pixels, a better format, more bytes per pixel, edited, uploaded earlier.
+  A series lists its photos in time order and suggests the best one (sharp where the faces are,
+  well exposed, faces found). `takes` says what that photo would take from the others if it were
+  kept: `date` (when theirs is surer: set by hand or by the camera, or the earliest of equally
+  unsure ones), `place`, `title`, `description`, `favorite`, `albums`, `people` (faces assigned
+  by hand); a series only `favorite` and `albums`.
+- `GET /duplicates/summary`: `{"enabled", "duplicateGroups", "duplicatePhotos", "similarGroups",
+  "similarPhotos", "checking": <photos not checked yet>}`.
+- `POST /duplicates/merge` `{"groups": [{"keep": "<id>", "copies": ["<id>", ...]}]}` (1 to 500
+  groups, 1 to 99 copies each): each group in one go. The photo kept takes what it lacks (as in
+  `takes`), as corrections in its history; the copies go to the trash, noting which photo they
+  were merged into (taken back out of the trash, they are offered again). Answer: `{"merged":
+  <groups>, "trashed": ["<id>", ...], "skipped": ["<keep id>", ...]}`; a group is skipped when
+  its photos are no longer duplicates of each other (one is gone, or they were set apart).
+  `422` for an empty group or a photo in it twice.
+- `POST /duplicates/dismiss` `{"ids": [...], "kind": "duplicate" | "similar"}` (2 to 100
+  photos): "Not Duplicates" (or not a series): these photos are never offered together again.
+  Answer: `{"pairs": <pairs set apart>}`.
+- `POST /similar/resolve` `{"keep": [...], "trash": [...]}`: keeps some photos of a series and
+  moves the rest to the trash; the first one kept gets their albums and, if one of them was a
+  favourite, becomes one. Answer: `{"trashed": n}`; `404` when a photo is not the account's (or
+  in the trash, or hidden).
+
 ## Shared links
 
 Photos or an album as a web page for people without Halden (see `docs/SHARING.md`).

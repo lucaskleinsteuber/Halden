@@ -214,6 +214,8 @@ impl Workers {
             sessions,
             search_index,
             checked_models: Default::default(),
+            find_duplicates: config.library.find_duplicates,
+            looks: Default::default(),
         });
         tasks.push(tokio::spawn(runner.run(wake.clone())));
         Ok(Self { wake, tasks })

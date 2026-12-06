@@ -42,6 +42,22 @@ part of the first versions.
   found by its text shows the line that matched. Without the server it says so. How far the
   server is shows in Search and in Settings › Photo Editing Models ("12,400 of 20,000 photos
   searchable · about 3 hours left").
+- Duplicates on the server, found by the picture alone, never by file names or dates: a copy a
+  messenger sent (smaller, compressed again, slightly cropped, brighter or darker, without its
+  camera data, with another date) and a screenshot of a photo are found as the same picture.
+  Every photo gets a look in the background (the part that is picture, fingerprints, sharpness),
+  candidates come from the fingerprints and the search vectors, and two photos count as one
+  picture only when they match closely after lining them up (scale and shift found, correlation,
+  structure, detail, sharpness). Two files that both carry their camera's time seconds apart are
+  two shots, never copies. Series of near-identical shots (up to 90 s apart) are a second list.
+  `GET /duplicates?kind=duplicate|similar`, `GET /duplicates/summary`,
+  `POST /duplicates/merge` (keeps the best file: the camera's original before a copy or
+  screenshot, then more pixels, format, quality; it takes the date, place, title, description,
+  favourite, albums and people from the copies, as corrections with history, and the copies go
+  to Recently Deleted marked `mergedInto`), `POST /duplicates/dismiss` ("Not Duplicates") and
+  `POST /similar/resolve`. Setting `library.find_duplicates` (on). `halden dev dup-eval <folder>`
+  measures it on made-up copies, screenshots and second shots of real photos: on 300 photos
+  99.8 % of the pairs found are right and 95.6 % of the copies are found.
 - `halden ai bench`: measures how fast ONNX model files load and run on this machine (made-up
   inputs of the right size), how much memory they need, and how long a search over many stored
   vectors takes; `--ort-format` measures a model saved once in ONNX Runtime's own format and run
@@ -63,6 +79,9 @@ part of the first versions.
 
 ### Fixed
 
+- Changes made on the iPhone (a title, a deletion, a favourite) reach the server at once, not
+  only after every waiting upload went up; photos still uploading keep theirs until they are
+  there.
 - Deleting a photo for good left the faces found in it in the database; they are removed now,
   and so is a person nobody is left of. The tombstone also forgets when it was hidden or marked
   as a favourite.

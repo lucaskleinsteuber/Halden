@@ -554,6 +554,27 @@ async fn apply(
     Ok(())
 }
 
+/// Applies a correction to one asset of the account inside a write transaction (e.g. when
+/// duplicates are merged). False if there is no such asset, or only its tombstone.
+pub(crate) async fn apply_in(
+    tx: &mut SqliteConnection,
+    user_id: &str,
+    asset_id: &str,
+    device_id: Option<&str>,
+    correction: &Correction,
+) -> Result<bool, sqlx::Error> {
+    let Some(row) = assets::row(&mut *tx, user_id, asset_id)
+        .await?
+        .filter(|row| !row.is_deleted())
+    else {
+        return Ok(false);
+    };
+    if !correction.is_empty() {
+        apply(tx, &row, device_id, correction).await?;
+    }
+    Ok(true)
+}
+
 /// Corrects one asset of the account. `None` if it doesn't exist (for this account).
 pub async fn correct(
     db: &Db,

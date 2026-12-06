@@ -10,6 +10,7 @@ pub mod embed;
 pub mod faces;
 pub mod fake;
 pub mod hardware;
+pub mod looks;
 pub mod ocr;
 pub mod onnx;
 pub mod prompt;

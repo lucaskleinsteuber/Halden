@@ -6,6 +6,7 @@ mod albums;
 mod assets;
 mod auth;
 mod devices;
+mod duplicates;
 mod error;
 mod extract;
 mod folders;
@@ -241,6 +242,11 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/assets/favorite", post(library::set_favorite))
         .route("/api/v1/search", post(search::search))
         .route("/api/v1/search/status", get(search::status))
+        .route("/api/v1/duplicates", get(duplicates::list))
+        .route("/api/v1/duplicates/summary", get(duplicates::summary))
+        .route("/api/v1/duplicates/merge", post(duplicates::merge))
+        .route("/api/v1/duplicates/dismiss", post(duplicates::dismiss))
+        .route("/api/v1/similar/resolve", post(duplicates::resolve))
         .route("/api/v1/assets/trash", post(library::trash))
         .route("/api/v1/assets/restore", post(library::restore))
         .route("/api/v1/assets/delete", post(library::delete))
