@@ -56,6 +56,18 @@ struct AlbumsView: View {
     var body: some View {
         ScrollView {
             LazyVGrid(columns: columns, alignment: .leading, spacing: 18) {
+                if isTop {
+                    // First, as in Apple Photos.
+                    Button {
+                        go(.favorites)
+                    } label: {
+                        AlbumCard(
+                            title: "Favourites", count: app.favorites.count, cover: app.favorites.first,
+                            placeholder: "heart")
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("favorites-album")
+                }
                 ForEach(contents.folders) { folder in
                     Button {
                         go(.folder(folder.id))
@@ -377,6 +389,8 @@ struct AlbumCard: View {
     let title: String
     let count: Int
     let cover: LocalAsset?
+    /// Shown while there is no cover.
+    var placeholder = "photo.on.rectangle"
     @State private var picture: CGImage?
 
     var body: some View {
@@ -387,7 +401,7 @@ struct AlbumCard: View {
                     if let picture {
                         Image(decorative: picture, scale: 1).resizable().scaledToFill()
                     } else {
-                        Image(systemName: "photo.on.rectangle").foregroundStyle(.secondary)
+                        Image(systemName: placeholder).foregroundStyle(.secondary)
                     }
                 }
                 .clipShape(.rect(cornerRadius: 10))

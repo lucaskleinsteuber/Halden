@@ -90,6 +90,7 @@ public actor Syncer {
         local.playback = asset.playback
         local.edit = asset.edit
         local.hiddenAt = asset.hiddenAt
+        local.favoriteAt = asset.favoriteAt
         local.versionId = asset.versionId
         local.versions = (asset.versions ?? []).isEmpty ? nil : asset.versions
         local.lens = asset.camera?.lens ?? local.lens

@@ -219,6 +219,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/assets/check", post(assets::check))
         .route("/api/v1/assets/location", post(library::set_location))
         .route("/api/v1/assets/hidden", post(library::set_hidden))
+        .route("/api/v1/assets/favorite", post(library::set_favorite))
         .route("/api/v1/assets/trash", post(library::trash))
         .route("/api/v1/assets/restore", post(library::restore))
         .route("/api/v1/assets/delete", post(library::delete))

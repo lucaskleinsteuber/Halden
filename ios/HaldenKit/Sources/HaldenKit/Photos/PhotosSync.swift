@@ -8,6 +8,7 @@ import UniformTypeIdentifiers
 /// - deleted there, they go into Halden's trash, where they can be restored;
 /// - photos taken with Halden are saved there too, linked so they never come back as new;
 /// - deleting everywhere in Halden can delete them there too (the system asks);
+/// - favourites are the same on both sides: marked in one, marked in the other;
 /// - what was there before Halden can be imported, in pieces, going on where it stopped.
 public actor PhotosSync {
     let library: any PhotoLibrary
@@ -32,7 +33,8 @@ public actor PhotosSync {
     public func takeOverChanges(
         settings: AppSettings, now: Date = Date(), currentPlace: (@Sendable () async -> PlaceReading?)? = nil
     ) async throws -> (added: Int, trashed: Int) {
-        guard settings.importFromPhotos || settings.syncDeletionsWithPhotos, saving == 0, await library.mayRead()
+        guard settings.importFromPhotos || settings.syncDeletionsWithPhotos || settings.syncFavoritesWithPhotos,
+            saving == 0, await library.mayRead()
         else { return (0, 0) }
         let changes = try await library.changes(since: try database.meta(Self.tokenKey))
         var added = 0
@@ -58,9 +60,103 @@ public actor PhotosSync {
             }
             try unlink(identifiers: changes.deleted)
         }
+        if settings.syncFavoritesWithPhotos, !changes.updated.isEmpty {
+            try takeOverFavorites(changes.updated)
+        }
         // Only now: should the app stop before, the same changes come again (and are skipped).
         try database.setMeta(Self.tokenKey, changes.token)
+        if settings.syncFavoritesWithPhotos { await syncFavorites(settings: settings) }
         return (added, trashed)
+    }
+
+    // MARK: Favourites
+
+    /// Favourites marked or taken off in Apple Photos since both sides last agreed come to
+    /// Halden. A link not compared yet waits for `syncFavorites`.
+    private func takeOverFavorites(_ items: [PhotoItem]) throws {
+        let byIdentifier = Dictionary(items.map { ($0.localIdentifier, $0.isFavorite) }, uniquingKeysWith: { $1 })
+        let links = try database.writer.read { db in
+            try PhotosLink.fetchAll(db, keys: Array(byIdentifier.keys))
+        }
+        var marked: [String] = []
+        var unmarked: [String] = []
+        for link in links {
+            guard let agreed = link.favorite, let now = byIdentifier[link.localIdentifier], now != agreed
+            else { continue }
+            if now { marked.append(link.assetId) } else { unmarked.append(link.assetId) }
+            try setAgreed(now, identifiers: [link.localIdentifier])
+        }
+        let actions = Actions(database: database)
+        try actions.favorite(marked)
+        try actions.unfavorite(unmarked)
+    }
+
+    /// Brings both sides together: links never compared get the favourites of both (nothing is
+    /// lost when the setting is first turned on), then what changed in Halden goes to Apple
+    /// Photos. When both changed since they last agreed, Apple Photos' change came first.
+    public func syncFavorites(settings: AppSettings) async {
+        guard settings.syncFavoritesWithPhotos, await library.mayRead() else { return }
+        // Never compared: Halden takes Apple's favourites; Halden's own go across below.
+        while let unknown = try? uncompared(), !unknown.isEmpty {
+            let items = await library.items(withIdentifiers: unknown.map(\.localIdentifier))
+            do {
+                try compare(unknown, with: items)
+            } catch { return }
+        }
+        // Changed in Halden (here or on another device): over to Apple Photos.
+        guard let different = try? differing(), !different.isEmpty else { return }
+        for wanted in [true, false] {
+            let identifiers = different.filter { $0.wanted == wanted }.map(\.localIdentifier)
+            guard !identifiers.isEmpty else { continue }
+            if await library.setFavorite(wanted, identifiers: identifiers) {
+                try? setAgreed(wanted, identifiers: identifiers)
+            }
+        }
+    }
+
+    private func uncompared() throws -> [PhotosLink] {
+        try database.writer.read { db in
+            try PhotosLink.filter(sql: "favorite IS NULL").limit(500).fetchAll(db)
+        }
+    }
+
+    private func compare(_ links: [PhotosLink], with items: [PhotoItem]) throws {
+        let favorite = Set(items.filter(\.isFavorite).map(\.localIdentifier))
+        try Actions(database: database).favorite(
+            links.filter { favorite.contains($0.localIdentifier) }.map(\.assetId))
+        try database.writer.write { db in
+            for var link in links {
+                // Gone from Apple Photos without a deletion seen: counted as not a favourite.
+                link.favorite = favorite.contains(link.localIdentifier)
+                try link.update(db)
+            }
+        }
+    }
+
+    private struct Different: FetchableRecord, Decodable {
+        var localIdentifier: String
+        var wanted: Bool
+    }
+
+    private func differing() throws -> [Different] {
+        try database.writer.read { db in
+            try Different.fetchAll(
+                db,
+                sql: """
+                    SELECT l.localIdentifier, a.favoriteAt IS NOT NULL AS wanted
+                    FROM photosLink l JOIN asset a ON a.id = l.assetId
+                    WHERE l.favorite IS NOT NULL AND l.favorite <> (a.favoriteAt IS NOT NULL)
+                      AND a.deletedAt IS NULL
+                    """)
+        }
+    }
+
+    private func setAgreed(_ favorite: Bool, identifiers: [String]) throws {
+        try database.writer.write { db in
+            try db.execute(
+                sql: "UPDATE photosLink SET favorite = ? WHERE localIdentifier IN (SELECT value FROM json_each(?))",
+                arguments: [favorite, Self.json(identifiers)])
+        }
     }
 
     /// Imports what was in Apple Photos before, oldest first, `limit` at a time. Returns how many
@@ -171,6 +267,7 @@ public actor PhotosSync {
         metadata.captureMode =
             item.isScreenshot
             ? "screenshot" : item.isScreenRecording ? "screen_recording" : item.isPanorama ? "panorama" : nil
+        if settings.syncFavoritesWithPhotos, item.isFavorite { metadata.favorite = true }
         if let date = item.creationDate {
             // Apple Photos keeps the moment, not the zone: the zone of this iPhone then.
             metadata.timeZoneOffsetMinutes = TimeZone.current.secondsFromGMT(for: date) / 60
@@ -185,7 +282,7 @@ public actor PhotosSync {
             try Uploader.enqueuePairedVideo(
                 database: database, files: files, assetId: id, fileName: videoName, mimeType: video.mimeType)
         }
-        try link(item.localIdentifier, to: id)
+        try link(item.localIdentifier, to: id, favorite: settings.syncFavoritesWithPhotos ? item.isFavorite : nil)
         return true
     }
 
@@ -218,7 +315,8 @@ public actor PhotosSync {
             let identifier = try? await library.save(
                 fileToSave, kind: asset.isVideo ? .video : .photo, pairedVideo: paired)
         else { return }
-        try? link(identifier, to: asset.id)
+        // A new item there is no favourite yet; `syncFavorites` marks it if it is one here.
+        try? link(identifier, to: asset.id, favorite: settings.syncFavoritesWithPhotos ? false : nil)
     }
 
     /// Deleted everywhere in Halden: from Apple Photos too, if they are there (the system asks
@@ -266,9 +364,10 @@ public actor PhotosSync {
         try database.writer.read { db in try PhotosLink.fetchOne(db, key: identifier) != nil }
     }
 
-    private func link(_ identifier: String, to assetId: String) throws {
+    private func link(_ identifier: String, to assetId: String, favorite: Bool? = nil) throws {
         let link = PhotosLink(
-            localIdentifier: identifier, assetId: assetId, linkedAt: Int64(Date().timeIntervalSince1970 * 1000))
+            localIdentifier: identifier, assetId: assetId, linkedAt: Int64(Date().timeIntervalSince1970 * 1000),
+            favorite: favorite)
         try database.writer.write { db in try link.save(db) }
     }
 

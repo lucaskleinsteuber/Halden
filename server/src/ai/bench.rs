@@ -171,6 +171,68 @@ pub fn bench(
     })
 }
 
+/// The same, but the model is first saved in ONNX Runtime's own format (optimised once) and then
+/// run straight from those bytes, without copying its weights: how the server keeps big models.
+pub fn bench_ort_format(
+    sessions: &Sessions,
+    path: &Path,
+    threads: usize,
+    runs: usize,
+    overrides: &[ShapeOverride],
+) -> Result<(Duration, Report)> {
+    // Next to the model, kept: a second run measures loading alone, in a fresh process.
+    let saved = path.with_extension("ort");
+    let started = Instant::now();
+    if !saved.exists() {
+        sessions
+            .builder(
+                threads,
+                ort::session::builder::GraphOptimizationLevel::Level2,
+            )?
+            .with_config_entry("session.save_model_format", "ORT")
+            .map_err(|e| anyhow::anyhow!("{e}"))?
+            .with_optimized_model_path(&saved)
+            .map_err(|e| anyhow::anyhow!("{e}"))?
+            .commit_from_file(path)
+            .map_err(|e| anyhow::anyhow!("{e}"))?;
+    }
+    let convert = started.elapsed();
+    let bytes = std::fs::read(&saved)?;
+    let started = Instant::now();
+    let mut session = sessions
+        .builder(
+            threads,
+            ort::session::builder::GraphOptimizationLevel::Level2,
+        )?
+        .commit_from_memory_directly(&bytes)
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    let load = started.elapsed();
+    let (inputs, values) = prepare(&session, overrides)?;
+    let mut times = Vec::with_capacity(runs + 1);
+    for _ in 0..=runs {
+        let feed: Vec<(&str, SessionInputValue<'_>)> = inputs
+            .iter()
+            .zip(&values)
+            .map(|((name, _), value)| (name.as_str(), SessionInputValue::from(value)))
+            .collect();
+        let started = Instant::now();
+        session.run(feed).map_err(|e| anyhow::anyhow!("{e}"))?;
+        times.push(started.elapsed());
+    }
+    let first = times.remove(0);
+    times.sort();
+    Ok((
+        convert,
+        Report {
+            inputs,
+            load,
+            first,
+            runs: times,
+            peak_memory_bytes: peak_memory_bytes(),
+        },
+    ))
+}
+
 /// How long comparing one query with `count` stored vectors of `dims` numbers takes (the way
 /// search compares: a dot product with every photo's vector, best first).
 pub fn search(count: usize, dims: usize) -> Duration {

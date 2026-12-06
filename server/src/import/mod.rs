@@ -44,6 +44,8 @@ pub struct Item {
     pub description: Option<String>,
     /// The albums it is in.
     pub albums: Vec<String>,
+    /// A favourite in the source.
+    pub favorite: bool,
     /// A Live Photo's video: its key, file name and type.
     pub paired: Option<(String, String)>,
 }
@@ -273,7 +275,10 @@ impl Importer {
 
         let file = self.scratch.join(format!("import-{asset_id}"));
         fetch.fetch(&item.key, &file).await?;
-        let metadata = json!({ "originalFilename": item.file_name, "source": "import" });
+        let mut metadata = json!({ "originalFilename": item.file_name, "source": "import" });
+        if item.favorite {
+            metadata["favorite"] = json!(true);
+        }
         let answer = self
             .upload(&asset_id, "original", &file, &item.mime, metadata)
             .await;

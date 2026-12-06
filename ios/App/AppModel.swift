@@ -29,6 +29,8 @@ final class AppModel {
     private(set) var burstCounts: [String: Int] = [:]
     /// Goes up whenever `library` changes, so views can tell cheaply.
     private(set) var libraryVersion = 0
+    /// The favourites in `library`, newest first.
+    private(set) var favorites: [LocalAsset] = []
     /// The albums, in their order, with their cover and size.
     private(set) var albums: [AlbumSummary] = []
     /// The folders for albums.
@@ -282,6 +284,7 @@ final class AppModel {
                         counts[stack.cover.id] = stack.count
                     }
                     self.burstCounts = counts
+                    self.favorites = assets.filter { $0.favoriteAt != nil }
                     self.libraryVersion += 1
                 }
             }
@@ -499,6 +502,10 @@ final class AppModel {
                 var reachable = true
                 do {
                     try await Syncer(database: database, client: client).run()
+                    // Favourites changed on other devices go to Apple Photos too.
+                    if let currentSettings = self?.settings {
+                        await self?.photos.syncFavorites(settings: currentSettings)
+                    }
                     if let currentSettings = self?.settings,
                         (try? await self?.photos.locateExistingScreenshots(settings: currentSettings, client: client))
                             ?? 0 > 0
@@ -851,6 +858,16 @@ final class AppModel {
 
     func hide(_ ids: [String]) { perform("hidden") { try $0.hide(ids) } }
     func unhide(_ ids: [String]) { perform("shown again") { try $0.unhide(ids) } }
+
+    // MARK: Favourites
+
+    /// Favourite or not; for several photos all become favourites unless all are. Apple Photos
+    /// follows at once.
+    func toggleFavorite(_ ids: [String]) {
+        perform("marked") { _ = try $0.toggleFavorite(ids) }
+        let settings = settings
+        Task { [photos] in await photos.syncFavorites(settings: settings) }
+    }
 
     /// A trip becomes an album.
     func keep(_ trip: TripSuggestion) {

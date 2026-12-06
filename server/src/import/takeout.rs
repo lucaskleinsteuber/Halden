@@ -313,6 +313,7 @@ pub(crate) fn read_sidecar(meta: &Value, item: &mut Item) {
         .map(str::trim)
         .filter(|d| !d.is_empty())
         .map(str::to_string);
+    item.favorite = meta["favorited"] == true;
 }
 
 #[cfg(test)]

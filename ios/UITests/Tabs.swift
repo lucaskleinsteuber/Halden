@@ -65,4 +65,18 @@ extension XCUIElement {
         XCTAssertTrue(exists && isHittable, "\(identifier) can be tapped", file: file, line: line)
         tap()
     }
+
+    /// Waits until the label is `label`.
+    func waitForLabel(_ label: String, timeout: TimeInterval) -> Bool {
+        let expectation = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label == %@", label), object: self)
+        return XCTWaiter().wait(for: [expectation], timeout: timeout) == .completed
+    }
+
+    /// Waits until the label contains `part`.
+    func waitForLabel(containing part: String, timeout: TimeInterval) -> Bool {
+        let expectation = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label CONTAINS[c] %@", part), object: self)
+        return XCTWaiter().wait(for: [expectation], timeout: timeout) == .completed
+    }
 }

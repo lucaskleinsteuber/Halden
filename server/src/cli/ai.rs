@@ -63,6 +63,9 @@ pub enum AiCommand {
         /// Also time a search over this many stored vectors, as countxdims (e.g. 50000x768)
         #[arg(long)]
         search: Option<String>,
+        /// Save each model in ONNX Runtime's own format first and run it from those bytes
+        #[arg(long)]
+        ort_format: bool,
     },
 }
 
@@ -255,7 +258,16 @@ pub async fn run(config_path: &Path, command: AiCommand) -> Result<()> {
             threads,
             shapes,
             search,
-        } => bench(&config, &files, runs, threads, &shapes, search.as_deref())?,
+            ort_format,
+        } => bench(
+            &config,
+            &files,
+            runs,
+            threads,
+            &shapes,
+            search.as_deref(),
+            ort_format,
+        )?,
     }
     Ok(())
 }
@@ -267,6 +279,7 @@ fn bench(
     threads: usize,
     shapes: &[ai::bench::ShapeOverride],
     search: Option<&str>,
+    ort_format: bool,
 ) -> Result<()> {
     let threads = if threads == 0 {
         ai::threads(&config.ai)
@@ -283,9 +296,20 @@ fn bench(
     );
     let sessions = ai::onnx::Sessions::default();
     for file in files {
-        let report = ai::bench::bench(&sessions, file, threads, runs, shapes)?;
         let ms = |d: Duration| d.as_secs_f64() * 1000.0;
-        println!("\n{}", file.display());
+        let report = if ort_format {
+            let (convert, report) =
+                ai::bench::bench_ort_format(&sessions, file, threads, runs, shapes)?;
+            println!(
+                "\n{} (saved in ONNX Runtime's format in {:.0} ms)",
+                file.display(),
+                ms(convert)
+            );
+            report
+        } else {
+            println!("\n{}", file.display());
+            ai::bench::bench(&sessions, file, threads, runs, shapes)?
+        };
         for (name, dims) in &report.inputs {
             let dims: Vec<String> = dims.iter().map(ToString::to_string).collect();
             println!("  input {name}: {}", dims.join("x"));

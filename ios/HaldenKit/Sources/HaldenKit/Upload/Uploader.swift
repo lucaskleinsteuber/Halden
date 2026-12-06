@@ -36,6 +36,7 @@ public actor Uploader {
         asset.origin = origin
         asset.captureMode = metadata.captureMode
         asset.burstId = kind == "photo" ? metadata.burstId : nil
+        if metadata.favorite == true { asset.favoriteAt = now }
         if let place = metadata.location {
             asset.latitude = place.latitude
             asset.longitude = place.longitude

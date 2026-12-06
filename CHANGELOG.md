@@ -10,14 +10,23 @@ part of the first versions.
 
 ### Added
 
+- Favourites. A heart in the photo view (and for many photos in the selection bar) marks a
+  favourite on every device; a small heart shows in the grid (Settings › Library › Show
+  Favourites in Grid) and Albums starts with Favourites. Favourites are the same in Halden and
+  Apple Photos in both directions (Settings › Apple Photos › Favourites in both; a change made
+  in both places in between goes Apple Photos' way), photos taken over from Apple Photos stay
+  favourites, and imports from Google Takeout and Immich bring their favourites along (Immich no
+  longer makes a "Favourites (Immich)" album). Server: `favoriteAt` on every asset,
+  `POST /assets/favorite`, `PATCH /assets/{id}` `{"favorite"}` and `favorite` in the upload
+  metadata.
 - `halden ai bench`: measures how fast ONNX model files load and run on this machine (made-up
   inputs of the right size), how much memory they need, and how long a search over many stored
-  vectors takes. `halden ai status` and the bench show the processor's vector units (AVX, AVX2,
-  NEON), which decide which models a small server can run.
+  vectors takes; `--ort-format` measures a model saved once in ONNX Runtime's own format and run
+  from it without copying its weights. `halden ai status` and the bench show the processor's
+  vector units (AVX, AVX2, NEON), which decide which models a small server can run.
 - The model catalogue knows two new tasks, searching in plain words and reading text in photos,
   with SigLIP 2, CLIP and PaddleOCR PP-OCRv5 as suggested models (pinned to fixed commits and
   checked by SHA-256), and the settings `ai.search_model` and `ai.text_model`.
-- The database has a column for favourites (used from the next step on).
 
 ### Changed
 
@@ -26,7 +35,8 @@ part of the first versions.
 ### Fixed
 
 - Deleting a photo for good left the faces found in it in the database; they are removed now,
-  and so is a person nobody is left of.
+  and so is a person nobody is left of. The tombstone also forgets when it was hidden or marked
+  as a favourite.
 
 ## 01.12.2026 – Server 0.3.0, App 0.4.0
 

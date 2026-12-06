@@ -286,6 +286,8 @@ taken (`[storage] path_template`). Two photos from the same second get `_2`, `_3
   `timelapse`, `cinematic` or `spatial`; it becomes the asset's `captureMode`. Other values are kept but not used.
 - `burstId`: optional identifier (at most 64 bytes) shared by photos taken together in a burst;
   stored on photos and carried by `GET /assets/{id}` and `GET /sync`. Ignored on videos.
+- `favorite`: optional `true` when it is a favourite where it comes from; the new asset gets a
+  `favoriteAt`.
 - `metadata` is optional and every field in it too. Unknown fields are kept but not used. When the
   device doesn't say when or where, the server reads it from the file (EXIF, QuickTime); for the
   time the order is device, file, upload time. `location.source` is optional: `client` (default,
@@ -372,6 +374,7 @@ changes with every change to the asset. `captureMode` is, for videos, `slowmo`, 
 `cinematic`, `spatial` or `screen_recording`, for photos `selfie`, `panorama` or `screenshot`,
 else `null` (sent by the phone in the upload's metadata; other values are dropped);
 `hiddenAt` is when the photo was hidden, or `null` (see `POST /assets/hidden`);
+`favoriteAt` is when it was marked as a favourite, or `null` (see `POST /assets/favorite`);
 `burstId` is the shared burst identifier for photos shot in a burst (otherwise `null`);
 `playback` is the slow part of a slow-motion video (see `PATCH`) or `null` to play it as
 recorded.
@@ -448,6 +451,15 @@ drops corrections and shows the originals again. Answers with the asset.
 library, albums, the map, "without location" and shared links on every device; only the Hidden
 view shows them) or shows them again. Answers `{"changed": n}`; unknown ids are skipped. The same
 works for one photo with `PATCH /assets/{id}` `{"hidden": true}`.
+
+### `POST /assets/favorite`
+
+`{"ids": [...], "favorite": true | false}` (at most 1000 ids): marks photos as favourites, or not
+any more, on every device. Answers `{"changed": n}`; unknown ids and other accounts' photos are
+skipped, and marking a favourite again keeps the first `favoriteAt`. The same works for one photo
+with `PATCH /assets/{id}` `{"favorite": true}`, and an upload can bring it along in its metadata
+(`"favorite": true`, for example a favourite in Apple Photos). Each change is kept in the photo's
+history like any other correction.
 
 ### `POST /assets/location`
 

@@ -173,6 +173,10 @@ public struct AppSettings: Codable, Sendable, Equatable {
     public var saveToPhotos = true
     /// Deleting in one place offers to delete in the other.
     public var syncDeletionsWithPhotos = true
+    /// A favourite in Halden is one in Apple Photos too, and the other way round.
+    public var syncFavoritesWithPhotos = true
+    /// A small heart on favourites in the grid.
+    public var showFavoritesInGrid = true
 
     public init() {}
 
@@ -195,7 +199,8 @@ public struct AppSettings: Codable, Sendable, Equatable {
         case keepManualSettings, keptManual, tripKilometres, lockHidden, removeBackgroundsOnServer, videoCopy, makeSmallCopies
         case locationAccuracyLimit, inaccurateLocation
         case locateScreenshots, screenshotPlaceMaxMinutes, locateScreenRecordings
-        case importFromPhotos, saveToPhotos, syncDeletionsWithPhotos
+        case importFromPhotos, saveToPhotos, syncDeletionsWithPhotos, syncFavoritesWithPhotos
+        case showFavoritesInGrid
     }
 
     public init(from decoder: Decoder) throws {
@@ -282,6 +287,8 @@ public struct AppSettings: Codable, Sendable, Equatable {
         read(.importFromPhotos, into: &settings.importFromPhotos)
         read(.saveToPhotos, into: &settings.saveToPhotos)
         read(.syncDeletionsWithPhotos, into: &settings.syncDeletionsWithPhotos)
+        read(.syncFavoritesWithPhotos, into: &settings.syncFavoritesWithPhotos)
+        read(.showFavoritesInGrid, into: &settings.showFavoritesInGrid)
         self = settings
     }
 }

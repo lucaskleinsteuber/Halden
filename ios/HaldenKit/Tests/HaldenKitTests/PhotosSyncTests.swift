@@ -8,22 +8,41 @@ import Testing
 final class StandInPhotoLibrary: PhotoLibrary, @unchecked Sendable {
     private let lock = NSLock()
     private var items: [String: PhotoItem] = [:]
-    private var history: [(added: [String], deleted: [String])] = []
+    private var history: [(added: [String], deleted: [String], updated: [String])] = []
     var deletedOnRequest: [String] = []
     var allowDelete = true
+    var allowChanges = true
 
     func add(_ item: PhotoItem) {
         lock.withLock {
             items[item.localIdentifier] = item
-            history.append(([item.localIdentifier], []))
+            history.append(([item.localIdentifier], [], []))
         }
     }
 
     func remove(_ identifier: String) {
         lock.withLock {
             items[identifier] = nil
-            history.append(([], [identifier]))
+            history.append(([], [identifier], []))
         }
+    }
+
+    /// Marks or unmarks a favourite, as the person would in Apple Photos.
+    func mark(_ identifier: String, favorite: Bool) {
+        lock.withLock {
+            items[identifier]?.isFavorite = favorite
+            history.append(([], [], [identifier]))
+        }
+    }
+
+    func isFavorite(_ identifier: String) -> Bool {
+        lock.withLock { items[identifier]?.isFavorite ?? false }
+    }
+
+    func setFavorite(_ favorite: Bool, identifiers: [String]) async -> Bool {
+        guard allowChanges else { return false }
+        for identifier in identifiers { mark(identifier, favorite: favorite) }
+        return true
     }
 
     func mayRead() async -> Bool { true }
@@ -37,13 +56,17 @@ final class StandInPhotoLibrary: PhotoLibrary, @unchecked Sendable {
             }
             var added: [String] = []
             var deleted: [String] = []
+            var updated: [String] = []
             for change in history[start..<end] {
                 added += change.added
                 added.removeAll { change.deleted.contains($0) }
                 deleted += change.deleted
+                updated += change.updated.filter { !updated.contains($0) }
             }
+            updated.removeAll { added.contains($0) || deleted.contains($0) }
             return PhotoChanges(
-                added: added.compactMap { items[$0] }, deleted: deleted, token: Data(String(end).utf8))
+                added: added.compactMap { items[$0] }, deleted: deleted,
+                updated: updated.compactMap { items[$0] }, token: Data(String(end).utf8))
         }
     }
 

@@ -678,6 +678,59 @@ struct EndToEndTests {
         #expect(Set(try database.library().map(\.id)) == Set(ids))
     }
 
+    /// A favourite marked on one phone reaches the server and another phone; taken off there,
+    /// it is gone here too. A photo uploaded as a favourite (from Apple Photos) is one everywhere.
+    @Test func favouritesReachOtherPhones() async throws {
+        let server = try RealServer()
+        let info = try await server.ready()
+        let (connection, token) = try await Connector.login(
+            address: "127.0.0.1", port: server.port, fingerprint: info.fingerprint,
+            username: "lucas", password: RealServer.password,
+            device: DeviceDescription(name: "phone", platform: "ios", installationId: "install-e2e-favourites"))
+        let client = APIClient(
+            base: APIClient.base(address: "127.0.0.1", port: server.port)!, trust: .pinned(connection.fingerprint),
+            token: token)
+        let database = try HaldenDatabase()
+        try database.save(
+            server: StoredServer(serverId: connection.serverId, connection: connection, syncSince: 0, backup: nil))
+        let root = server.folder.appendingPathComponent("phone")
+        let files = try FileLocations(root: root, caches: root.appendingPathComponent("caches"))
+        var ids: [String] = []
+        for n in 0..<3 {
+            let id = UUID().uuidString.lowercased()
+            try noiseJPEG(at: files.original("f\(n).jpg"), seed: UInt32(n + 11) &* 2_654_435_761)
+            var metadata = UploadMetadata(takenAt: 1_795_443_730_000 + Int64(n))
+            if n == 2 { metadata.favorite = true }
+            try Uploader.enqueue(
+                database: database, files: files, assetId: id, fileName: "f\(n).jpg", kind: "photo",
+                mimeType: "image/jpeg", metadata: metadata)
+            ids.append(id)
+        }
+        #expect(try database.favorites().map(\.id) == [ids[2]], "a favourite as soon as it is taken over")
+        #expect(await Uploader(database: database, files: files, client: client).drain() == 3)
+
+        // Marked while the server is out of reach: it waits, then goes.
+        let actions = Actions(database: database)
+        try actions.favorite([ids[0]])
+        #expect(Set(try database.favorites().map(\.id)) == [ids[0], ids[2]])
+        #expect(await actions.send(with: client) == .done)
+        #expect(try actions.pending().isEmpty)
+
+        let other = try HaldenDatabase()
+        try other.save(
+            server: StoredServer(serverId: connection.serverId, connection: connection, syncSince: 0, backup: nil))
+        try await Syncer(database: other, client: client).run()
+        #expect(Set(try other.favorites().map(\.id)) == [ids[0], ids[2]])
+
+        // The other phone takes one off and marks another; this phone follows.
+        let otherActions = Actions(database: other)
+        try otherActions.unfavorite([ids[2]])
+        try otherActions.favorite([ids[1]])
+        #expect(await otherActions.send(with: client) == .done)
+        try await Syncer(database: database, client: client).run()
+        #expect(Set(try database.favorites().map(\.id)) == [ids[0], ids[1]])
+    }
+
     /// A version made on one phone (a cut-out) reaches the other with the sync and is shown
     /// there; switching back to the original on the other phone reaches the first; the photo
     /// is listed as edited with AI.

@@ -244,6 +244,8 @@ pub struct Correction {
     pub edit: Option<Option<Value>>,
     /// Hide it (true) or show it again (false).
     pub hidden: Option<bool>,
+    /// Mark it as a favourite (true) or not (false).
+    pub favorite: Option<bool>,
     /// Drop corrections and show the original again: `takenAt` and/or `location`.
     pub restore: Vec<String>,
 }
@@ -299,6 +301,7 @@ impl Correction {
             && self.playback.is_none()
             && self.edit.is_none()
             && self.hidden.is_none()
+            && self.favorite.is_none()
             && self.restore.is_empty()
     }
 }
@@ -528,6 +531,24 @@ async fn apply(
             .execute(&mut *tx)
             .await?;
         record(tx, id, device_id, "hidden", json!(!hidden), json!(hidden)).await?;
+    }
+    if let Some(favorite) = correction.favorite
+        && favorite != row.favorite_at.is_some()
+    {
+        sqlx::query("UPDATE assets SET favorite_at = ? WHERE id = ?")
+            .bind(favorite.then(now_ms))
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        record(
+            tx,
+            id,
+            device_id,
+            "favorite",
+            json!(!favorite),
+            json!(favorite),
+        )
+        .await?;
     }
     assets::touch(tx, id).await?;
     Ok(())

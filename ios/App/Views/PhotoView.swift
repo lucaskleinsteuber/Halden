@@ -90,6 +90,19 @@ struct PhotoView: View {
                 }
                 ToolbarSpacer(.flexible, placement: .bottomBar)
                 ToolbarItem(placement: .bottomBar) {
+                    let isFavorite = asset?.favoriteAt != nil
+                    Button {
+                        app.toggleFavorite([current])
+                    } label: {
+                        Image(systemName: isFavorite ? "heart.fill" : "heart")
+                            .contentTransition(.symbolEffect(.replace))
+                    }
+                    .sensoryFeedback(.impact(weight: .light), trigger: isFavorite)
+                    .accessibilityLabel(isFavorite ? "Unfavorite" : "Favorite")
+                    .accessibilityValue(isFavorite ? "Favorite" : "")
+                    .accessibilityIdentifier("photo-favorite")
+                }
+                ToolbarItem(placement: .bottomBar) {
                     Button {
                         confirmDelete = true
                     } label: {

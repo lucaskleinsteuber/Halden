@@ -20,6 +20,7 @@
 		299B6118DFEFE47B7455EA1A /* CameraDrawer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B405A03771F3024F2993A6B7 /* CameraDrawer.swift */; };
 		2FC21580503AA05DA2CE5660 /* LiveScopesOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03A0B903E3DD0F9A06FFCC70 /* LiveScopesOverlay.swift */; };
 		33FC786591B0D663F43ACB8B /* HaldenWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A31E2ABB99EEF381106B7264 /* HaldenWatchApp.swift */; };
+		37F925158E23D1CAA5D4D0DC /* FavoritesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E5EA3F4C848AC07584D55B4 /* FavoritesView.swift */; };
 		3A627F7D466686A834D7958D /* MetalPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E3DE58031AEAD039C3BB51A /* MetalPreviewView.swift */; };
 		3AAF8055F9AD167AAA48A7AB /* TimeLapseRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 627A73F43AA825EA877229B8 /* TimeLapseRecorder.swift */; };
 		3AF202FA2DC7FE6CA81F399B /* PanoramaOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9C5B922F2543AB6ECF603DB /* PanoramaOverlay.swift */; };
@@ -184,6 +185,7 @@
 		0F17118A2396C5FD041B1729 /* NetworkWatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkWatcher.swift; sourceTree = "<group>"; };
 		11DCCBE9E6F18A02FCC7FE6E /* PerformanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerformanceTests.swift; sourceTree = "<group>"; };
 		167446EF95B9BA95A0B76FA7 /* PhotosWatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotosWatcher.swift; sourceTree = "<group>"; };
+		1E5EA3F4C848AC07584D55B4 /* FavoritesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FavoritesView.swift; sourceTree = "<group>"; };
 		1FE32D68F3EDCDF19843B399 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		20E7E327CD3E758EB9FBEAC9 /* CameraView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraView.swift; sourceTree = "<group>"; };
 		21FCAAB5FC69E0D2067B2EFB /* WatchSessionModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchSessionModel.swift; sourceTree = "<group>"; };
@@ -356,6 +358,7 @@
 				20E7E327CD3E758EB9FBEAC9 /* CameraView.swift */,
 				85A51E84868B0B63EAA041C2 /* CinematicEditorView.swift */,
 				F69A0135F96B9BBFE1F20138 /* EditView.swift */,
+				1E5EA3F4C848AC07584D55B4 /* FavoritesView.swift */,
 				0B58A59D75112E7A1451FB53 /* HiddenView.swift */,
 				B5DE17A5A6B072AE573A3107 /* LibraryGrid.swift */,
 				704F616C4017148E39E611D5 /* LivePhotoEffectSheet.swift */,
@@ -737,6 +740,7 @@
 				0B003A7B5B667EC060B3BE9E /* DeviceCamera.swift in Sources */,
 				EADA4BC69B3383D516E72823 /* DualPreviewOverlay.swift in Sources */,
 				E14DD68941D58D824A8EA46A /* EditView.swift in Sources */,
+				37F925158E23D1CAA5D4D0DC /* FavoritesView.swift in Sources */,
 				C6F2BAB2216CDFB906390167 /* HaldenApp.swift in Sources */,
 				8800407D0E22C4C406120ED8 /* HaldenShortcuts.swift in Sources */,
 				C7722581F668CA9CBC2C80DA /* HiddenView.swift in Sources */,

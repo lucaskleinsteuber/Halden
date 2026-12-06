@@ -127,7 +127,8 @@ pub async fn purge(
                  edit_latitude = NULL, edit_longitude = NULL, edit_altitude = NULL, \
                  edit_location_source = NULL, burst_id = NULL, \
                  camera_make = NULL, camera_model = NULL, lens = NULL, playback_json = NULL, \
-                 edit_json = NULL, version_id = NULL, versions_json = NULL \
+                 edit_json = NULL, version_id = NULL, versions_json = NULL, hidden_at = NULL, \
+                 favorite_at = NULL \
              WHERE id = ? AND deleted_at IS NULL AND trashed_at IS NOT NULL AND trashed_at < ?",
         )
         .bind(now_ms())

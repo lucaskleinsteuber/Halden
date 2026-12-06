@@ -750,6 +750,10 @@ struct PlaceSettings: View {
                     Explained("Lock Hidden", "The Hidden album asks for Face ID or the passcode first.")
                 }
                 .accessibilityIdentifier("lock-hidden")
+                Toggle(isOn: app.setting(\.showFavoritesInGrid)) {
+                    Explained("Show Favourites in Grid", "A small heart on favourite photos and videos.")
+                }
+                .accessibilityIdentifier("show-favorites-in-grid")
             } footer: {
                 Text(
                     "Every photo keeps how precisely its place was known, its height and which way the camera looked. A place older than a minute is never used."
@@ -842,6 +846,12 @@ struct PhotosSettings: View {
                     Explained(
                         "Delete in both", "Deleted in Apple Photos: into Halden's trash. Deleted in Halden: iOS asks.")
                 }
+                Toggle(isOn: app.setting(\.syncFavoritesWithPhotos)) {
+                    Explained(
+                        "Favourites in both",
+                        "A heart in Apple Photos is one in Halden, and the other way round. Needs access to all photos.")
+                }
+                .accessibilityIdentifier("sync-favorites")
             }
             Section {
                 Button(importTitle) { app.importPhotoLibrary() }

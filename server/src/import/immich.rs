@@ -1,7 +1,7 @@
 //! Immich: the photos of one Immich account, through Immich's own API with an API key
 //! (Account Settings › API Keys in Immich). Originals as they were uploaded, Live Photos with
-//! their video, descriptions, places and times, albums, and the favourites as an album. What is
-//! in Immich's trash stays there.
+//! their video, descriptions, places and times, albums and favourites. What is in Immich's trash
+//! stays there.
 
 use std::{collections::HashMap, path::Path};
 
@@ -11,9 +11,6 @@ use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
 
 use super::{Fetch, Item, mime_of};
-
-/// The album the favourites go into.
-pub const FAVOURITES: &str = "Favourites (Immich)";
 
 pub struct Immich {
     http: reqwest::Client,
@@ -146,7 +143,7 @@ impl Immich {
                 continue;
             };
             let exif = &asset["exifInfo"];
-            let mut item = Item {
+            let item = Item {
                 key: format!("immich:{id}"),
                 file_name: name,
                 mime,
@@ -169,10 +166,8 @@ impl Immich {
                             .unwrap_or_else(|| "live.mov".into()),
                     )
                 }),
+                favorite: asset["isFavorite"] == true,
             };
-            if asset["isFavorite"] == true {
-                item.albums.push(FAVOURITES.to_string());
-            }
             items.push(item);
         }
         Ok(items)

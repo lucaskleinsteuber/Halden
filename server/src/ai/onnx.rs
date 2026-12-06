@@ -65,6 +65,29 @@ impl Sessions {
             entry.used = Instant::now();
             return Ok(entry.session.clone());
         }
+        let session = self
+            .builder(threads, GraphOptimizationLevel::Level3)?
+            .commit_from_file(path)
+            .map_err(|e| anyhow::anyhow!("{e}"))
+            .with_context(|| format!("could not load {}", path.display()))?;
+        let session = Arc::new(Mutex::new(session));
+        open.insert(
+            path.to_path_buf(),
+            Open {
+                session: session.clone(),
+                used: Instant::now(),
+            },
+        );
+        Ok(session)
+    }
+
+    /// A session builder with Halden's settings, on the shared ONNX Runtime (loaded the first
+    /// time).
+    pub fn builder(
+        &self,
+        threads: usize,
+        level: GraphOptimizationLevel,
+    ) -> Result<ort::session::builder::SessionBuilder> {
         let environment = match self.environment.get() {
             Some(environment) => environment,
             None => {
@@ -81,28 +104,16 @@ impl Sessions {
                 self.environment.get_or_init(|| built)
             }
         };
-        let session = Session::builder(environment)
+        Session::builder(environment)
             .map_err(|e| anyhow::anyhow!("{e}"))?
             // Never hand the model to Core ML on its own: compiling a big network for the
             // Neural Engine can take forever. A graphics card is used only when asked for.
             .with_auto_device(AutoDevicePolicy::PreferCPU)
             .map_err(|e| anyhow::anyhow!("{e}"))?
-            .with_optimization_level(GraphOptimizationLevel::Level3)
+            .with_optimization_level(level)
             .map_err(|e| anyhow::anyhow!("{e}"))?
             .with_intra_threads(threads)
-            .map_err(|e| anyhow::anyhow!("{e}"))?
-            .commit_from_file(path)
             .map_err(|e| anyhow::anyhow!("{e}"))
-            .with_context(|| format!("could not load {}", path.display()))?;
-        let session = Arc::new(Mutex::new(session));
-        open.insert(
-            path.to_path_buf(),
-            Open {
-                session: session.clone(),
-                used: Instant::now(),
-            },
-        );
-        Ok(session)
     }
 
     /// Lets go of sessions that have not run for `idle` (a big text model holds more than a

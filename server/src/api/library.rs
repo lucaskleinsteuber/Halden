@@ -185,6 +185,8 @@ pub struct CorrectionBody {
     edit: Option<Option<serde_json::Value>>,
     /// Hide it (`true`) or show it again (`false`).
     hidden: Option<bool>,
+    /// Mark it as a favourite (`true`) or not (`false`).
+    favorite: Option<bool>,
     /// Drop corrections: `["takenAt", "location"]`.
     #[serde(default)]
     restore: Vec<String>,
@@ -201,6 +203,7 @@ impl From<CorrectionBody> for Correction {
             playback: body.playback,
             edit: body.edit,
             hidden: body.hidden,
+            favorite: body.favorite,
             restore: body.restore,
         }
     }
@@ -286,6 +289,39 @@ pub async fn set_hidden(
     }
     let correction = Correction {
         hidden: Some(body.hidden),
+        ..Correction::default()
+    };
+    let changed = edits::correct_many(
+        state.db(),
+        &auth.user.id,
+        &body.ids,
+        Some(&auth.device.id),
+        &correction,
+    )
+    .await?;
+    Ok(Json(Changed { changed }))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BulkFavorite {
+    ids: Vec<String>,
+    favorite: bool,
+}
+
+/// `POST /assets/favorite`: mark many photos as favourites, or not.
+pub async fn set_favorite(
+    State(state): State<AppState>,
+    auth: Auth,
+    ApiJson(body): ApiJson<BulkFavorite>,
+) -> Result<Json<Changed>, ApiError> {
+    if body.ids.len() > MAX_BULK_EDIT {
+        return Err(ApiError::validation(format!(
+            "At most {MAX_BULK_EDIT} ids per request."
+        )));
+    }
+    let correction = Correction {
+        favorite: Some(body.favorite),
         ..Correction::default()
     };
     let changed = edits::correct_many(

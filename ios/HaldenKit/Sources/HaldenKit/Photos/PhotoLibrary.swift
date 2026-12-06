@@ -16,6 +16,8 @@ public struct PhotoItem: Sendable, Equatable {
     public var isScreenRecording: Bool
     /// A panorama.
     public var isPanorama: Bool = false
+    /// Marked as a favourite in Apple Photos.
+    public var isFavorite: Bool = false
     public var creationDate: Date?
     public var location: ClientLocation?
     public var width: Int
@@ -25,7 +27,7 @@ public struct PhotoItem: Sendable, Equatable {
     public init(
         localIdentifier: String, kind: Kind, isLivePhoto: Bool = false, isScreenshot: Bool = false,
         isScreenRecording: Bool = false, creationDate: Date?, location: ClientLocation? = nil, width: Int,
-        height: Int, durationMs: Int64? = nil
+        height: Int, durationMs: Int64? = nil, isFavorite: Bool = false
     ) {
         self.localIdentifier = localIdentifier
         self.kind = kind
@@ -37,6 +39,7 @@ public struct PhotoItem: Sendable, Equatable {
         self.width = width
         self.height = height
         self.durationMs = durationMs
+        self.isFavorite = isFavorite
     }
 }
 
@@ -44,12 +47,15 @@ public struct PhotoItem: Sendable, Equatable {
 public struct PhotoChanges: Sendable {
     public var added: [PhotoItem]
     public var deleted: [String]
+    /// Items that were there before and changed (for example marked as a favourite).
+    public var updated: [PhotoItem]
     /// Where to continue next time.
     public var token: Data?
 
-    public init(added: [PhotoItem], deleted: [String], token: Data?) {
+    public init(added: [PhotoItem], deleted: [String], updated: [PhotoItem] = [], token: Data?) {
         self.added = added
         self.deleted = deleted
+        self.updated = updated
         self.token = token
     }
 }
@@ -92,4 +98,10 @@ public protocol PhotoLibrary: Sendable {
     func save(_ file: URL, kind: PhotoItem.Kind, pairedVideo: URL?) async throws -> String
     /// Deletes items (the system asks the person first). Returns whether they were deleted.
     func delete(_ identifiers: [String]) async -> Bool
+    /// Marks items as favourites, or not. Returns whether it worked.
+    func setFavorite(_ favorite: Bool, identifiers: [String]) async -> Bool
+}
+
+extension PhotoLibrary {
+    public func setFavorite(_ favorite: Bool, identifiers: [String]) async -> Bool { false }
 }

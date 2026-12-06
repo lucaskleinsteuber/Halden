@@ -371,7 +371,7 @@ final class LayoutTests: XCTestCase {
     private static let systemBarButtons: Set<String> = [
         "share", "delete", "edit", "live-effects", "slow-motion", "cinematic-edit", "audio-mix", "info",
         "remove-chosen", "add-to-album", "link-chosen", "delete-chosen", "edit-original", "edit-auto",
-        "hide-chosen", "retouch", "unhide", "not-this-person",
+        "hide-chosen", "retouch", "unhide", "not-this-person", "photo-favorite", "favorite-chosen",
     ]
     /// Meant to be partly outside: the modes beside the chosen one, as in Apple's camera.
     private static let mayStickOut = ["mode-"]

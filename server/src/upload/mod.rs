@@ -101,6 +101,8 @@ pub struct ClientMetadata {
     pub capture_mode: Option<String>,
     /// Shared identifier for photos taken together in one burst.
     pub burst_id: Option<String>,
+    /// A favourite on the device it comes from (Apple Photos, an import).
+    pub favorite: Option<bool>,
     #[serde(flatten)]
     pub other: Map<String, Value>,
 }

@@ -5,8 +5,8 @@
     import UniformTypeIdentifiers
 
     /// Apple Photos through PhotoKit. What changed comes from the library's persistent change
-    /// history (`fetchPersistentChanges(since:)`): exactly what was added and deleted since the
-    /// last time, also while Halden wasn't running.
+    /// history (`fetchPersistentChanges(since:)`): exactly what was added, changed and deleted
+    /// since the last time, also while Halden wasn't running.
     public final class SystemPhotoLibrary: PhotoLibrary {
         public init() {}
 
@@ -46,12 +46,14 @@
             }
             var added = Set<String>()
             var deleted = Set<String>()
+            var updated = Set<String>()
             var last = previous
             do {
                 for change in try library.fetchPersistentChanges(since: previous) {
                     let details = try change.changeDetails(for: .asset)
                     added.formUnion(details.insertedLocalIdentifiers)
                     added.subtract(details.deletedLocalIdentifiers)
+                    updated.formUnion(details.updatedLocalIdentifiers)
                     deleted.formUnion(details.deletedLocalIdentifiers)
                     last = change.changeToken
                 }
@@ -65,7 +67,17 @@
                 if let item = Self.item(asset) { items.append(item) }
             }
             items.sort { ($0.creationDate ?? .distantPast) < ($1.creationDate ?? .distantPast) }
-            return PhotoChanges(added: items, deleted: Array(deleted), token: Self.archive(last))
+            // Changed, not new: as they are now (the favourite mark, for example).
+            updated.subtract(added)
+            updated.subtract(deleted)
+            var changed: [PhotoItem] = []
+            if !updated.isEmpty {
+                PHAsset.fetchAssets(withLocalIdentifiers: Array(updated), options: nil).enumerateObjects { asset, _, _ in
+                    if let item = Self.item(asset) { changed.append(item) }
+                }
+            }
+            return PhotoChanges(
+                added: items, deleted: Array(deleted), updated: changed, token: Self.archive(last))
         }
 
         public func items(after date: Date?, limit: Int) async throws -> [PhotoItem] {
@@ -114,6 +126,7 @@
                 location: location, width: asset.pixelWidth, height: asset.pixelHeight,
                 durationMs: kind == .video ? Int64((asset.duration * 1000).rounded()) : nil)
             item.isPanorama = asset.mediaSubtypes.contains(.photoPanorama)
+            item.isFavorite = asset.isFavorite
             return item
         }
 
@@ -165,6 +178,20 @@
                 try await PHPhotoLibrary.shared().performChanges {
                     PHAssetChangeRequest.deleteAssets(
                         PHAsset.fetchAssets(withLocalIdentifiers: identifiers, options: nil))
+                }
+                return true
+            } catch {
+                return false
+            }
+        }
+
+        public func setFavorite(_ favorite: Bool, identifiers: [String]) async -> Bool {
+            guard !identifiers.isEmpty else { return true }
+            do {
+                try await PHPhotoLibrary.shared().performChanges {
+                    PHAsset.fetchAssets(withLocalIdentifiers: identifiers, options: nil).enumerateObjects { asset, _, _ in
+                        PHAssetChangeRequest(for: asset).isFavorite = favorite
+                    }
                 }
                 return true
             } catch {

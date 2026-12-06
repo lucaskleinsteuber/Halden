@@ -147,12 +147,12 @@ device, "Import (…)"), so duplicates stay single, files get their names and fo
 thumbnails and small copies of videos follow in the background.
 
 - **Google Takeout**: the ZIP files or their unpacked folders. What Google kept in its JSON files
-  comes along where the photo itself doesn't say (time, place, description); album folders
-  become albums, a photo and a video with the same name a Live Photo; the copies Google edited
-  are left out.
+  comes along where the photo itself doesn't say (time, place, description, favourite); album
+  folders become albums, a photo and a video with the same name a Live Photo; the copies Google
+  edited are left out.
 - **Immich**: an API key from Immich (Account Settings › API Keys; also as `IMMICH_API_KEY`).
-  Originals, Live Photos, descriptions, places, albums, and the favourites as an album; what is
-  in Immich's trash stays there.
+  Originals, Live Photos, descriptions, places, albums and favourites; what is in Immich's trash
+  stays there.
 
 `--dry-run` only counts. Stopped halfway, the same command goes on where it stopped (a journal
 in the data folder remembers what went in).

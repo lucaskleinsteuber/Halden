@@ -50,6 +50,8 @@ pub struct Asset {
     pub edit: Option<Value>,
     /// When it was hidden (out of the library, albums, map and shared links), or `null`.
     pub hidden_at: Option<i64>,
+    /// When it was marked as a favourite, or `null`.
+    pub favorite_at: Option<i64>,
     /// The version shown instead of the original (edited with a model), or `null`.
     pub version_id: Option<String>,
     /// Every version made with a model, oldest first (empty for most photos).
@@ -105,7 +107,8 @@ macro_rules! asset_columns {
          a.updated_at, a.seq, a.trashed_at, a.deleted_at, a.title, a.description, \
          a.edit_taken_at, a.edit_tz_offset_min, a.edit_latitude, a.edit_longitude, \
          a.edit_altitude, a.edit_location_source, a.location_hidden, a.capture_mode, \
-         a.burst_id, a.playback_json, a.edit_json, a.hidden_at, a.version_id, a.versions_json"
+         a.burst_id, a.playback_json, a.edit_json, a.hidden_at, a.version_id, a.versions_json, \
+         a.favorite_at"
     };
 }
 pub(crate) use asset_columns;
@@ -150,6 +153,7 @@ pub(crate) struct AssetRow {
     pub hidden_at: Option<i64>,
     pub version_id: Option<String>,
     pub versions_json: Option<String>,
+    pub favorite_at: Option<i64>,
 }
 
 impl AssetRow {
@@ -230,6 +234,7 @@ impl AssetRow {
                 .as_deref()
                 .and_then(|json| serde_json::from_str(json).ok()),
             hidden_at: self.hidden_at,
+            favorite_at: self.favorite_at,
             version_id: self.version_id,
             versions: self
                 .versions_json

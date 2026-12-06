@@ -59,7 +59,7 @@ async fn google_takeout_comes_in_once() {
     write(&photos.join("Photos from 2021/IMG_1.jpg"), &first);
     write(
         &photos.join("Photos from 2021/IMG_1.jpg.supplemental-metadata.json"),
-        json!({ "title": "IMG_1.jpg", "description": "Harbour",
+        json!({ "title": "IMG_1.jpg", "description": "Harbour", "favorited": true,
                 "photoTakenTime": { "timestamp": "1621234567" },
                 "geoData": { "latitude": 41.9, "longitude": 12.5, "altitude": 0.0 } })
         .to_string()
@@ -123,6 +123,15 @@ async fn google_takeout_comes_in_once() {
         "Google's time, the file had none"
     );
     assert_eq!(harbour["location"]["latitude"], 41.9);
+    assert!(
+        harbour["favoriteAt"].is_i64(),
+        "a favourite in Google Photos"
+    );
+    assert_eq!(
+        all.iter().filter(|a| a["favoriteAt"].is_i64()).count(),
+        1,
+        "only that one"
+    );
     let live = all
         .iter()
         .find(|a| {
@@ -245,8 +254,11 @@ async fn immich_comes_in_with_albums_and_favourites() {
         album(&api, &token, "Holiday").await["assetIds"],
         json!([asset["id"]])
     );
+    assert!(asset["favoriteAt"].is_i64(), "a favourite in Immich");
+    let albums = api.get("/api/v1/albums", &token).await.body;
     assert_eq!(
-        album(&api, &token, halden::import::immich::FAVOURITES).await["assetIds"],
-        json!([asset["id"]])
+        albums["albums"].as_array().unwrap().len(),
+        1,
+        "no album for the favourites: {albums}"
     );
 }

@@ -16,6 +16,8 @@ struct PhotosView: View {
         case mediaKind(MediaKind)
         case hidden
         case photoInHidden(String)
+        case favorites
+        case photoInFavorites(String)
         case people
         case person(String)
     }
@@ -98,6 +100,10 @@ struct PhotosView: View {
                     HiddenView { photo in path.append(.photoInHidden(photo)) }
                 case .photoInHidden(let photo):
                     PhotoView(start: photo, assets: app.hiddenAssets())
+                case .favorites:
+                    FavoritesView { photo in path.append(.photoInFavorites(photo)) }
+                case .photoInFavorites(let photo):
+                    PhotoView(start: photo, assets: app.favorites)
                 case .people:
                     PeopleView { route in path.append(route) }
                 case .person(let id):
@@ -110,7 +116,7 @@ struct PhotosView: View {
     private var library: some View {
         LibraryGrid(
             assets: app.gridLibrary, version: app.libraryVersion, uploads: app.uploads, pipeline: app.pipeline,
-            selection: selection, burstCounts: app.burstCounts
+            selection: selection, burstCounts: app.burstCounts, showFavorites: app.settings.showFavoritesInGrid
         ) { id in
             if var chosen = selection {
                 if chosen.contains(id) { chosen.remove(id) } else { chosen.insert(id) }
@@ -166,6 +172,21 @@ struct PhotosView: View {
                     .disabled(app.removableFromPhone(Array(selection)) == 0)
                     .accessibilityLabel("Remove from this iPhone")
                     .accessibilityIdentifier("remove-chosen")
+                }
+                ToolbarSpacer(.flexible, placement: .bottomBar)
+                ToolbarItem(placement: .bottomBar) {
+                    // Like Apple Photos: all become favourites unless all already are.
+                    let allFavorites =
+                        !selection.isEmpty && selection.allSatisfy { app.asset($0)?.favoriteAt != nil }
+                    Button {
+                        app.toggleFavorite(Array(selection))
+                        self.selection = nil
+                    } label: {
+                        Image(systemName: allFavorites ? "heart.slash" : "heart")
+                    }
+                    .disabled(selection.isEmpty)
+                    .accessibilityLabel(allFavorites ? "Unfavorite \(selection.count)" : "Favorite \(selection.count)")
+                    .accessibilityIdentifier("favorite-chosen")
                 }
                 ToolbarSpacer(.flexible, placement: .bottomBar)
                 ToolbarItem(placement: .bottomBar) {

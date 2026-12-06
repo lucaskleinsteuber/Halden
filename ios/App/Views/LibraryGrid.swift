@@ -15,6 +15,8 @@ struct LibraryGrid: UIViewControllerRepresentable {
     var selection: Set<String>? = nil
     /// Cover asset ID → number of shots in a collapsed burst stack (only entries > 1).
     var burstCounts: [String: Int] = [:]
+    /// A small heart on favourites.
+    var showFavorites = true
     let open: (String) -> Void
 
     func makeUIViewController(context: Context) -> GridController {
@@ -24,7 +26,8 @@ struct LibraryGrid: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: GridController, context: Context) {
         controller.open = open
         controller.show(
-            assets: assets, version: version, uploads: uploads, selection: selection, burstCounts: burstCounts)
+            assets: assets, version: version, uploads: uploads, selection: selection, burstCounts: burstCounts,
+            showFavorites: showFavorites)
     }
 }
 
@@ -40,6 +43,7 @@ final class GridController: UIViewController, UICollectionViewDelegate, UICollec
     private var uploads: [String: Double] = [:]
     private var selection: Set<String>?
     private var burstCounts: [String: Int] = [:]
+    private var showFavorites = true
     private var shownVersion = -1
 
     init(pipeline: ImagePipeline, open: @escaping (String) -> Void) {
@@ -95,7 +99,8 @@ final class GridController: UIViewController, UICollectionViewDelegate, UICollec
 
     func show(
         assets list: [LocalAsset], version: Int, uploads newUploads: [String: Double],
-        selection newSelection: Set<String>?, burstCounts newBurstCounts: [String: Int] = [:]
+        selection newSelection: Set<String>?, burstCounts newBurstCounts: [String: Int] = [:],
+        showFavorites newShowFavorites: Bool = true
     ) {
         guard dataSource != nil else { return }
         var snapshot = dataSource.snapshot()
@@ -132,6 +137,10 @@ final class GridController: UIViewController, UICollectionViewDelegate, UICollec
         for (id, progress) in newUploads where uploads[id] != progress { changed.insert(id) }
         for id in uploads.keys where newUploads[id] == nil { changed.insert(id) }
         uploads = newUploads
+        if newShowFavorites != showFavorites {
+            showFavorites = newShowFavorites
+            changed.formUnion(collectionView.indexPathsForVisibleItems.compactMap { dataSource.itemIdentifier(for: $0) })
+        }
         if newSelection != selection {
             let before = selection ?? []
             let after = newSelection ?? []
@@ -155,7 +164,7 @@ final class GridController: UIViewController, UICollectionViewDelegate, UICollec
         guard let asset = assets[id] else { return }
         cell.show(
             asset: asset, upload: uploads[id], selected: selection.map { $0.contains(id) },
-            burstCount: burstCounts[id] ?? 1)
+            burstCount: burstCounts[id] ?? 1, showFavorite: showFavorites)
         let pixels = cellPixels
         if let image = pipeline.cached(asset, pixels: pixels) {
             cell.setImage(UIImage(cgImage: image.cgImage), for: id)
@@ -243,7 +252,9 @@ final class GridCell: UICollectionViewCell {
     }
 
     /// `selected`: `nil` while not choosing.
-    func show(asset: LocalAsset, upload: Double?, selected: Bool? = nil, burstCount: Int = 1) {
+    func show(
+        asset: LocalAsset, upload: Double?, selected: Bool? = nil, burstCount: Int = 1, showFavorite: Bool = true
+    ) {
         shownId = asset.id
         check.isHidden = selected == nil
         check.image = UIImage(systemName: selected == true ? "checkmark.circle.fill" : "circle")?
@@ -271,27 +282,32 @@ final class GridCell: UICollectionViewCell {
             progress.isHidden = true
             state = "not backed up yet"
         }
-        if asset.isVideo, let ms = asset.durationMs {
-            let length = Duration.milliseconds(ms).formatted(.time(pattern: .minuteSecond))
-            if let symbol = asset.isSlowMotion ? "slowmo" : asset.isTimeLapse ? "timelapse" : nil,
-                let image = UIImage(systemName: symbol)
-            {
-                let text = NSMutableAttributedString(
-                    attachment: NSTextAttachment(image: image.withTintColor(.white, renderingMode: .alwaysOriginal)))
-                text.append(NSAttributedString(string: " \(length)"))
-                duration.attributedText = text
-            } else {
-                duration.attributedText = nil
-                duration.text = length
+        // Bottom left: a heart for favourites, then the length or the Live Photo mark.
+        let corner = NSMutableAttributedString()
+        func symbol(_ name: String) -> NSAttributedString? {
+            UIImage(systemName: name).map {
+                NSAttributedString(
+                    attachment: NSTextAttachment(image: $0.withTintColor(.white, renderingMode: .alwaysOriginal)))
             }
-            duration.isHidden = false
-        } else if asset.isLivePhoto, let symbol = UIImage(systemName: "livephoto") {
-            duration.attributedText = NSAttributedString(
-                attachment: NSTextAttachment(image: symbol.withTintColor(.white, renderingMode: .alwaysOriginal)))
-            duration.isHidden = false
-        } else {
-            duration.isHidden = true
         }
+        let isFavorite = showFavorite && asset.favoriteAt != nil
+        if isFavorite, let heart = symbol("heart.fill") { corner.append(heart) }
+        if asset.isVideo, let ms = asset.durationMs {
+            if corner.length > 0 { corner.append(NSAttributedString(string: " ")) }
+            if let name = asset.isSlowMotion ? "slowmo" : asset.isTimeLapse ? "timelapse" : nil,
+                let mark = symbol(name)
+            {
+                corner.append(mark)
+                corner.append(NSAttributedString(string: " "))
+            }
+            corner.append(
+                NSAttributedString(string: Duration.milliseconds(ms).formatted(.time(pattern: .minuteSecond))))
+        } else if asset.isLivePhoto, let live = symbol("livephoto") {
+            if corner.length > 0 { corner.append(NSAttributedString(string: " ")) }
+            corner.append(live)
+        }
+        duration.attributedText = corner
+        duration.isHidden = corner.length == 0
         if burstCount > 1,
             let symbol = UIImage(
                 systemName: "square.stack.fill",
@@ -312,7 +328,7 @@ final class GridCell: UICollectionViewCell {
             ? "Burst of \(burstCount) photos"
             : asset.isSlowMotion
                 ? "Slow-motion video" : asset.isTimeLapse ? "Time-lapse" : asset.isVideo ? "Video" : "Photo"
-        accessibilityLabel = "\(kind), \(state)"
+        accessibilityLabel = isFavorite ? "\(kind), favorite, \(state)" : "\(kind), \(state)"
     }
 
     func setImage(_ image: UIImage?, for id: String) {

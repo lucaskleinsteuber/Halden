@@ -230,6 +230,19 @@ public final class HaldenDatabase: Sendable {
                 t.add(column: "versions", .jsonText)
             }
         }
+        migrator.registerMigration("13: favourites") { db in
+            try db.alter(table: "asset") { t in
+                // When it was marked as a favourite, or NULL.
+                t.add(column: "favoriteAt", .integer)
+            }
+            try db.create(
+                index: "asset_favorites", on: "asset", columns: ["favoriteAt"], condition: Column("favoriteAt") != nil)
+            try db.alter(table: "photosLink") { t in
+                // The favourite mark both sides agreed on last time (NULL: not compared yet), so a
+                // change on one side is told from a change on the other.
+                t.add(column: "favorite", .boolean)
+            }
+        }
         return migrator
     }
 }
@@ -295,6 +308,8 @@ public struct LocalAsset: Codable, Sendable, Equatable, Identifiable, FetchableR
     public var liveEffectMime: String?
     /// When it was hidden (out of the library, albums and map), or `nil`.
     public var hiddenAt: Int64?
+    /// When it was marked as a favourite, or `nil`.
+    public var favoriteAt: Int64?
     /// The lens as the file says it, from the server.
     public var lens: String?
     /// The version shown instead of the original (made with a model), or `nil`.
@@ -377,11 +392,14 @@ public struct PhotosLink: Codable, Sendable, Equatable, FetchableRecord, Persist
     public var localIdentifier: String
     public var assetId: String
     public var linkedAt: Int64
+    /// The favourite mark both sides agreed on last time; `nil` before the first comparison.
+    public var favorite: Bool?
 
-    public init(localIdentifier: String, assetId: String, linkedAt: Int64) {
+    public init(localIdentifier: String, assetId: String, linkedAt: Int64, favorite: Bool? = nil) {
         self.localIdentifier = localIdentifier
         self.assetId = assetId
         self.linkedAt = linkedAt
+        self.favorite = favorite
     }
 }
 

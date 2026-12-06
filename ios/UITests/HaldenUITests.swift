@@ -1725,6 +1725,59 @@ final class HaldenUITests: XCTestCase {
         XCTAssertTrue(app.buttons["album-Italy"].waitForExistence(timeout: 10), "inside the folder")
     }
 
+    /// A heart in the photo marks a favourite: it shows in the grid and in Albums › Favourites;
+    /// choosing several in the grid marks them all; Favourites takes the mark off again.
+    @MainActor
+    func testFavourites() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-ui-testing-signed-in", "-ui-testing-library", "40", "-uitest-unlocked"]
+        app.launch()
+        let tabs = Tabs(app)
+        XCTAssertTrue(tabs.waitForExistence(timeout: 30))
+        tabs.buttons["Photos"].tap()
+        let grid = app.collectionViews["library-grid"]
+        XCTAssertTrue(grid.cells.element(boundBy: 0).waitForExistence(timeout: 20))
+        let first = grid.cells.element(boundBy: 0)
+        let firstId = first.identifier
+
+        // One in the photo itself.
+        first.tap()
+        let heart = app.buttons["photo-favorite"]
+        XCTAssertTrue(heart.waitForExistence(timeout: 10))
+        XCTAssertEqual(heart.label, "Favorite")
+        heart.tap()
+        XCTAssertTrue(heart.waitForLabel("Unfavorite", timeout: 5), "the heart is filled")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(grid.cells[firstId].waitForLabel(containing: "favorite", timeout: 10), "a heart in the grid")
+
+        // Two more chosen in the grid: all become favourites.
+        app.buttons["select"].tap()
+        let second = grid.cells.element(boundBy: 1)
+        let third = grid.cells.element(boundBy: 2)
+        let chosen = [second.identifier, third.identifier]
+        second.tap()
+        third.tap()
+        first.tap()
+        XCTAssertEqual(app.buttons["favorite-chosen"].label, "Favorite 3", "some aren't favourites yet")
+        app.buttons["favorite-chosen"].tap()
+        if app.buttons["select"].exists == false { app.buttons["Done"].firstMatch.tap() }
+
+        // Albums › Favourites, first of all, with all three.
+        app.segmentedControls["photos-section"].buttons["Albums"].tap()
+        let favourites = app.buttons["favorites-album"]
+        XCTAssertTrue(favourites.waitForExistence(timeout: 10))
+        favourites.tap()
+        let favouritesGrid = app.collectionViews["library-grid"]
+        for id in [firstId] + chosen {
+            XCTAssertTrue(favouritesGrid.cells[id].waitForExistence(timeout: 10), "\(id) in Favourites")
+        }
+        app.buttons["select-favorites"].tap()
+        favouritesGrid.cells[firstId].tap()
+        app.buttons["unfavorite-chosen"].tap()
+        XCTAssertTrue(favouritesGrid.cells[firstId].waitForNonExistence(timeout: 10), "taken off")
+        XCTAssertEqual(favouritesGrid.cells.count, 2)
+    }
+
     /// Retouch opens from a photo with its three tools; erasing needs something painted.
     @MainActor
     func testRetouchOpensWithItsTools() throws {

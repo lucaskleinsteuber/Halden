@@ -126,6 +126,8 @@ public struct Asset: Codable, Sendable, Equatable {
     public var edit: EditRecipe?
     /// When it was hidden, or `nil`.
     public var hiddenAt: Int64?
+    /// When it was marked as a favourite, or `nil`.
+    public var favoriteAt: Int64?
     /// The version shown instead of the original, or `nil`.
     public var versionId: String?
     /// Versions made with a model (older servers send none).
@@ -162,6 +164,8 @@ public struct UploadMetadata: Codable, Sendable, Equatable {
     public var captureMode: String?
     /// For burst photos: shared burst identifier.
     public var burstId: String?
+    /// A favourite where it comes from (Apple Photos).
+    public var favorite: Bool?
 
     public init(
         takenAt: Int64? = nil, timeZoneOffsetMinutes: Int? = nil, timeZone: String? = nil,
