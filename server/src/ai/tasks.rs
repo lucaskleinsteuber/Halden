@@ -33,6 +33,8 @@ pub const MAX_PROMPT: usize = 1000;
 /// A painted mask, as PNG, at most this big (it fits the JSON limit with room to spare).
 pub const MAX_MASK_BYTES: usize = 160 * 1024;
 const IDLE_CHECK: Duration = Duration::from_secs(30);
+/// Models that have not run for this long are closed again, so their memory is free.
+const CLOSE_MODELS_AFTER: Duration = Duration::from_secs(15 * 60);
 
 /// What a task needs besides the photo.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -53,7 +55,9 @@ pub struct Params {
 impl Params {
     pub fn check(&self, task: Task) -> Result<(), String> {
         match task {
-            Task::Faces => return Err("faces are found by themselves, not asked for".into()),
+            Task::Faces | Task::Search | Task::Text => {
+                return Err("the server does this by itself for every photo".into());
+            }
             Task::Erase if self.mask.is_none() => {
                 return Err("erasing needs a mask: paint what should go".into());
             }
@@ -230,6 +234,10 @@ impl Runner {
                     Err(error) => {
                         tracing::warn!(error = %format!("{error:#}"), "finding faces failed")
                     }
+                }
+                let closed = self.sessions.close_idle(CLOSE_MODELS_AFTER);
+                if closed > 0 {
+                    tracing::debug!(closed, "closed models that were not used for a while");
                 }
                 let notified = wake.notified();
                 tokio::select! {
@@ -554,7 +562,9 @@ impl Runner {
                         let out = edit::erase(&mut session, &rgb, &mask)?;
                         encode(DynamicImage::ImageRgb8(out), image::ImageFormat::Jpeg)
                     }
-                    Task::Prompt | Task::Faces => bail!("not an edit"),
+                    Task::Prompt | Task::Faces | Task::Search | Task::Text => {
+                        bail!("not an edit")
+                    }
                 }
             })
             .await
@@ -567,7 +577,7 @@ impl Runner {
         let kind = match task {
             Task::Background => VersionKind::Background,
             Task::Erase => VersionKind::Erase,
-            Task::Prompt | Task::Faces => VersionKind::Prompt,
+            Task::Prompt | Task::Faces | Task::Search | Task::Text => VersionKind::Prompt,
         };
         let version = versions::add(
             &ctx.db,

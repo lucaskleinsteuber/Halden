@@ -186,6 +186,7 @@ pub async fn purge(
             .bind(id)
             .execute(&mut *tx)
             .await?;
+        forget_analysis(&mut tx, id).await?;
         crate::library::albums::forget_asset(&mut tx, id).await?;
         assets::touch(&mut tx, id).await?;
         tx.commit().await?;
@@ -197,4 +198,40 @@ pub async fn purge(
         journal::remove_pending(db, roots).await?;
     }
     Ok(purged)
+}
+
+/// Removes what the models worked out about a photo that is gone for good: its faces (and their
+/// descriptions), and a person nobody is left of. The asset row stays as a tombstone, so the
+/// tables' `ON DELETE CASCADE` never fires; this does it by hand.
+async fn forget_analysis(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    id: &str,
+) -> Result<(), sqlx::Error> {
+    let people: Vec<(String,)> = sqlx::query_as(
+        "SELECT DISTINCT person_id FROM faces WHERE asset_id = ? AND person_id IS NOT NULL",
+    )
+    .bind(id)
+    .fetch_all(&mut **tx)
+    .await?;
+    sqlx::query(
+        "UPDATE people SET cover_face_id = NULL \
+         WHERE cover_face_id IN (SELECT id FROM faces WHERE asset_id = ?)",
+    )
+    .bind(id)
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query("DELETE FROM faces WHERE asset_id = ?")
+        .bind(id)
+        .execute(&mut **tx)
+        .await?;
+    for (person,) in people {
+        sqlx::query(
+            "DELETE FROM people WHERE id = ? \
+             AND NOT EXISTS (SELECT 1 FROM faces WHERE person_id = people.id)",
+        )
+        .bind(person)
+        .execute(&mut **tx)
+        .await?;
+    }
+    Ok(())
 }

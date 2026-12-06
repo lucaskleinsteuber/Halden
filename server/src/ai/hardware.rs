@@ -29,6 +29,9 @@ pub struct Gpu {
 pub struct Hardware {
     pub memory_bytes: u64,
     pub cpu_threads: u32,
+    /// Instruction sets that make models fast (avx, avx2, avx512f, f16c, fma, neon). A
+    /// processor without AVX runs the same models several times slower.
+    pub cpu_features: Vec<String>,
     pub gpu: Option<Gpu>,
 }
 
@@ -56,8 +59,17 @@ impl Hardware {
         Self {
             memory_bytes,
             cpu_threads,
+            cpu_features: cpu_features(),
             gpu,
         }
+    }
+
+    /// Whether the processor has AVX (x86) or NEON (ARM): without, models run several times
+    /// slower than the suggestions assume.
+    pub fn has_vector_units(&self) -> bool {
+        self.cpu_features
+            .iter()
+            .any(|f| f == "avx" || f == "avx2" || f == "neon")
     }
 
     pub fn fit(&self, model: &Model) -> Fit {
@@ -96,6 +108,52 @@ fn memory_bytes() -> Option<u64> {
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
 fn memory_bytes() -> Option<u64> {
     None
+}
+
+/// The features of the processor that matter for running models.
+fn cpu_features() -> Vec<String> {
+    #[cfg(target_os = "linux")]
+    {
+        if cfg!(target_arch = "aarch64") {
+            return vec!["neon".to_owned()];
+        }
+        std::fs::read_to_string("/proc/cpuinfo")
+            .map(|text| parse_cpu_flags(&text))
+            .unwrap_or_default()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        if cfg!(target_arch = "aarch64") {
+            vec!["neon".to_owned()]
+        } else {
+            Vec::new()
+        }
+    }
+}
+
+const INTERESTING_FLAGS: [&str; 6] = ["sse4_2", "avx", "avx2", "fma", "f16c", "avx512f"];
+
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn parse_cpu_flags(cpuinfo: &str) -> Vec<String> {
+    let Some(line) = cpuinfo
+        .lines()
+        .find(|line| line.starts_with("flags") || line.starts_with("Features"))
+    else {
+        return Vec::new();
+    };
+    let flags: Vec<&str> = line
+        .split_once(':')
+        .map_or("", |(_, rest)| rest)
+        .split_whitespace()
+        .collect();
+    if flags.contains(&"asimd") {
+        return vec!["neon".to_owned()];
+    }
+    INTERESTING_FLAGS
+        .iter()
+        .filter(|flag| flags.contains(flag))
+        .map(|flag| (*flag).to_owned())
+        .collect()
 }
 
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -207,6 +265,26 @@ mod tests {
     }
 
     #[test]
+    fn reads_processor_features() {
+        let pentium = "processor\t: 0\nflags\t\t: fpu vme sse4_1 sse4_2 popcnt aes rdrand\n";
+        assert_eq!(parse_cpu_flags(pentium), ["sse4_2"]);
+        let desktop = "flags\t: fpu sse4_2 avx f16c fma avx2 avx512f\n";
+        assert_eq!(
+            parse_cpu_flags(desktop),
+            ["sse4_2", "avx", "avx2", "fma", "f16c", "avx512f"]
+        );
+        assert_eq!(parse_cpu_flags("Features\t: fp asimd evtstrm\n"), ["neon"]);
+        assert!(parse_cpu_flags("nothing").is_empty());
+        let without = Hardware {
+            memory_bytes: 8 * GB,
+            cpu_threads: 4,
+            cpu_features: vec!["sse4_2".into()],
+            gpu: None,
+        };
+        assert!(!without.has_vector_units());
+    }
+
+    #[test]
     fn picks_the_biggest_nvidia_card() {
         let gpu = parse_nvidia("NVIDIA GeForce RTX 3060, 12288\nNVIDIA GeForce RTX 5090, 32607\n")
             .unwrap();
@@ -220,6 +298,7 @@ mod tests {
         let cpu_only = Hardware {
             memory_bytes: 32 * GB,
             cpu_threads: 8,
+            cpu_features: vec!["avx2".into()],
             gpu: None,
         };
         let small = catalog::find("lama").unwrap();
@@ -246,6 +325,7 @@ mod tests {
         let celeron = Hardware {
             memory_bytes: 8 * GB,
             cpu_threads: 4,
+            cpu_features: vec!["sse4_2".into()],
             gpu: None,
         };
         let smallest = catalog::find("qwen-image-2.1-8gb").unwrap();

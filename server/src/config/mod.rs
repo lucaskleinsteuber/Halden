@@ -225,6 +225,8 @@ pub struct AiConfig {
     pub erase_model: String,
     pub prompt_model: String,
     pub faces_model: String,
+    pub search_model: String,
+    pub text_model: String,
     /// Processor threads a model may use (0: half of them, so the server stays quick).
     pub threads: u32,
     /// An edit by text is stopped after this many minutes.
@@ -245,6 +247,8 @@ impl Default for AiConfig {
             erase_model: String::new(),
             prompt_model: String::new(),
             faces_model: String::new(),
+            search_model: String::new(),
+            text_model: String::new(),
             threads: 0,
             prompt_timeout_minutes: 60,
             faces: true,

@@ -39,7 +39,7 @@ pub enum AiCommand {
         /// The model file
         #[arg(long)]
         url: String,
-        /// More files, as role=url (roles: second, text-encoder, vision, decoder, lora)
+        /// More files, as role=url (roles: second, text-encoder, vision, decoder, lora, tokenizer, dictionary)
         #[arg(long = "file")]
         files: Vec<String>,
     },
@@ -47,6 +47,23 @@ pub enum AiCommand {
     Use { id: String },
     /// Remove a model and its files.
     Remove { id: String },
+    /// Measure how fast ONNX model files run here (made-up inputs of the right size).
+    Bench {
+        /// ONNX files to measure
+        files: Vec<std::path::PathBuf>,
+        /// Timed runs after the first
+        #[arg(long, default_value_t = 10)]
+        runs: usize,
+        /// Threads (0: what the server would use)
+        #[arg(long, default_value_t = 0)]
+        threads: usize,
+        /// Fixed input sizes, as name=1x3x256x256 (open sizes are filled in otherwise)
+        #[arg(long = "shape")]
+        shapes: Vec<ai::bench::ShapeOverride>,
+        /// Also time a search over this many stored vectors, as countxdims (e.g. 50000x768)
+        #[arg(long)]
+        search: Option<String>,
+    },
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -55,6 +72,8 @@ pub enum TaskArg {
     Erase,
     Prompt,
     Faces,
+    Search,
+    Text,
 }
 
 impl From<TaskArg> for Task {
@@ -64,6 +83,8 @@ impl From<TaskArg> for Task {
             TaskArg::Erase => Task::Erase,
             TaskArg::Prompt => Task::Prompt,
             TaskArg::Faces => Task::Faces,
+            TaskArg::Search => Task::Search,
+            TaskArg::Text => Task::Text,
         }
     }
 }
@@ -82,6 +103,8 @@ fn role(text: &str) -> Result<Role> {
         "vision" => Role::Vision,
         "decoder" => Role::Decoder,
         "lora" => Role::Lora,
+        "tokenizer" => Role::Tokenizer,
+        "dictionary" => Role::Dictionary,
         _ => bail!("unknown role {text}"),
     })
 }
@@ -226,6 +249,72 @@ pub async fn run(config_path: &Path, command: AiCommand) -> Result<()> {
                 bail!("{id} is not installed");
             }
         }
+        AiCommand::Bench {
+            files,
+            runs,
+            threads,
+            shapes,
+            search,
+        } => bench(&config, &files, runs, threads, &shapes, search.as_deref())?,
+    }
+    Ok(())
+}
+
+fn bench(
+    config: &Config,
+    files: &[std::path::PathBuf],
+    runs: usize,
+    threads: usize,
+    shapes: &[ai::bench::ShapeOverride],
+    search: Option<&str>,
+) -> Result<()> {
+    let threads = if threads == 0 {
+        ai::threads(&config.ai)
+    } else {
+        threads
+    };
+    let hardware = Hardware::detect();
+    println!(
+        "{} threads used of {}, {} memory, processor: {}",
+        threads,
+        hardware.cpu_threads,
+        gb(hardware.memory_bytes),
+        hardware.cpu_features.join(" ")
+    );
+    let sessions = ai::onnx::Sessions::default();
+    for file in files {
+        let report = ai::bench::bench(&sessions, file, threads, runs, shapes)?;
+        let ms = |d: Duration| d.as_secs_f64() * 1000.0;
+        println!("\n{}", file.display());
+        for (name, dims) in &report.inputs {
+            let dims: Vec<String> = dims.iter().map(ToString::to_string).collect();
+            println!("  input {name}: {}", dims.join("x"));
+        }
+        println!(
+            "  load {:.0} ms, first run {:.0} ms, median {:.0} ms (fastest {:.0}, slowest {:.0}) over {} runs",
+            ms(report.load),
+            ms(report.first),
+            ms(report.median()),
+            report.runs.first().map_or(0.0, |d| ms(*d)),
+            report.runs.last().map_or(0.0, |d| ms(*d)),
+            report.runs.len()
+        );
+        if let Some(bytes) = report.peak_memory_bytes {
+            println!("  memory so far: {}", gb(bytes));
+        }
+        sessions.clear();
+    }
+    if let Some(search) = search {
+        let (count, dims) = search
+            .split_once('x')
+            .and_then(|(c, d)| Some((c.parse::<usize>().ok()?, d.parse::<usize>().ok()?)))
+            .context("give the search size as countxdims, e.g. 50000x768")?;
+        let mut times: Vec<Duration> = (0..5).map(|_| ai::bench::search(count, dims)).collect();
+        times.sort();
+        println!(
+            "\nsearch over {count} vectors of {dims}: {:.1} ms (median of 5)",
+            times[2].as_secs_f64() * 1000.0
+        );
     }
     Ok(())
 }

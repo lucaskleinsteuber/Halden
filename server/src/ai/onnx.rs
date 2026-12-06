@@ -9,6 +9,7 @@ use std::{
     collections::HashMap,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
+    time::{Duration, Instant},
 };
 
 use anyhow::{Context, Result};
@@ -43,10 +44,16 @@ pub fn library_path() -> Option<PathBuf> {
     .find(|path| path.is_file())
 }
 
+/// An open session and when it last ran.
+struct Open {
+    session: Arc<Mutex<Session>>,
+    used: Instant,
+}
+
 /// Open sessions by model file. A session runs one image at a time.
 #[derive(Clone, Default)]
 pub struct Sessions {
-    open: Arc<Mutex<HashMap<PathBuf, Arc<Mutex<Session>>>>>,
+    open: Arc<Mutex<HashMap<PathBuf, Open>>>,
     environment: Arc<std::sync::OnceLock<Environment>>,
 }
 
@@ -54,8 +61,9 @@ impl Sessions {
     /// The session for a model file, opened the first time.
     pub fn get(&self, path: &Path, threads: usize) -> Result<Arc<Mutex<Session>>> {
         let mut open = self.open.lock().map_err(|_| anyhow::anyhow!("poisoned"))?;
-        if let Some(session) = open.get(path) {
-            return Ok(session.clone());
+        if let Some(entry) = open.get_mut(path) {
+            entry.used = Instant::now();
+            return Ok(entry.session.clone());
         }
         let environment = match self.environment.get() {
             Some(environment) => environment,
@@ -87,8 +95,36 @@ impl Sessions {
             .map_err(|e| anyhow::anyhow!("{e}"))
             .with_context(|| format!("could not load {}", path.display()))?;
         let session = Arc::new(Mutex::new(session));
-        open.insert(path.to_path_buf(), session.clone());
+        open.insert(
+            path.to_path_buf(),
+            Open {
+                session: session.clone(),
+                used: Instant::now(),
+            },
+        );
         Ok(session)
+    }
+
+    /// Lets go of sessions that have not run for `idle` (a big text model holds more than a
+    /// gigabyte while open). Ones still in use elsewhere stay. Returns how many were closed.
+    pub fn close_idle(&self, idle: Duration) -> usize {
+        let Ok(mut open) = self.open.lock() else {
+            return 0;
+        };
+        let before = open.len();
+        open.retain(|_, entry| {
+            entry.used.elapsed() < idle || Arc::strong_count(&entry.session) > 1
+        });
+        before - open.len()
+    }
+
+    /// How many sessions are open.
+    pub fn len(&self) -> usize {
+        self.open.lock().map_or(0, |open| open.len())
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
     }
 
     /// Lets go of every session (after a model was removed or changed).
@@ -96,5 +132,17 @@ impl Sessions {
         if let Ok(mut open) = self.open.lock() {
             open.clear();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nothing_open_means_nothing_to_close() {
+        let sessions = Sessions::default();
+        assert!(sessions.is_empty());
+        assert_eq!(sessions.close_idle(Duration::ZERO), 0);
     }
 }

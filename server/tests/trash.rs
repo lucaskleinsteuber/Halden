@@ -433,3 +433,95 @@ async fn copies_in_the_preferred_format_sit_next_to_the_original() {
     assert_eq!(bad.error(), "validation_failed");
     api.stop().await;
 }
+
+/// A photo deleted for good takes what the models found in it along: its faces and their
+/// descriptions, and a person nobody is left of. Other people and photos stay.
+#[tokio::test]
+async fn deleting_for_good_forgets_faces_and_empty_people() {
+    let api = Api::start().await;
+    api.add_user("lucas", LUCAS_PASSWORD, Role::Owner).await;
+    let token = api.token("lucas", LUCAS_PASSWORD, iphone()).await;
+    let gone = Uuid::new_v4().to_string();
+    let kept = Uuid::new_v4().to_string();
+    for id in [&gone, &kept] {
+        api.upload(&token, id, &random_bytes(5000), "image/heic", json!({}))
+            .await;
+    }
+    let pool = api.pool().await;
+    let (user,): (String,) = sqlx::query_as("SELECT user_id FROM assets WHERE id = ?")
+        .bind(&gone)
+        .fetch_one(pool.read())
+        .await
+        .unwrap();
+    for (person, name) in [("only-here", "Anna"), ("also-elsewhere", "Ben")] {
+        sqlx::query(
+            "INSERT INTO people (id, user_id, name, created_at, updated_at) VALUES (?, ?, ?, 0, 0)",
+        )
+        .bind(person)
+        .bind(&user)
+        .bind(name)
+        .execute(pool.write())
+        .await
+        .unwrap();
+    }
+    for (face, asset, person) in [
+        ("f1", &gone, "only-here"),
+        ("f2", &gone, "also-elsewhere"),
+        ("f3", &kept, "also-elsewhere"),
+    ] {
+        sqlx::query(
+            "INSERT INTO faces (id, asset_id, user_id, person_id, x, y, width, height, score, \
+             embedding, created_at) VALUES (?, ?, ?, ?, 0.1, 0.1, 0.2, 0.2, 0.9, ?, 0)",
+        )
+        .bind(face)
+        .bind(asset)
+        .bind(&user)
+        .bind(person)
+        .bind(vec![0u8; 512])
+        .execute(pool.write())
+        .await
+        .unwrap();
+    }
+    sqlx::query("UPDATE people SET cover_face_id = 'f2' WHERE id = 'also-elsewhere'")
+        .execute(pool.write())
+        .await
+        .unwrap();
+
+    api.post("/api/v1/assets/trash", Some(&token), ids(&[&gone]))
+        .await;
+    let trashed: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM faces WHERE asset_id = ?")
+        .bind(&gone)
+        .fetch_one(pool.read())
+        .await
+        .unwrap();
+    assert_eq!(
+        trashed.0, 2,
+        "in the trash the faces stay (it can come back)"
+    );
+
+    let deleted = api
+        .post("/api/v1/assets/delete", Some(&token), ids(&[&gone]))
+        .await;
+    assert_eq!(deleted.body["changed"], 1);
+    let faces: Vec<(String,)> = sqlx::query_as("SELECT id FROM faces ORDER BY id")
+        .fetch_all(pool.read())
+        .await
+        .unwrap();
+    assert_eq!(
+        faces,
+        [("f3".to_owned(),)],
+        "only the kept photo's face is left"
+    );
+    let people: Vec<(String, Option<String>)> =
+        sqlx::query_as("SELECT id, cover_face_id FROM people ORDER BY id")
+            .fetch_all(pool.read())
+            .await
+            .unwrap();
+    assert_eq!(
+        people,
+        [("also-elsewhere".to_owned(), None)],
+        "Anna had no other photo; Ben's cover was in the deleted photo"
+    );
+    pool.close().await;
+    api.stop().await;
+}

@@ -240,6 +240,19 @@ mod upgrade_tests {
             "UPDATE assets SET burst_id = 'b1' WHERE id = 'a1'",
             // 14: asset_files rebuilt with live_effect role; original file stays intact.
             "SELECT 1",
+            // 15
+            "UPDATE assets SET hidden_at = 5 WHERE id = 'a1'; \
+             INSERT INTO album_folders (id, user_id, name, created_at, updated_at, seq) \
+             VALUES ('fo1', 'u1', 'Trips', 1, 1, 2)",
+            // 16
+            "INSERT INTO asset_versions (id, asset_id, user_id, kind, model, sha256, size, mime, path, created_at) \
+             VALUES ('v1', 'a1', 'u1', 'erase', 'lama', x'02', 5, 'image/jpeg', 'ab/cd/v.jpg', 1)",
+            // 17
+            "INSERT INTO people (id, user_id, name, created_at, updated_at) VALUES ('p1', 'u1', 'Anna', 1, 1); \
+             INSERT INTO faces (id, asset_id, user_id, person_id, x, y, width, height, score, created_at) \
+             VALUES ('f1', 'a1', 'u1', 'p1', 0.1, 0.1, 0.2, 0.2, 0.9, 1)",
+            // 18
+            "UPDATE assets SET favorite_at = 7 WHERE id = 'a1'",
         ];
         for statement in &statements[..level.min(statements.len())] {
             sqlx::raw_sql(*statement)
@@ -293,6 +306,21 @@ mod upgrade_tests {
                     1,
                     "level {level}"
                 );
+            }
+            if level >= 17 {
+                let (faces,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM faces")
+                    .fetch_one(db.read())
+                    .await
+                    .unwrap();
+                assert_eq!(faces, 1, "level {level}");
+            }
+            if level >= 18 {
+                let (favorite,): (Option<i64>,) =
+                    sqlx::query_as("SELECT favorite_at FROM assets WHERE id = 'a1'")
+                        .fetch_one(db.read())
+                        .await
+                        .unwrap();
+                assert_eq!(favorite, Some(7), "level {level}");
             }
             sqlx::query("PRAGMA foreign_key_check")
                 .fetch_all(db.read())

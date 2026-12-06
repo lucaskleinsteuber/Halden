@@ -22,7 +22,7 @@ struct ModelsView: View {
                         }
                     }
                 }
-                ForEach(["background", "erase", "prompt", "faces"], id: \.self) { task in
+                ForEach(["background", "erase", "prompt", "faces", "search", "text"], id: \.self) { task in
                     Section {
                         ForEach((overview.suggested ?? []).filter { $0.task == task }) { model in
                             row(model)
@@ -118,6 +118,8 @@ struct ModelsView: View {
         case "background": "Removing backgrounds"
         case "erase": "Erasing objects"
         case "prompt": "Editing with text"
+        case "search": "Searching in plain words"
+        case "text": "Reading text in photos"
         default: "Faces and people"
         }
     }

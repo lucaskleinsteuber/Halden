@@ -2,6 +2,7 @@
 //! finding faces. Halden suggests models and downloads the ones the owner picks; it ships only a
 //! small face model. Nothing here is advertised as "AI" in the apps: they are editing tools.
 
+pub mod bench;
 pub mod catalog;
 pub mod edit;
 pub mod faces;
@@ -25,6 +26,8 @@ pub fn model_for(config: &AiConfig, store: &store::Store, task: Task) -> Option<
         Task::Erase => &config.erase_model,
         Task::Prompt => &config.prompt_model,
         Task::Faces => &config.faces_model,
+        Task::Search => &config.search_model,
+        Task::Text => &config.text_model,
     };
     let fits = |model: &store::Installed| model.task == task;
     if !picked.is_empty() {

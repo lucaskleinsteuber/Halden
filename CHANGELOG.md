@@ -6,6 +6,28 @@ The server and the iPhone app have version numbers of their own (semantic versio
 from 0.1.0 on 25.11.2026; a heading names the versions released that day. Everything before is
 part of the first versions.
 
+## Unreleased (round 6)
+
+### Added
+
+- `halden ai bench`: measures how fast ONNX model files load and run on this machine (made-up
+  inputs of the right size), how much memory they need, and how long a search over many stored
+  vectors takes. `halden ai status` and the bench show the processor's vector units (AVX, AVX2,
+  NEON), which decide which models a small server can run.
+- The model catalogue knows two new tasks, searching in plain words and reading text in photos,
+  with SigLIP 2, CLIP and PaddleOCR PP-OCRv5 as suggested models (pinned to fixed commits and
+  checked by SHA-256), and the settings `ai.search_model` and `ai.text_model`.
+- The database has a column for favourites (used from the next step on).
+
+### Changed
+
+- Models the server has not used for 15 minutes are closed and their memory given back.
+
+### Fixed
+
+- Deleting a photo for good left the faces found in it in the database; they are removed now,
+  and so is a person nobody is left of.
+
 ## 01.12.2026 – Server 0.3.0, App 0.4.0
 
 ### Fixed

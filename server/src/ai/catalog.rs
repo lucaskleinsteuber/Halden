@@ -18,10 +18,22 @@ pub enum Task {
     Prompt,
     /// Finding faces and telling people apart.
     Faces,
+    /// Making photos searchable in plain words ("dog on the beach"): a picture and a text
+    /// network that describe both in the same numbers.
+    Search,
+    /// Reading the text in photos (receipts, signs, screenshots, documents).
+    Text,
 }
 
 impl Task {
-    pub const ALL: [Task; 4] = [Task::Background, Task::Erase, Task::Prompt, Task::Faces];
+    pub const ALL: [Task; 6] = [
+        Task::Background,
+        Task::Erase,
+        Task::Prompt,
+        Task::Faces,
+        Task::Search,
+        Task::Text,
+    ];
 
     pub fn as_str(self) -> &'static str {
         match self {
@@ -29,7 +41,15 @@ impl Task {
             Self::Erase => "erase",
             Self::Prompt => "prompt",
             Self::Faces => "faces",
+            Self::Search => "search",
+            Self::Text => "text",
         }
+    }
+
+    /// Whether someone asks for it on a photo (an edit that makes a version), rather than the
+    /// server doing it by itself for every photo.
+    pub fn is_edit(self) -> bool {
+        matches!(self, Self::Background | Self::Erase | Self::Prompt)
     }
 
     pub fn parse(text: &str) -> Option<Self> {
@@ -62,6 +82,10 @@ pub enum Role {
     Decoder,
     /// A small add-on that makes the model need fewer steps.
     Lora,
+    /// How text is cut into the pieces a text network reads (`tokenizer.json`).
+    Tokenizer,
+    /// The characters a text reader knows (one per line or a YAML list).
+    Dictionary,
 }
 
 #[derive(Debug, Clone, Copy, Serialize)]
@@ -130,6 +154,21 @@ const fn file(
 macro_rules! hf {
     ($repo:literal, $file:literal) => {
         concat!("https://huggingface.co/", $repo, "/resolve/main/", $file)
+    };
+}
+
+/// A file at a fixed commit: repositories that keep changing (new exports, other formats)
+/// would otherwise break the checksum.
+macro_rules! hf_at {
+    ($repo:literal, $commit:literal, $file:literal) => {
+        concat!(
+            "https://huggingface.co/",
+            $repo,
+            "/resolve/",
+            $commit,
+            "/",
+            $file
+        )
     };
 }
 
@@ -440,7 +479,161 @@ pub const MODELS: &[Model] = &[
         builtin: true,
         args: &[],
     },
+    Model {
+        id: "siglip2-b32",
+        task: Task::Search,
+        name: "SigLIP 2 B/32",
+        about: "Finds photos by what you type (in English), like \"dog on the beach\". Good \
+                matches; the text part holds about 1.3 GB of memory while you search.",
+        license: "Apache-2.0",
+        commercial_use: true,
+        format: Format::Onnx,
+        files: &[
+            file(
+                Role::Main,
+                "siglip2-b32-visual.onnx",
+                hf_at!(
+                    "immich-app/ViT-B-32-SigLIP2-256__webli",
+                    "762c736d366fc253e9453021144f9fe71789b075",
+                    "visual/model.onnx"
+                ),
+                "e96b8a3d32ab1b683aa12c45312342b4a10d4befef5f195f5cf84eadf1938696",
+                378_359_772,
+            ),
+            file(
+                Role::TextEncoder,
+                "siglip2-b32-textual.onnx",
+                hf_at!(
+                    "immich-app/ViT-B-32-SigLIP2-256__webli",
+                    "762c736d366fc253e9453021144f9fe71789b075",
+                    "textual/model.onnx"
+                ),
+                "ba6e09d2dbb3d7ac0f9e2935676db92dceebddfd06c1462b67019caa90eeea20",
+                1_129_435_819,
+            ),
+            file(
+                Role::Tokenizer,
+                "siglip2-b32-tokenizer.json",
+                hf_at!(
+                    "immich-app/ViT-B-32-SigLIP2-256__webli",
+                    "762c736d366fc253e9453021144f9fe71789b075",
+                    "textual/tokenizer.json"
+                ),
+                "220c63d496e0c14e63eb656c91e0215e926202e4c74b1f089e09f1920d779b04",
+                34_362_885,
+            ),
+        ],
+        ram_bytes: 2 * GB,
+        gpu_bytes: None,
+        steps: 1,
+        builtin: false,
+        args: &[],
+    },
+    Model {
+        id: "clip-b32",
+        task: Task::Search,
+        name: "CLIP B/32",
+        about: "Finds photos by what you type (in English). Smaller than SigLIP 2 and a little \
+                less exact; for servers with little memory.",
+        license: "MIT",
+        commercial_use: true,
+        format: Format::Onnx,
+        files: &[
+            file(
+                Role::Main,
+                "clip-b32-visual.onnx",
+                hf_at!(
+                    "immich-app/ViT-B-32__openai",
+                    "a857c8de2c07bbcfa6646adfcf31b798845afa1e",
+                    "visual/model.onnx"
+                ),
+                "33a3df41ceef21acdf371af00f6dd0456ec1f9eba24d03a7720f9c3734e40859",
+                351_613_724,
+            ),
+            file(
+                Role::TextEncoder,
+                "clip-b32-textual.onnx",
+                hf_at!(
+                    "immich-app/ViT-B-32__openai",
+                    "a857c8de2c07bbcfa6646adfcf31b798845afa1e",
+                    "textual/model.onnx"
+                ),
+                "b80cf0af751533a6712d92247f0ddc0c95208748bc59a1a27f33e67be6864e3b",
+                254_193_396,
+            ),
+            file(
+                Role::Tokenizer,
+                "clip-b32-tokenizer.json",
+                hf_at!(
+                    "immich-app/ViT-B-32__openai",
+                    "a857c8de2c07bbcfa6646adfcf31b798845afa1e",
+                    "textual/tokenizer.json"
+                ),
+                "6d9109cc838977f3ca94a379eec36aecc7c807e1785cd729660ca2fc0171fb35",
+                3_642_073,
+            ),
+        ],
+        ram_bytes: GB,
+        gpu_bytes: None,
+        steps: 1,
+        builtin: false,
+        args: &[],
+    },
+    Model {
+        id: "ppocr-v5-latin",
+        task: Task::Text,
+        name: "PP-OCRv5 (Latin)",
+        about: "Small and built in: reads the text in photos (English, German and other \
+                languages with Latin letters), so search finds receipts, signs and documents.",
+        license: "Apache-2.0",
+        commercial_use: true,
+        format: Format::Onnx,
+        files: &[
+            file(
+                Role::Main,
+                "ppocr-v5-det.onnx",
+                hf_at!(
+                    "PaddlePaddle/PP-OCRv5_mobile_det_onnx",
+                    "e6f4fa85f00e168c862bc462aebca69eef9b3d3d",
+                    "inference.onnx"
+                ),
+                "a431985659dc921974177a95adcfbb90fd9e51989a5e04d70d0b75f597b6e61d",
+                4_826_518,
+            ),
+            file(
+                Role::Second,
+                "ppocr-v5-latin-rec.onnx",
+                hf_at!(
+                    "PaddlePaddle/latin_PP-OCRv5_mobile_rec_onnx",
+                    "89d3a50e2c27e2e7cceeab0e944c25c807d5db4f",
+                    "inference.onnx"
+                ),
+                "7888113072263cb471b93f66dd5e2ad70548dc526fa1ace760d0d973dd121498",
+                8_042_023,
+            ),
+            file(
+                Role::Dictionary,
+                "ppocr-v5-latin-rec.yml",
+                hf_at!(
+                    "PaddlePaddle/latin_PP-OCRv5_mobile_rec_onnx",
+                    "89d3a50e2c27e2e7cceeab0e944c25c807d5db4f",
+                    "inference.yml"
+                ),
+                "0bbe984570f597af3638e50bdf2e8276f3ab26a61966096538b3b0d1849f5c84",
+                6_817,
+            ),
+        ],
+        ram_bytes: 300 * MB,
+        gpu_bytes: None,
+        steps: 1,
+        builtin: true,
+        args: &[],
+    },
 ];
+
+/// The search model a server uses unless the owner picks another (measured on a small
+/// processor without AVX, see docs/AI_EDITING.md).
+pub const DEFAULT_SEARCH_MODEL: &str = "siglip2-b32";
 
 pub fn find(id: &str) -> Option<&'static Model> {
     MODELS.iter().find(|model| model.id == id)
@@ -454,6 +647,8 @@ pub fn default_for(task: Task) -> Option<&'static str> {
         Task::Erase => Some("lama"),
         Task::Prompt => None,
         Task::Faces => Some("yunet-sface"),
+        Task::Search => Some(DEFAULT_SEARCH_MODEL),
+        Task::Text => Some("ppocr-v5-latin"),
     }
 }
 

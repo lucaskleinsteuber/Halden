@@ -27,7 +27,7 @@ async fn owners_see_the_suggestions_and_members_only_the_tasks() {
     assert_eq!(owner.status, 200, "{:?}", owner.body);
     assert_eq!(owner.body["enabled"], true);
     let tasks = owner.body["tasks"].as_array().unwrap();
-    assert_eq!(tasks.len(), 4);
+    assert_eq!(tasks.len(), 6);
     // Nothing is installed yet, so no task has a model.
     assert!(tasks.iter().all(|t| t["modelId"].is_null()));
     let suggested = owner.body["suggested"].as_array().unwrap();
@@ -41,7 +41,7 @@ async fn owners_see_the_suggestions_and_members_only_the_tasks() {
 
     let member = api.get("/api/v1/ai", &anna).await;
     assert_eq!(member.status, 200);
-    assert_eq!(member.body["tasks"].as_array().unwrap().len(), 4);
+    assert_eq!(member.body["tasks"].as_array().unwrap().len(), 6);
     assert!(member.body.get("suggested").is_none());
     assert!(member.body.get("hardware").is_none());
 

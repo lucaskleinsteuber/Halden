@@ -258,6 +258,18 @@ pub const KEYS: &[Key] = &[
         "Model for finding faces and people (empty: the built-in one).",
     ),
     key(
+        "ai.search_model",
+        Text,
+        Owner,
+        "Model for searching photos in plain words (empty: the suggested one).",
+    ),
+    key(
+        "ai.text_model",
+        Text,
+        Owner,
+        "Model for reading the text in photos (empty: the built-in one).",
+    ),
+    key(
         "ai.threads",
         Number,
         Owner,
