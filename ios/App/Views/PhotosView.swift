@@ -199,6 +199,9 @@ struct PhotosView: View {
                     .accessibilityLabel("Add \(selection.count) to album")
                     .accessibilityIdentifier("add-to-album")
                 }
+            }
+            // A second block: a toolbar builder takes at most ten items before Xcode 27.
+            if let selection {
                 ToolbarSpacer(.flexible, placement: .bottomBar)
                 ToolbarItem(placement: .bottomBar) {
                     Button {
