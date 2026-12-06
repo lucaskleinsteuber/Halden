@@ -1868,11 +1868,16 @@ final class HaldenUITests: XCTestCase {
         field.typeText("dog on the beach\n")
         XCTAssertTrue(
             app.descendants(matching: .any)["search-nothing"].waitForExistence(timeout: 20), "the server found nothing")
-        field.tap()
-        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20))
-        field.typeText("lighthouse\n")
+        // The title reaches the server in the background; on a slow machine the first search
+        // may come before it, so search again a few times.
         let found = app.collectionViews["library-grid"].cells[id]
-        XCTAssertTrue(found.waitForExistence(timeout: 20), "the title finds the photo")
+        for _ in 0..<4 where !found.exists {
+            field.tap()
+            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 24))
+            field.typeText("lighthouse\n")
+            _ = found.waitForExistence(timeout: 15)
+        }
+        XCTAssertTrue(found.exists, "the title finds the photo")
         found.tap()
         XCTAssertTrue(app.buttons["info"].waitForExistence(timeout: 10), "it opens")
     }

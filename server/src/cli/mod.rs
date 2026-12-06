@@ -6,6 +6,7 @@
 mod ai;
 mod backup;
 mod config;
+mod dev;
 mod devices;
 mod doctor;
 mod import;
@@ -93,6 +94,9 @@ enum Command {
     /// Used by the updater: bring a copy of the database up to this version and check it.
     #[command(hide = true)]
     CheckUpgrade,
+    /// Tools for working on Halden itself.
+    #[command(subcommand, hide = true)]
+    Dev(dev::DevCommand),
 }
 
 #[derive(Args)]
@@ -169,6 +173,7 @@ async fn run(cli: Cli) -> Result<()> {
         Command::Search(args) => search::run(&cli.config, args).await,
         Command::Doctor(args) => doctor::run(&cli.config, args).await,
         Command::Update(args) => update::run(&cli.config, args).await,
+        Command::Dev(command) => dev::run(command).await,
         Command::Health => {
             let config = Config::load(&cli.config)?;
             match crate::update::install::running_version(&config).await {
