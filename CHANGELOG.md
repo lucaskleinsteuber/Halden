@@ -85,6 +85,8 @@ part of the first versions.
 - Deleting a photo for good left the faces found in it in the database; they are removed now,
   and so is a person nobody is left of. The tombstone also forgets when it was hidden or marked
   as a favourite.
+- The nightly "Server (intensive)" run failed every night since 07.12.2026 in its audit job:
+  serde_json 1.0.154 has three known vulnerabilities. Updated to 1.0.157 in the lockfile.
 
 ## 01.12.2026 – Server 0.3.0, App 0.4.0
 
