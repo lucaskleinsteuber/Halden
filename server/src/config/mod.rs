@@ -216,26 +216,21 @@ impl Default for JobsConfig {
     }
 }
 
-/// Photo editing with models (cutting out, erasing, editing by text) and finding faces. Halden
-/// ships no big models: the owner installs the ones they want (`halden ai`).
+/// The models for faces and search. Halden ships no big models: the owner installs the ones
+/// they want (`halden ai`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct AiConfig {
-    /// Editing and face finding on this server at all.
+    /// Face finding and search on this server at all.
     pub enabled: bool,
     /// Where models are kept (empty: `models` in the data folder).
     pub models_dir: Option<PathBuf>,
     /// The model for each task, by id (empty: the suggested one, if it is installed).
-    pub background_model: String,
-    pub erase_model: String,
-    pub prompt_model: String,
     pub faces_model: String,
     pub search_model: String,
     pub text_model: String,
     /// Processor threads a model may use (0: half of them, so the server stays quick).
     pub threads: u32,
-    /// An edit by text is stopped after this many minutes.
-    pub prompt_timeout_minutes: u32,
     /// Find faces in the photos and group them into people.
     pub faces: bool,
     /// Make photos searchable in plain words (needs a search model).
@@ -251,8 +246,17 @@ pub struct AiConfig {
     /// `HALDEN_FAKE_MODELS=1` in debug builds; never read from the config file.
     #[serde(skip)]
     pub fake_models: bool,
-    /// The program for editing by text (empty: `halden-imagegen` that comes with Halden). For
-    /// your own build of stable-diffusion.cpp, e.g. one for your graphics card.
+    /// Settings of the photo editing removed in 0.4.0: still read, so older config files keep
+    /// working, and ignored.
+    #[serde(skip_serializing)]
+    pub background_model: Option<String>,
+    #[serde(skip_serializing)]
+    pub erase_model: Option<String>,
+    #[serde(skip_serializing)]
+    pub prompt_model: Option<String>,
+    #[serde(skip_serializing)]
+    pub prompt_timeout_minutes: Option<u32>,
+    #[serde(skip_serializing)]
     pub imagegen: Option<PathBuf>,
 }
 
@@ -261,20 +265,20 @@ impl Default for AiConfig {
         Self {
             enabled: true,
             models_dir: None,
-            background_model: String::new(),
-            erase_model: String::new(),
-            prompt_model: String::new(),
             faces_model: String::new(),
             search_model: String::new(),
             text_model: String::new(),
             threads: 0,
-            prompt_timeout_minutes: 60,
             faces: true,
             search: true,
             text: true,
             search_keep_loaded: false,
             fake_models: cfg!(debug_assertions)
                 && std::env::var_os("HALDEN_FAKE_MODELS").is_some_and(|v| v == "1"),
+            background_model: None,
+            erase_model: None,
+            prompt_model: None,
+            prompt_timeout_minutes: None,
             imagegen: None,
         }
     }
@@ -511,6 +515,15 @@ mod tests {
         assert!(parsed.auth.password_login);
         assert_eq!(parsed.auth.device_inactive_days, 365);
         assert_eq!(parsed.security.log_retention_days, 90);
+    }
+
+    #[test]
+    fn settings_of_the_removed_photo_editing_are_still_read() {
+        let config: AiConfig = toml::from_str(
+            "erase_model = \"lama\"\nprompt_timeout_minutes = 5\nimagegen = \"/x\"\n",
+        )
+        .unwrap();
+        assert!(!toml::to_string(&config).unwrap().contains("erase_model"));
     }
 
     #[test]

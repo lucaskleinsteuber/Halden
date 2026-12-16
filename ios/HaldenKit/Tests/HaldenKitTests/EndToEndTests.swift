@@ -766,7 +766,7 @@ struct EndToEndTests {
         #expect(updated.versionId == version.id)
         #expect(version.model == "apple-vision" && version.kind == "background")
         // The status of what the server can do: nothing installed in the test server.
-        #expect(try await client.modelTasks().isEmpty)
+        #expect(try await client.modelOverview().tasks.allSatisfy { $0.modelName == nil })
 
         let other = try HaldenDatabase()
         try other.save(

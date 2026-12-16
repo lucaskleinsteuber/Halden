@@ -1,4 +1,5 @@
-//! Versions of a photo made by editing with a model. The original never changes: a version is a
+//! Versions of a photo made by editing with a model (on the iPhone; older ones also erased or
+//! changed by text on the server). The original never changes: a version is a
 //! file of its own (on the fast disk, named by its hash), and the asset says which one it shows
 //! (`versionId`, `null` for the original). Every version file says in its metadata that it was
 //! made with a model (IPTC `DigitalSourceType` = `compositeWithTrainedAlgorithmicMedia`), the

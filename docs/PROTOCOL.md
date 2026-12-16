@@ -604,69 +604,55 @@ Folders hold albums and other folders (at most 16 levels deep). They sync like a
   (`422` when it would go into itself or a folder inside it), `DELETE /album-folders/{id}`
   (`204`; the albums and folders in it move up one level).
 
-## Models for editing and faces
+## Models for faces and search
 
-The server edits photos (cutting out the subject, erasing objects, editing by text) and finds
-faces with models the owner installs. Halden suggests models; it ships none of the big ones.
+The server finds faces and makes photos searchable with models the owner installs. Halden
+suggests models; it ships none of the big ones.
 Files are downloaded over https and checked against their SHA-256 before they are used.
 
 - `GET /ai`: for everyone, which model each task runs with (`null`: none installed):
 
   ```json
   { "enabled": true, "runtimeInstalled": true,
-    "tasks": [{ "task": "background" | "erase" | "prompt" | "faces" | "search" | "text",
-                "modelId": "lama" | null, "modelName": "LaMa" | null }] }
+    "tasks": [{ "task": "faces" | "search" | "text",
+                "modelId": "yunet-sface" | null, "modelName": "YuNet + SFace" | null }] }
   ```
 
   Owners also get `hardware` (`memoryBytes`, `cpuThreads`, `gpu`: `{kind, name, memoryBytes}` or
   `null`), `usedBytes`, `freeBytes`, `suggested` (every catalogue entry: `id`, `task`, `name`,
-  `about`, `license`, `commercialUse`, `format` (`onnx`/`gguf`), `files`, `ramBytes`,
-  `gpuBytes`, `steps`, `builtin`, `bytes`, `fit` (`good`, `slow`, `tooBig`, `tooSlow`), `installed`,
+  `about`, `license`, `commercialUse`, `format` (`onnx`), `files`, `ramBytes`, `builtin`,
+  `bytes`, `fit` (`good`, `tooBig`), `installed`,
   `progress`: `{doneBytes, totalBytes, error}` or `null`) and `custom` (the owner's own models).
-- `POST /ai/models` `{"id": "lama"}` (owners): starts downloading a suggested model, `202`.
+- `POST /ai/models` `{"id": "siglip2-b32"}` (owners): starts downloading a suggested model, `202`.
   `404` for an unknown id, `409` when it is installed already. A download that broke off goes on
   where it stopped when started again.
 - `POST /ai/models/custom` `{"task", "name", "format", "files": [{"role": "main" | "second" |
-  "textEncoder" | "vision" | "decoder" | "lora" | "tokenizer" | "dictionary", "url": "https://…"}]}`
+  "textEncoder" | "tokenizer" | "dictionary", "url": "https://…"}]}`
   (owners): an own model, `202` with `{"id": "custom-…"}`; `422` for plain http, no `main` file
   or a bad name.
 - `POST /ai/models/{id}/cancel` (owners): stops a download, `204`.
 - `DELETE /ai/models/{id}` (owners): removes a model and its files, `204`; `404` if it isn't
   installed.
 
-### Editing a photo with a model
+### Versions of a photo
 
-- `POST /assets/{id}/ai` `{"task": "background" | "erase" | "prompt", ...}`: `202` with the task.
-  - `background`: optional `"backdrop": {"kind": "transparent"}` (standard, a PNG),
-    `{"kind": "color", "red", "green", "blue"}` or `{"kind": "blurred"}` (JPEGs).
-  - `erase`: `"mask"`: a PNG (base64, at most 160 KB), white where to fill in; any size, it is
-    stretched over the photo.
-  - `prompt`: `"prompt"`: what to do (1 to 1000 characters), optional `"mask"` (only that part
-    changes). Runs `halden-imagegen` with the model's files; only what the model changed is
-    carried back into the full-size photo.
-  - `404` for an unknown photo, `422` for a video or a bad request, `409` when no model is
-    installed for the task or editing is turned off.
-- The task: `{"id", "assetId", "task", "state": "queued" | "running" | "done" | "failed" |
-  "cancelled", "progress": 0..1, "error", "versionId", "createdAt", "updatedAt"}`.
-  `GET /ai/tasks` (the last week's, newest first), `GET /ai/tasks/{id}`, `DELETE /ai/tasks/{id}`
-  (stops it; `204`). One task runs at a time; tasks survive a restart.
-- What a task makes is a **version** of the photo; the original never changes. The asset object
-  has `versions` (oldest first: `{"id", "kind", "prompt", "model", "sha256", "size",
-  "mimeType", "width", "height", "createdAt"}`, the file at `/files/{sha256}`) and `versionId`,
-  the version shown (`null`: the original). A new version is shown at once.
-  Every version file carries the IPTC `DigitalSourceType`
-  `compositeWithTrainedAlgorithmicMedia` in its XMP ("edited with AI").
+The server does not edit photos. A device may: what it makes is a **version** of the photo, and
+the original never changes.
+
+- The asset object has `versions` (oldest first: `{"id", "kind", "prompt", "model", "sha256",
+  "size", "mimeType", "width", "height", "createdAt"}`, the file at `/files/{sha256}`) and
+  `versionId`, the version shown (`null`: the original). `kind` is `background`; versions made
+  by servers before 0.4.0 may be `erase` or `prompt`. Every version file carries the IPTC
+  `DigitalSourceType` `compositeWithTrainedAlgorithmicMedia` in its XMP ("edited with AI").
 - `POST /assets/{id}/versions`: a version made on a device. Body: the PNG or JPEG (at most
-  64 MiB); headers `Content-Type`, `Halden-Sha256`, `Halden-Kind` (`background`, `erase`,
-  `prompt`) and `Halden-Model` (what made it, e.g. `apple-vision`). Credited like the server's
-  own and shown at once; `201` with the asset.
+  64 MiB); headers `Content-Type`, `Halden-Sha256`, `Halden-Kind` (`background`) and
+  `Halden-Model` (what made it, e.g. `apple-vision`). Shown at once; `201` with the asset.
 - `PUT /assets/{id}/version` `{"versionId": "<id>" | null}`: which one is shown; answers with
   the asset. `DELETE /assets/{id}/versions/{version}`: removes one (`204`); the original is
   shown again if it was the one shown.
 
-Which model a task uses is a setting (`ai.background_model`, `ai.erase_model`,
-`ai.prompt_model`, `ai.faces_model`, `ai.search_model`, `ai.text_model`; empty: the suggested
-one), as is `ai.enabled`.
+Which model a task uses is a setting (`ai.faces_model`, `ai.search_model`, `ai.text_model`;
+empty: the suggested one), as is `ai.enabled`.
 
 ## People
 

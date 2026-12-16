@@ -1,4 +1,4 @@
-//! Models for photo editing and face finding: what is suggested, what fits this server, what
+//! Models for faces and search, and the versions of photos: what is suggested, what fits this server, what
 //! is installed. Everyone may see which tasks the server can do; only owners install or remove.
 
 use axum::{
@@ -217,99 +217,6 @@ pub async fn remove(
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct EditRequest {
-    task: Task,
-    #[serde(flatten)]
-    params: crate::ai::tasks::Params,
-}
-
-/// `POST /assets/{id}/ai`: edits a photo with a model in the background; `202` with the task.
-pub async fn edit(
-    State(state): State<AppState>,
-    auth: Auth,
-    Path(id): Path<String>,
-    ApiJson(request): ApiJson<EditRequest>,
-) -> Result<(StatusCode, Json<crate::ai::tasks::AiTask>), ApiError> {
-    if !state.config().ai.enabled {
-        return Err(ApiError::conflict(
-            "Photo editing with models is turned off on this server.",
-        ));
-    }
-    request
-        .params
-        .check(request.task)
-        .map_err(ApiError::validation)?;
-    let model = ai::model_for(&state.config().ai, state.ai_store(), request.task);
-    if model.as_ref().is_some_and(|m| m.format == Format::Onnx)
-        && ai::onnx::library_path().is_none()
-    {
-        return Err(ApiError::conflict(
-            "ONNX Runtime is missing on the server; reinstall or update Halden to get it.",
-        ));
-    }
-    if model.is_none() {
-        return Err(ApiError::conflict(
-            "No model is installed for this. An owner can install one in Settings › Photo Editing.",
-        ));
-    }
-    let id = id.to_lowercase();
-    match crate::ai::tasks::enqueue(
-        state.db(),
-        &auth.user.id,
-        &id,
-        request.task,
-        &request.params,
-    )
-    .await
-    .map_err(|error| {
-        tracing::error!(%error, "could not queue an editing task");
-        ApiError::internal()
-    })? {
-        Ok(task) => {
-            state.wake_workers();
-            Ok((StatusCode::ACCEPTED, Json(task)))
-        }
-        Err(message) if message == "not found" => Err(ApiError::not_found()),
-        Err(message) => Err(ApiError::validation(message)),
-    }
-}
-
-/// `GET /ai/tasks`: the account's editing tasks of the last week.
-pub async fn tasks(
-    State(state): State<AppState>,
-    auth: Auth,
-) -> Result<Json<serde_json::Value>, ApiError> {
-    let tasks = crate::ai::tasks::list(state.db(), &auth.user.id).await?;
-    Ok(Json(serde_json::json!({ "tasks": tasks })))
-}
-
-/// `GET /ai/tasks/{id}`.
-pub async fn task(
-    State(state): State<AppState>,
-    auth: Auth,
-    Path(id): Path<String>,
-) -> Result<Json<crate::ai::tasks::AiTask>, ApiError> {
-    crate::ai::tasks::get(state.db(), &auth.user.id, &id)
-        .await?
-        .map(Json)
-        .ok_or_else(ApiError::not_found)
-}
-
-/// `DELETE /ai/tasks/{id}`: stops a task (`204`).
-pub async fn cancel_task(
-    State(state): State<AppState>,
-    auth: Auth,
-    Path(id): Path<String>,
-) -> Result<StatusCode, ApiError> {
-    if crate::ai::tasks::cancel(state.db(), &auth.user.id, &id).await? {
-        Ok(StatusCode::NO_CONTENT)
-    } else {
-        Err(ApiError::not_found())
-    }
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ShowRequest {
     /// The version to show; `null` for the original.
     version_id: Option<String>,
@@ -363,10 +270,10 @@ pub async fn remove_version(
 /// Versions made on a device may be this big.
 const MAX_VERSION_BYTES: usize = 64 * 1024 * 1024;
 
-/// `POST /assets/{id}/versions`: a version made on a device (e.g. cut out with Apple's own
-/// tools on the iPhone). Body: the PNG or JPEG; headers `Content-Type`, `Halden-Sha256`,
-/// `Halden-Kind` (`background`, `erase` or `prompt`) and `Halden-Model` (what made it). It is
-/// credited as made with AI like the server's own, and shown at once. `201` with the asset.
+/// `POST /assets/{id}/versions`: a version made on a device (cut out on the iPhone). Body: the
+/// PNG or JPEG; headers `Content-Type`, `Halden-Sha256`, `Halden-Kind` (`background`) and
+/// `Halden-Model` (what made it). It is credited as made with AI and shown at once. `201` with
+/// the asset.
 pub async fn upload_version(
     State(state): State<AppState>,
     auth: Auth,
@@ -392,16 +299,10 @@ pub async fn upload_version(
             ));
         }
     };
-    let kind = match text("halden-kind").as_str() {
-        "background" => VersionKind::Background,
-        "erase" => VersionKind::Erase,
-        "prompt" => VersionKind::Prompt,
-        _ => {
-            return Err(ApiError::validation(
-                "Halden-Kind must be background, erase or prompt.",
-            ));
-        }
-    };
+    if text("halden-kind") != "background" {
+        return Err(ApiError::validation("Halden-Kind must be background."));
+    }
+    let kind = VersionKind::Background;
     let model = text("halden-model");
     if model.is_empty() || model.len() > 80 {
         return Err(ApiError::validation(

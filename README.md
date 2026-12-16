@@ -21,12 +21,12 @@ full quality, without you having to think about it. No cloud, no subscription, n
 | iPhone app | Swift, SwiftUI, AVFoundation, GRDB | skeleton: pairing, camera, uploads, grid ([docs/IOS_APP.md](docs/IOS_APP.md)) |
 | Mac app | Swift | later |
 
-### Editing and people
+### People, search and cut-outs
 
-Remove backgrounds, erase what you paint over, describe a change in words, and find the people
-in your photos, with models that run on your own server (or the iPhone). Halden suggests models
-for your hardware and takes any you prefer; edits are versions next to the untouched original,
-marked in the file as edited with AI. See [docs/AI_EDITING.md](docs/AI_EDITING.md).
+Find the people in your photos and search them in plain words, with small models on your own
+server; remove the background of a photo on the iPhone. A cut-out is a version next to the
+untouched original, marked in the file as edited with AI. See
+[docs/AI_EDITING.md](docs/AI_EDITING.md).
 
 ### Principles
 

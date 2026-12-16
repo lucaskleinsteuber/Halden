@@ -33,7 +33,7 @@ fi
 echo "Installing the program..."
 install -m 755 "$here/halden" /usr/local/bin/.halden.new
 mv -f /usr/local/bin/.halden.new /usr/local/bin/halden
-# ONNX Runtime and halden-imagegen, for editing photos with models (the server finds them in
+# ONNX Runtime, for faces and search (the server finds it in
 # ../lib/halden).
 if [ -d "$here/lib" ]; then
   mkdir -p /usr/local/lib/halden

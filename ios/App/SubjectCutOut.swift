@@ -23,7 +23,7 @@ enum SubjectCutOut {
         }
     }
 
-    static func make(from url: URL, backdrop: ModelEdit.Backdrop) throws -> Made {
+    static func make(from url: URL, backdrop: Backdrop) throws -> Made {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
             let cgImage = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
         else { throw Failure.noPicture }

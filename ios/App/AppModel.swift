@@ -726,55 +726,18 @@ final class AppModel {
 
     // MARK: Retouching (versions made with models)
 
-    /// Editing tasks running on the server, by photo.
-    private(set) var retouching: [String: ModelTask] = [:]
-    /// What the server can do right now (task → model name), looked up when Retouch opens.
-    private(set) var serverEdits: [String: String] = [:]
-
-    func lookUpServerEdits() async {
-        guard let client else { return }
-        if let ready = try? await client.modelTasks() { serverEdits = ready }
-    }
-
-    /// Asks the server to edit a photo and follows the task until it is done; the new version
-    /// arrives with the sync.
-    func retouchOnServer(_ asset: LocalAsset, _ edit: ModelEdit) {
-        guard let client else {
-            problem = "Not connected to the server."
-            return
-        }
-        Task {
-            do {
-                var task = try await client.edit(asset.id, edit)
-                retouching[asset.id] = task
-                while !task.isFinished {
-                    try await Task.sleep(for: .milliseconds(800))
-                    task = try await client.modelTask(task.id)
-                    retouching[asset.id] = task
-                }
-                retouching[asset.id] = nil
-                if task.state == "failed" {
-                    problem = "The photo could not be edited: \(task.error ?? "unknown error")"
-                }
-                refresh()
-            } catch {
-                retouching[asset.id] = nil
-                problem = "The photo could not be edited: \(error.localizedDescription)"
-            }
-        }
-    }
+    /// Photos whose background is being removed.
+    private(set) var retouching: Set<String> = []
 
     /// Cuts out the subject on this iPhone with Apple's tools and keeps it as a version.
-    func removeBackgroundHere(_ asset: LocalAsset, _ backdrop: ModelEdit.Backdrop) {
+    func removeBackgroundHere(_ asset: LocalAsset, _ backdrop: Backdrop) {
         guard let client else {
             problem = "Not connected to the server."
             return
         }
-        retouching[asset.id] = ModelTask(
-            id: "local", assetId: asset.id, task: "background", state: "running", progress: 0.3, error: nil,
-            versionId: nil)
+        retouching.insert(asset.id)
         Task {
-            defer { retouching[asset.id] = nil }
+            defer { retouching.remove(asset.id) }
             do {
                 let url = try await media.original(of: asset)
                 let made = try await Task.detached(priority: .userInitiated) {

@@ -1,4 +1,4 @@
-//! `halden ai`: the models for photo editing and face finding.
+//! `halden ai`: the models for faces and search.
 
 use std::{os::unix::fs::MetadataExt, path::Path, time::Duration};
 
@@ -33,13 +33,10 @@ pub enum AiCommand {
         /// A name for it
         #[arg(long)]
         name: String,
-        /// onnx or gguf
-        #[arg(long, value_enum)]
-        format: FormatArg,
         /// The model file
         #[arg(long)]
         url: String,
-        /// More files, as role=url (roles: second, text-encoder, vision, decoder, lora, tokenizer, dictionary)
+        /// More files, as role=url (roles: second, text-encoder, tokenizer, dictionary)
         #[arg(long = "file")]
         files: Vec<String>,
     },
@@ -71,9 +68,6 @@ pub enum AiCommand {
 
 #[derive(Clone, Copy, ValueEnum)]
 pub enum TaskArg {
-    Background,
-    Erase,
-    Prompt,
     Faces,
     Search,
     Text,
@@ -82,9 +76,6 @@ pub enum TaskArg {
 impl From<TaskArg> for Task {
     fn from(task: TaskArg) -> Self {
         match task {
-            TaskArg::Background => Task::Background,
-            TaskArg::Erase => Task::Erase,
-            TaskArg::Prompt => Task::Prompt,
             TaskArg::Faces => Task::Faces,
             TaskArg::Search => Task::Search,
             TaskArg::Text => Task::Text,
@@ -92,20 +83,11 @@ impl From<TaskArg> for Task {
     }
 }
 
-#[derive(Clone, Copy, ValueEnum)]
-pub enum FormatArg {
-    Onnx,
-    Gguf,
-}
-
 fn role(text: &str) -> Result<Role> {
     Ok(match text {
         "main" => Role::Main,
         "second" => Role::Second,
         "text-encoder" => Role::TextEncoder,
-        "vision" => Role::Vision,
-        "decoder" => Role::Decoder,
-        "lora" => Role::Lora,
         "tokenizer" => Role::Tokenizer,
         "dictionary" => Role::Dictionary,
         _ => bail!("unknown role {text}"),
@@ -171,10 +153,10 @@ pub async fn run(config_path: &Path, command: AiCommand) -> Result<()> {
             );
             println!(
                 "ONNX Runtime: {}",
-                crate::ai::onnx::library_path().map_or(
-                    "not found (editing with the small models won't work)".to_owned(),
-                    |p| p.display().to_string()
-                )
+                crate::ai::onnx::library_path()
+                    .map_or("not found (faces and search won't work)".to_owned(), |p| p
+                        .display()
+                        .to_string())
             );
             println!(
                 "Models: {} ({} used){}\n",
@@ -192,6 +174,13 @@ pub async fn run(config_path: &Path, command: AiCommand) -> Result<()> {
                 println!("{:<11} uses {using}", task.as_str());
             }
             searchable(&config, &store).await;
+            let leftovers = store.leftovers();
+            if !leftovers.is_empty() {
+                println!(
+                    "\nNo longer used (delete the folders to free the space): {}",
+                    leftovers.join(", ")
+                );
+            }
             println!("\nSuggested:");
             let installed = store.installed();
             for model in catalog::MODELS {
@@ -200,9 +189,7 @@ pub async fn run(config_path: &Path, command: AiCommand) -> Result<()> {
                 } else {
                     match hardware.fit(model) {
                         Fit::Good => "fits",
-                        Fit::Slow => "slow here",
                         Fit::TooBig => "too big here",
-                        Fit::TooSlow => "too slow here",
                     }
                 };
                 println!(
@@ -247,7 +234,6 @@ pub async fn run(config_path: &Path, command: AiCommand) -> Result<()> {
         AiCommand::Add {
             task,
             name,
-            format,
             url,
             files,
         } => {
@@ -258,11 +244,7 @@ pub async fn run(config_path: &Path, command: AiCommand) -> Result<()> {
                     .with_context(|| format!("{file}: give it as role=url"))?;
                 all.push((role(r)?, u.to_owned()));
             }
-            let format = match format {
-                FormatArg::Onnx => Format::Onnx,
-                FormatArg::Gguf => Format::Gguf,
-            };
-            let plan = Plan::custom(task.into(), &name, format, all)?;
+            let plan = Plan::custom(task.into(), &name, Format::Onnx, all)?;
             let id = plan.id.clone();
             fetch(&store, plan).await?;
             println!("Use it with: sudo halden ai use {id}");

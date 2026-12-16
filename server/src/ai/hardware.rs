@@ -3,7 +3,7 @@
 
 use serde::Serialize;
 
-use super::catalog::{Format, Model};
+use super::catalog::Model;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -41,12 +41,8 @@ pub struct Hardware {
 pub enum Fit {
     /// Runs well.
     Good,
-    /// Runs, but a single photo takes minutes (a big model on the processor).
-    Slow,
     /// Not enough memory.
     TooBig,
-    /// Would take hours: a big image model on a small processor without a graphics card.
-    TooSlow,
 }
 
 impl Hardware {
@@ -73,21 +69,10 @@ impl Hardware {
     }
 
     pub fn fit(&self, model: &Model) -> Fit {
-        if let (Some(gpu), Some(needed)) = (&self.gpu, model.gpu_bytes)
-            && gpu.memory_bytes >= needed
-        {
-            return Fit::Good;
-        }
         if self.memory_bytes != 0 && self.memory_bytes < model.ram_bytes {
             return Fit::TooBig;
         }
-        match model.format {
-            // Big image models on a small processor (a Celeron, a Raspberry Pi): hours a photo.
-            Format::Gguf if self.cpu_threads <= 4 => Fit::TooSlow,
-            // On a bigger processor: they run, slowly.
-            Format::Gguf => Fit::Slow,
-            Format::Onnx => Fit::Good,
-        }
+        Fit::Good
     }
 }
 
@@ -295,41 +280,14 @@ mod tests {
 
     #[test]
     fn rates_models_for_the_hardware() {
-        let cpu_only = Hardware {
-            memory_bytes: 32 * GB,
-            cpu_threads: 8,
-            cpu_features: vec!["avx2".into()],
-            gpu: None,
-        };
-        let small = catalog::find("lama").unwrap();
-        let big = catalog::find("qwen-image-2.1-24gb").unwrap();
-        assert_eq!(cpu_only.fit(small), Fit::Good);
-        assert_eq!(cpu_only.fit(big), Fit::Slow);
-
-        let tiny = Hardware {
-            memory_bytes: 8 * GB,
-            ..cpu_only.clone()
-        };
-        assert_eq!(tiny.fit(big), Fit::TooBig);
-
-        let gaming = Hardware {
-            gpu: Some(Gpu {
-                kind: GpuKind::Nvidia,
-                name: "RTX 5090".into(),
-                memory_bytes: 32 * GB,
-            }),
-            ..tiny
-        };
-        assert_eq!(gaming.fit(big), Fit::Good);
-
-        let celeron = Hardware {
-            memory_bytes: 8 * GB,
+        let small = catalog::find("siglip2-b32").unwrap();
+        let machine = |memory_bytes| Hardware {
+            memory_bytes,
             cpu_threads: 4,
-            cpu_features: vec!["sse4_2".into()],
+            cpu_features: vec![],
             gpu: None,
         };
-        let smallest = catalog::find("qwen-image-2.1-8gb").unwrap();
-        assert_eq!(celeron.fit(smallest), Fit::TooSlow);
-        assert_eq!(celeron.fit(small), Fit::Good, "erasing still runs");
+        assert_eq!(machine(8 * GB).fit(small), Fit::Good);
+        assert_eq!(machine(GB / 4).fit(small), Fit::TooBig);
     }
 }

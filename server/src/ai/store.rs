@@ -332,6 +332,21 @@ impl Store {
     }
 
     /// Bytes the models take on the disk (finished or not).
+    /// Folders of models this version no longer runs (e.g. those for editing photos): Halden
+    /// leaves them for the owner to delete.
+    pub fn leftovers(&self) -> Vec<String> {
+        let Ok(entries) = std::fs::read_dir(&self.dir) else {
+            return Vec::new();
+        };
+        let mut names: Vec<String> = entries
+            .flatten()
+            .filter(|e| e.path().join(MANIFEST).is_file() && read_manifest(&e.path()).is_none())
+            .filter_map(|e| e.file_name().into_string().ok())
+            .collect();
+        names.sort();
+        names
+    }
+
     pub fn used_bytes(&self) -> u64 {
         fn walk(path: &Path) -> u64 {
             let Ok(entries) = std::fs::read_dir(path) else {
@@ -590,36 +605,36 @@ mod tests {
     #[test]
     fn own_models_are_checked() {
         let plan = Plan::custom(
-            Task::Background,
-            "My Cut-Out 2",
+            Task::Faces,
+            "My Faces 2",
             Format::Onnx,
             vec![(Role::Main, "https://example.org/m/cut.onnx".into())],
         )
         .unwrap();
-        assert_eq!(plan.id, "custom-my-cut-out-2");
+        assert_eq!(plan.id, "custom-my-faces-2");
         assert!(plan.custom);
         assert!(valid_id(&plan.id));
 
         let http = Plan::custom(
-            Task::Erase,
+            Task::Faces,
             "x",
             Format::Onnx,
             vec![(Role::Main, "http://example.org/a.onnx".into())],
         );
         assert!(http.is_err());
         let no_main = Plan::custom(
-            Task::Erase,
+            Task::Faces,
             "x",
             Format::Onnx,
-            vec![(Role::Lora, "https://example.org/a.onnx".into())],
+            vec![(Role::Second, "https://example.org/a.onnx".into())],
         );
         assert!(no_main.is_err());
-        assert!(Plan::custom(Task::Erase, " ", Format::Onnx, vec![]).is_err());
+        assert!(Plan::custom(Task::Faces, " ", Format::Onnx, vec![]).is_err());
     }
 
     #[test]
     fn ids_cannot_leave_the_folder() {
-        assert!(valid_id("lama"));
+        assert!(valid_id("own"));
         assert!(valid_id("qwen-image-edit-q4"));
         assert!(!valid_id(".."));
         assert!(!valid_id("a/b"));
@@ -632,23 +647,37 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::new(dir.path().to_path_buf());
         let installed = Installed {
-            id: "lama".into(),
-            task: Task::Erase,
-            name: "LaMa".into(),
+            id: "own".into(),
+            task: Task::Faces,
+            name: "Own".into(),
             format: Format::Onnx,
             files: vec![],
             custom: false,
             installed_at: 1,
         };
-        std::fs::create_dir_all(dir.path().join("lama")).unwrap();
+        std::fs::create_dir_all(dir.path().join("own")).unwrap();
         std::fs::create_dir_all(dir.path().join("other")).unwrap();
         let json = serde_json::to_vec(&installed).unwrap();
-        std::fs::write(dir.path().join("lama").join(MANIFEST), &json).unwrap();
+        std::fs::write(dir.path().join("own").join(MANIFEST), &json).unwrap();
         std::fs::write(dir.path().join("other").join(MANIFEST), &json).unwrap();
         assert_eq!(store.installed(), vec![installed.clone()]);
-        assert_eq!(store.get("lama"), Some(installed));
+        assert_eq!(store.get("own"), Some(installed));
         assert!(store.get("other").is_none());
-        assert!(store.remove("lama").unwrap());
+        assert!(store.remove("own").unwrap());
         assert!(store.installed().is_empty());
+    }
+
+    #[test]
+    fn models_for_editing_are_left_over() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::new(dir.path().to_path_buf());
+        std::fs::create_dir_all(dir.path().join("lama")).unwrap();
+        std::fs::write(
+            dir.path().join("lama").join(MANIFEST),
+            r#"{"id":"lama","task":"erase","name":"LaMa","format":"onnx","files":[],"custom":false,"installedAt":1}"#,
+        )
+        .unwrap();
+        assert!(store.installed().is_empty());
+        assert_eq!(store.leftovers(), ["lama"]);
     }
 }

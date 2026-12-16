@@ -161,7 +161,7 @@ struct SearchView: View {
             } else if status?.enabled == false {
                 Section {
                     Label(
-                        "Your server searches text and titles only. A search model finds photos by what they show (Settings › Photo Editing Models).",
+                        "Your server searches text and titles only. A search model finds photos by what they show (Settings › Faces and Search).",
                         systemImage: "text.magnifyingglass"
                     )
                     .font(.footnote)

@@ -1,11 +1,9 @@
-//! Editing photos with models (cutting out the subject, erasing objects, editing by text) and
-//! finding faces. Halden suggests models and downloads the ones the owner picks; it ships only a
-//! small face model. Nothing here is advertised as "AI" in the apps: they are editing tools.
+//! The models the server runs: finding faces, making photos searchable and reading the text in
+//! them. Halden suggests models and downloads the ones the owner picks.
 
 pub mod analysis;
 pub mod bench;
 pub mod catalog;
-pub mod edit;
 pub mod embed;
 pub mod faces;
 pub mod fake;
@@ -13,23 +11,19 @@ pub mod hardware;
 pub mod looks;
 pub mod ocr;
 pub mod onnx;
-pub mod prompt;
 pub mod store;
 pub mod tasks;
 
 use self::catalog::Task;
 use crate::config::AiConfig;
 
-/// The model a task runs with: the one the owner picked, else the suggested one, else (for
-/// editing by text) the first one installed. `None` when nothing suitable is installed.
+/// The model a task runs with: the one the owner picked, else the suggested one, else the first
+/// one installed. `None` when nothing suitable is installed.
 pub fn model_for(config: &AiConfig, store: &store::Store, task: Task) -> Option<store::Installed> {
     if !config.enabled {
         return None;
     }
     let picked = match task {
-        Task::Background => &config.background_model,
-        Task::Erase => &config.erase_model,
-        Task::Prompt => &config.prompt_model,
         Task::Faces => &config.faces_model,
         Task::Search => &config.search_model,
         Task::Text => &config.text_model,

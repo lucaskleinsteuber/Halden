@@ -290,12 +290,6 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/faces", post(people::add))
         .route("/api/v1/faces/{id}", put(people::assign))
         .route("/api/v1/ai", get(ai::overview))
-        .route("/api/v1/ai/tasks", get(ai::tasks))
-        .route(
-            "/api/v1/ai/tasks/{id}",
-            get(ai::task).delete(ai::cancel_task),
-        )
-        .route("/api/v1/assets/{id}/ai", post(ai::edit))
         .route("/api/v1/assets/{id}/version", put(ai::show_version))
         .route(
             "/api/v1/assets/{id}/versions/{version}",

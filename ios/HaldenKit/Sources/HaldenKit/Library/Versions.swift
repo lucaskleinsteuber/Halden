@@ -2,7 +2,8 @@ import Foundation
 import GRDB
 import UniformTypeIdentifiers
 
-/// A version of a photo made by editing with a model (cut out, erased, edited by text). The
+/// A version of a photo made by editing with a model (cut out; older ones also erased or edited by
+/// text). The
 /// original never changes; the asset shows one version or the original.
 public struct AssetVersion: Codable, Sendable, Equatable, Hashable, Identifiable {
     public var id: String
@@ -41,88 +42,14 @@ extension LocalAsset {
     public var hasVersions: Bool { !(versions ?? []).isEmpty }
 }
 
-/// What a task does, for `POST /assets/{id}/ai`.
-public enum ModelEdit: Sendable, Equatable {
-    public enum Backdrop: Sendable, Equatable {
-        case transparent
-        case color(red: Int, green: Int, blue: Int)
-        case blurred
-    }
-
-    case background(Backdrop)
-    /// A PNG, white where to fill in, any size.
-    case erase(mask: Data)
-    case prompt(String, mask: Data?)
-}
-
-/// An editing task on the server.
-public struct ModelTask: Codable, Sendable, Equatable, Identifiable {
-    public var id: String
-    public var assetId: String
-    public var task: String
-    /// `queued`, `running`, `done`, `failed` or `cancelled`.
-    public var state: String
-    public var progress: Double
-    public var error: String?
-    public var versionId: String?
-
-    public var isFinished: Bool { !["queued", "running"].contains(state) }
-
-    public init(
-        id: String, assetId: String, task: String, state: String, progress: Double, error: String?,
-        versionId: String?
-    ) {
-        self.id = id
-        self.assetId = assetId
-        self.task = task
-        self.state = state
-        self.progress = progress
-        self.error = error
-        self.versionId = versionId
-    }
+/// What the subject stands on once the background is removed.
+public enum Backdrop: Sendable, Equatable {
+    case transparent
+    case color(red: Int, green: Int, blue: Int)
+    case blurred
 }
 
 extension APIClient {
-    /// Asks the server to edit a photo with a model; returns the task to follow.
-    public func edit(_ asset: String, _ edit: ModelEdit) async throws -> ModelTask {
-        struct Backdrop: Encodable {
-            var kind: String
-            var red: Int?
-            var green: Int?
-            var blue: Int?
-        }
-        struct Body: Encodable {
-            var task: String
-            var backdrop: Backdrop?
-            var mask: String?
-            var prompt: String?
-        }
-        var body: Body
-        switch edit {
-        case .background(let backdrop):
-            let wire: Backdrop =
-                switch backdrop {
-                case .transparent: Backdrop(kind: "transparent")
-                case .blurred: Backdrop(kind: "blurred")
-                case .color(let red, let green, let blue): Backdrop(kind: "color", red: red, green: green, blue: blue)
-                }
-            body = Body(task: "background", backdrop: wire)
-        case .erase(let mask):
-            body = Body(task: "erase", mask: mask.base64EncodedString())
-        case .prompt(let text, let mask):
-            body = Body(task: "prompt", mask: mask?.base64EncodedString(), prompt: text)
-        }
-        return try await call("POST", "assets/\(asset)/ai", json: body)
-    }
-
-    public func modelTask(_ id: String) async throws -> ModelTask {
-        try await get("ai/tasks/\(id)")
-    }
-
-    public func cancelModelTask(_ id: String) async throws {
-        try await perform("DELETE", "ai/tasks/\(id)")
-    }
-
     /// Which version a photo shows (`nil`: the original).
     public func showVersion(_ asset: String, _ version: String?) async throws -> Asset {
         struct Body: Encodable {
@@ -138,25 +65,6 @@ extension APIClient {
 
     public func removeVersion(_ asset: String, _ version: String) async throws {
         try await perform("DELETE", "assets/\(asset)/versions/\(version)")
-    }
-
-    /// Which tasks the server can do, and with which model.
-    public func modelTasks() async throws -> [String: String] {
-        struct Overview: Decodable {
-            struct TaskState: Decodable {
-                var task: String
-                var modelName: String?
-            }
-            var enabled: Bool
-            var tasks: [TaskState]
-        }
-        let overview: Overview = try await get("ai")
-        guard overview.enabled else { return [:] }
-        var ready: [String: String] = [:]
-        for task in overview.tasks {
-            if let name = task.modelName { ready[task.task] = name }
-        }
-        return ready
     }
 
     /// A file by its hash (a version's file).
@@ -227,7 +135,7 @@ extension APIClient {
     }
 }
 
-/// The models on the server, for owners (Settings › Photo Editing).
+/// The models on the server, for owners (Settings › Faces and Search).
 public struct ModelOverview: Decodable, Sendable, Equatable {
     public struct Suggested: Decodable, Sendable, Equatable, Identifiable {
         public struct Progress: Decodable, Sendable, Equatable {
@@ -242,7 +150,7 @@ public struct ModelOverview: Decodable, Sendable, Equatable {
         public var license: String
         public var commercialUse: Bool
         public var bytes: Int64
-        /// `good`, `slow` or `tooBig`.
+        /// `good` or `tooBig`.
         public var fit: String
         public var installed: Bool
         public var builtin: Bool

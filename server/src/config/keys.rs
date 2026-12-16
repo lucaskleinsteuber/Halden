@@ -240,24 +240,6 @@ pub const KEYS: &[Key] = &[
         "Where models are kept (empty: models in the data folder).",
     ),
     key(
-        "ai.background_model",
-        Text,
-        Owner,
-        "Model for cutting out the subject (empty: the suggested one).",
-    ),
-    key(
-        "ai.erase_model",
-        Text,
-        Owner,
-        "Model for erasing objects (empty: the suggested one).",
-    ),
-    key(
-        "ai.prompt_model",
-        Text,
-        Owner,
-        "Model for editing by text (empty: the first one installed).",
-    ),
-    key(
         "ai.faces_model",
         Text,
         Owner,
@@ -304,18 +286,6 @@ pub const KEYS: &[Key] = &[
         Bool,
         Owner,
         "Keep the search model loaded: quicker first search, but about 2 GB of memory stay taken.",
-    ),
-    key(
-        "ai.imagegen",
-        OptionalPath,
-        Terminal,
-        "Program for editing by text (empty: halden-imagegen that comes with Halden).",
-    ),
-    key(
-        "ai.prompt_timeout_minutes",
-        Number,
-        Owner,
-        "An edit by text is stopped after this many minutes.",
     ),
     key(
         "backup.keep",

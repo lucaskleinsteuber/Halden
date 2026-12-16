@@ -1,7 +1,7 @@
 import HaldenKit
 import SwiftUI
 
-/// Settings › Photo Editing Models (owners): what the server suggests for its hardware, what is
+/// Settings › Faces and Search (owners): what the server suggests for its hardware, what is
 /// installed, downloads with their progress, removing models, and how far search is.
 struct ModelsView: View {
     @Environment(AppModel.self) private var app
@@ -23,7 +23,7 @@ struct ModelsView: View {
                         }
                     }
                 }
-                ForEach(["background", "erase", "prompt", "faces", "search", "text"], id: \.self) { task in
+                ForEach(["faces", "search", "text"], id: \.self) { task in
                     Section {
                         ForEach((overview.suggested ?? []).filter { $0.task == task }) { model in
                             row(model)
@@ -46,7 +46,7 @@ struct ModelsView: View {
                 ProgressView()
             }
         }
-        .navigationTitle("Photo Editing Models")
+        .navigationTitle("Faces and Search")
         .overlay {
             if let problem {
                 ContentUnavailableView(
@@ -85,10 +85,10 @@ struct ModelsView: View {
                         .frame(width: 90)
                 } else {
                     Text(Self.fit(model.fit)).font(.caption).foregroundStyle(
-                        ["tooBig", "tooSlow"].contains(model.fit) ? .red : .secondary)
+                        model.fit == "tooBig" ? .red : .secondary)
                     Button("Install") { act { try await $0.installModel(model.id) } }
                         .font(.caption)
-                        .disabled(["tooBig", "tooSlow"].contains(model.fit))
+                        .disabled(model.fit == "tooBig")
                         .accessibilityIdentifier("install-\(model.id)")
                 }
             }
@@ -123,9 +123,6 @@ struct ModelsView: View {
 
     static func title(_ task: String) -> String {
         switch task {
-        case "background": "Removing backgrounds"
-        case "erase": "Erasing objects"
-        case "prompt": "Editing with text"
         case "search": "Searching in plain words"
         case "text": "Reading text in photos"
         default: "Faces and people"
@@ -135,8 +132,6 @@ struct ModelsView: View {
     static func fit(_ fit: String) -> String {
         switch fit {
         case "good": "Fits"
-        case "slow": "Slow here"
-        case "tooSlow": "Too slow here"
         default: "Too big here"
         }
     }

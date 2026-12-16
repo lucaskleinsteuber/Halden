@@ -74,6 +74,11 @@ part of the first versions.
 
 ### Changed
 
+- Photos are no longer edited on the server: erasing, changing by text and removing
+  backgrounds there are gone, with their models and `halden-imagegen`. Removing a background
+  still works on the iPhone; versions already made stay. Older `ai.*` settings for these are
+  ignored, and `halden ai status` names model folders that can be deleted. Settings › Photo
+  Editing Models is now Faces and Search.
 - Models the server has not used for 15 minutes are closed and their memory given back.
 - Faces are found in the 2048-pixel preview instead of the original, which is much quicker for
   HEIC photos on small servers (the original is used when no preview came).

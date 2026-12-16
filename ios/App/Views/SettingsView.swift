@@ -736,14 +736,8 @@ struct PlaceSettings: View {
                 } label: {
                     Explained("Trips", "Days with photos farther from home than this are suggested as trip albums.")
                 }
-                Toggle(isOn: app.setting(\.removeBackgroundsOnServer)) {
-                    Explained(
-                        "Remove backgrounds on the server",
-                        "Off: on this iPhone with Apple's own tools. On: with the server's model.")
-                }
-                .accessibilityIdentifier("backgrounds-on-server")
                 if app.isOwner {
-                    NavigationLink("Photo Editing Models") { ModelsView() }
+                    NavigationLink("Faces and Search") { ModelsView() }
                         .accessibilityIdentifier("models-settings")
                 }
                 Toggle(isOn: app.setting(\.lockHidden)) {
