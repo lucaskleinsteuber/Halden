@@ -254,6 +254,9 @@ final class AppModel {
                     addresses: ["192.0.2.1"], port: 47130, fingerprint: String(repeating: "0", count: 64),
                     userId: "u", username: "test", deviceId: "d")
             }
+            if arguments.contains("-ui-testing-duplicates") {
+                model.duplicateStub = UITestWorld.DuplicateStub()
+            }
             return model
         }
         do {
@@ -844,6 +847,99 @@ final class AppModel {
 
     /// Places to search in: the towns this iPhone looked up for trips.
     func searchPlaces() -> [NamedPlace] { database.searchPlaces() }
+
+    // MARK: Duplicates and similar photos
+
+    /// How many duplicates and series the server found (`nil` without the server).
+    private(set) var duplicateSummary: DuplicateSummary?
+    /// For UI tests: groups made from the stand-in library, merged on the phone only.
+    var duplicateStub: UITestWorld.DuplicateStub?
+
+    func loadDuplicateSummary() async {
+        if let duplicateStub {
+            duplicateSummary = duplicateStub.summary
+            return
+        }
+        guard let client else {
+            duplicateSummary = nil
+            return
+        }
+        if let summary = try? await client.duplicateSummary() { duplicateSummary = summary }
+    }
+
+    /// The groups of `kind`, with only photos this iPhone shows (not hidden or deleted), each
+    /// still a group.
+    func duplicateGroups(_ kind: DuplicateKind) async throws -> [DuplicateGroup] {
+        let groups: [DuplicateGroup]
+        if let duplicateStub {
+            groups = duplicateStub.groups(kind)
+        } else {
+            guard let client else { throw APIError.unreachable("not connected") }
+            groups = try await client.duplicates(kind)
+        }
+        let shown = Set(library.map(\.id))
+        return Duplicates.remaining(groups, without: Set(groups.flatMap(\.photos).map(\.id)).subtracting(shown))
+    }
+
+    /// Merges the groups (each into its photo to keep); the copies go to Recently Deleted, here
+    /// and, with one question from iOS for all of them, in Apple Photos.
+    func mergeDuplicates(_ groups: [[MergeGroup]]) async throws -> MergeOutcome {
+        var outcome = MergeOutcome(merged: 0, trashed: [], skipped: [])
+        if let duplicateStub {
+            outcome = duplicateStub.merge(groups.flatMap { $0 })
+            perform("moved to the trash") { try $0.trash(outcome.trashed) }
+        } else {
+            guard let client else { throw APIError.unreachable("not connected") }
+            for request in groups where !request.isEmpty {
+                let part = try await client.mergeDuplicates(request)
+                outcome.merged += part.merged
+                outcome.trashed += part.trashed
+                outcome.skipped += part.skipped
+            }
+            await afterDuplicateChange(client)
+        }
+        if !outcome.trashed.isEmpty {
+            let settings = settings
+            let trashed = outcome.trashed
+            Task { _ = await photos.deleteInPhotos(assetIds: trashed, settings: settings) }
+        }
+        await loadDuplicateSummary()
+        return outcome
+    }
+
+    /// "Not Duplicates" (or a series kept whole): never offered together again.
+    func dismissDuplicates(_ ids: [String], kind: DuplicateKind) async throws {
+        if let duplicateStub {
+            duplicateStub.dismiss(ids)
+        } else {
+            guard let client else { throw APIError.unreachable("not connected") }
+            try await client.dismissDuplicates(ids, kind: kind)
+        }
+        await loadDuplicateSummary()
+    }
+
+    /// Keeps some photos of a series; the rest go to Recently Deleted (and out of Apple Photos).
+    func resolveSimilar(keep: [String], trash: [String]) async throws {
+        if let duplicateStub {
+            duplicateStub.dismiss(keep + trash)
+            perform("moved to the trash") { try $0.trash(trash) }
+        } else {
+            guard let client else { throw APIError.unreachable("not connected") }
+            try await client.resolveSimilar(keep: keep, trash: trash)
+            await afterDuplicateChange(client)
+        }
+        let settings = settings
+        Task { _ = await photos.deleteInPhotos(assetIds: trash, settings: settings) }
+        await loadDuplicateSummary()
+    }
+
+    /// The server changed photos: the library catches up at once (copies trashed, dates and
+    /// places taken over), without waiting for the next round.
+    private func afterDuplicateChange(_ client: APIClient) async {
+        _ = await actions.send(with: client)
+        _ = try? await Syncer(database: database, client: client).run()
+        refresh()
+    }
 
     // MARK: People
 

@@ -42,6 +42,11 @@ part of the first versions.
   found by its text shows the line that matched. Without the server it says so. How far the
   server is shows in Search and in Settings › Photo Editing Models ("12,400 of 20,000 photos
   searchable · about 3 hours left").
+- Duplicates and Similar Photos in the app (Albums › Utilities, shown when the server found
+  some). Each duplicate group shows its files with size and origin, what the kept one takes from
+  the copies, Merge and Not Duplicates; a tap compares them full screen and keeps another one.
+  Merge All asks first. A series opens with the best photo chosen ("Keep 1, Delete 7"). Deleted
+  copies leave Apple Photos too, with one question from iOS.
 - Duplicates on the server, found by the picture alone, never by file names or dates: a copy a
   messenger sent (smaller, compressed again, slightly cropped, brighter or darker, without its
   camera data, with another date) and a screenshot of a photo are found as the same picture.

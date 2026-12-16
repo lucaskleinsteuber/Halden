@@ -154,6 +154,7 @@ struct AlbumsView: View {
         }
         .task(id: app.libraryVersion) { if isTop { app.findTrips() } }
         .task { if isTop { await app.loadPeople() } }
+        .task { if isTop { await app.loadDuplicateSummary() } }
         .alert(naming?.title ?? "", isPresented: .constant(naming != nil), presenting: naming) { what in
             TextField("Name", text: $newName).accessibilityIdentifier("album-name")
             Button(confirmTitle(what)) {
@@ -272,6 +273,30 @@ struct UtilitiesSection: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("hidden-album")
+            // Only when the server found some.
+            if let summary = app.duplicateSummary, summary.enabled {
+                if summary.duplicateGroups > 0 {
+                    Button {
+                        go(.duplicates)
+                    } label: {
+                        UtilityRow(
+                            title: "Duplicates", symbol: "square.on.square", count: summary.duplicatePhotos)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("duplicates-album")
+                }
+                if summary.similarGroups > 0 {
+                    Button {
+                        go(.similar)
+                    } label: {
+                        UtilityRow(
+                            title: "Similar Photos", symbol: "square.stack.3d.down.right",
+                            count: summary.similarPhotos)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("similar-album")
+                }
+            }
             Button {
                 go(.trash)
             } label: {

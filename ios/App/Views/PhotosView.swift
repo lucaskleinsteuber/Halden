@@ -20,6 +20,8 @@ struct PhotosView: View {
         case photoInFavorites(String)
         case people
         case person(String)
+        case duplicates
+        case similar
     }
 
     /// What the Photos tab shows.
@@ -108,6 +110,8 @@ struct PhotosView: View {
                     PeopleView { route in path.append(route) }
                 case .person(let id):
                     PersonView(id: id) { photo, ids in path.append(.photoInGroup(photo, group: ids)) }
+                case .duplicates: DuplicatesView()
+                case .similar: SimilarView()
                 }
             }
         }

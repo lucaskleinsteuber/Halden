@@ -55,3 +55,58 @@ enum UITestWorld {
         }
     }
 }
+
+extension UITestWorld {
+    /// Duplicates and a series made from the stand-in library (`-ui-testing-duplicates`, with at
+    /// least 22 photos): photos 10–11 and 12–14 are copies of each other, 18–21 a series. Merging
+    /// moves the copies to the trash on the phone only.
+    @MainActor final class DuplicateStub {
+        private var duplicates: [DuplicateGroup]
+        private var series: [DuplicateGroup]
+
+        init() {
+            func id(_ index: Int) -> String { String(format: "00000000-0000-4000-8000-%012d", index) }
+            func photo(_ index: Int, origin: String = "copy", width: Int = 1600, takes: [String] = []) -> DuplicatePhoto {
+                DuplicatePhoto(
+                    id: id(index), width: width, height: width * 3 / 4, bytes: Int64(width) * 900,
+                    format: origin == "camera" ? "heic" : "jpeg", origin: origin, takes: takes)
+            }
+            duplicates = [
+                DuplicateGroup(
+                    id: id(10), keep: [id(11)],
+                    photos: [photo(11, origin: "camera", width: 4032, takes: ["date", "place"]), photo(10)]),
+                DuplicateGroup(
+                    id: id(12), keep: [id(12)],
+                    photos: [
+                        photo(12, origin: "camera", width: 4032, takes: ["albums"]), photo(13),
+                        photo(14, origin: "screenshot", width: 1179),
+                    ]),
+            ]
+            series = [
+                DuplicateGroup(
+                    id: id(18), keep: [id(19)], photos: (18...21).map { photo($0, origin: "camera", width: 4032) })
+            ]
+        }
+
+        var summary: DuplicateSummary {
+            DuplicateSummary(
+                duplicateGroups: duplicates.count, duplicatePhotos: duplicates.map(\.photos.count).reduce(0, +),
+                similarGroups: series.count, similarPhotos: series.map(\.photos.count).reduce(0, +))
+        }
+
+        func groups(_ kind: DuplicateKind) -> [DuplicateGroup] { kind == .duplicate ? duplicates : series }
+
+        func merge(_ groups: [MergeGroup]) -> MergeOutcome {
+            let trashed = groups.flatMap(\.copies)
+            dismiss(groups.flatMap { [$0.keep] + $0.copies })
+            return MergeOutcome(merged: groups.count, trashed: trashed, skipped: [])
+        }
+
+        /// Takes the photos out of both lists.
+        func dismiss(_ ids: [String]) {
+            let gone = Set(ids)
+            duplicates.removeAll { group in group.photos.contains { gone.contains($0.id) } }
+            series.removeAll { group in group.photos.contains { gone.contains($0.id) } }
+        }
+    }
+}

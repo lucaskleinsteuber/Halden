@@ -1729,6 +1729,83 @@ final class HaldenUITests: XCTestCase {
         XCTAssertTrue(app.buttons["album-Italy"].waitForExistence(timeout: 10), "inside the folder")
     }
 
+    /// Albums › Utilities shows Duplicates and Similar Photos with their counts; a group compares
+    /// full screen and keeps another photo when chosen; Merge All asks first and empties the
+    /// list; a series keeps the best and more when chosen ("Keep 2, Delete 2"). Groups come from
+    /// a stand-in for the server (`UITestWorld.DuplicateStub`).
+    @MainActor
+    func testDuplicatesAndSimilarPhotos() throws {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-ui-testing-signed-in", "-ui-testing-library", "40", "-ui-testing-duplicates", "-uitest-unlocked",
+        ]
+        app.launch()
+        let tabs = Tabs(app)
+        XCTAssertTrue(tabs.waitForExistence(timeout: 30))
+        tabs.buttons["Photos"].tap()
+        app.segmentedControls["photos-section"].buttons["Albums"].tap()
+        let duplicatesRow = app.buttons["duplicates-album"]
+        for _ in 0..<6 where !(duplicatesRow.exists && duplicatesRow.isHittable) { app.swipeUp() }
+        XCTAssertTrue(duplicatesRow.waitForExistence(timeout: 10), "Duplicates in Utilities")
+        XCTAssertTrue(duplicatesRow.label.contains("5"), "five photos in two groups: \(duplicatesRow.label)")
+        XCTAssertTrue(app.buttons["similar-album"].label.contains("4"), "a series of four")
+        duplicatesRow.tap()
+
+        func id(_ index: Int) -> String { String(format: "00000000-0000-4000-8000-%012d", index) }
+        let first = app.descendants(matching: .any)["duplicate-group-\(id(10))"]
+        XCTAssertTrue(first.waitForExistence(timeout: 10), "the first group")
+        XCTAssertTrue(app.descendants(matching: .any)["duplicate-group-\(id(12))"].exists, "the second group")
+        XCTAssertTrue(app.staticTexts["Takes the date and place from the copy"].exists, "what the kept photo gets")
+        let copy = app.buttons["duplicate-\(id(10))"]
+        XCTAssertFalse(copy.label.hasPrefix("Kept"), "the copy isn't kept")
+
+        // Full screen: the copy's details, and keep it instead.
+        copy.tap()
+        XCTAssertTrue(app.buttons["compare-keep"].firstMatch.waitForExistence(timeout: 10), "compare full screen")
+        XCTAssertTrue(
+            app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '1600 × 1200' AND label ENDSWITH 'JPEG · Copy'"))
+                .firstMatch.exists, "size, format and origin")
+        app.buttons["compare-keep"].firstMatch.tap()
+        app.buttons["compare-done"].tap()
+        XCTAssertTrue(copy.waitForLabel(containing: "Kept", timeout: 5), "the copy is kept now")
+
+        // Merge All asks first, then the list is empty and the copies are in Recently Deleted.
+        app.buttons["duplicates-merge-all"].tap()
+        let confirm = app.buttons["duplicates-merge-all-confirm"].firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5), "asks before merging")
+        confirm.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["duplicates-empty"].waitForExistence(timeout: 10))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(duplicatesRow.waitForNonExistence(timeout: 10), "no row without duplicates")
+
+        // A series: the best is chosen, a second one kept too.
+        let similarRow = app.buttons["similar-album"]
+        for _ in 0..<6 where !(similarRow.exists && similarRow.isHittable) { app.swipeUp() }
+        similarRow.tap()
+        let series = app.buttons["similar-group-\(id(18))"]
+        XCTAssertTrue(series.waitForExistence(timeout: 10), "the series")
+        series.tap()
+        let resolve = app.buttons["similar-resolve"]
+        XCTAssertTrue(resolve.waitForExistence(timeout: 10))
+        XCTAssertEqual(resolve.label, "Keep 1, Delete 3")
+        app.buttons["similar-item-0"].tap()
+        app.buttons["similar-toggle-keep"].tap()
+        XCTAssertTrue(resolve.waitForLabel("Keep 2, Delete 2", timeout: 5))
+        resolve.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["similar-empty"].waitForExistence(timeout: 10))
+        app.navigationBars.buttons.firstMatch.tap()
+
+        // Three copies and two shots in Recently Deleted.
+        let trash = app.buttons["recently-deleted"]
+        for _ in 0..<6 where !(trash.exists && trash.isHittable) { app.swipeUp() }
+        trash.tap()
+        for index in [11, 13, 14, 20, 21] {
+            XCTAssertTrue(
+                app.descendants(matching: .any)["trashed-\(id(index))"].waitForExistence(timeout: 10),
+                "\(index) deleted")
+        }
+    }
+
     /// A heart in the photo marks a favourite: it shows in the grid and in Albums › Favourites;
     /// choosing several in the grid marks them all; Favourites takes the mark off again.
     @MainActor
