@@ -23,6 +23,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             }
             task.expirationHandler = { work.cancel() }
         }
+        if ProcessInfo.processInfo.arguments.contains("-measure-reading") {
+            Task.detached { await Measure.run() }
+        }
         return true
     }
 
