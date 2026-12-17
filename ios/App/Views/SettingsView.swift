@@ -15,13 +15,6 @@ struct SettingsView: View {
         return "\(version) (\(build))"
     }
 
-    /// What the text reader has done here, so its cost can be judged.
-    private var textReadingNote: String {
-        guard app.textRead > 0 else { return "This iPhone reads it, so you can search for it." }
-        let each = (app.textSeconds / Double(app.textRead)).formatted(.number.precision(.fractionLength(1...2)))
-        return "\(app.textRead) photos read here, \(each) s each; \(app.textRemaining) to go."
-    }
-
     var body: some View {
         NavigationStack {
             Form {
@@ -204,6 +197,13 @@ struct ServerAccountSettings: View {
 /// When photos and videos go to the server.
 struct UploadSettings: View {
     @Environment(AppModel.self) private var app
+
+    /// What the text reader has done here, so its cost can be judged.
+    private var textReadingNote: String {
+        guard app.textRead > 0 else { return "This iPhone reads it, so you can search for it." }
+        let each = (app.textSeconds / Double(app.textRead)).formatted(.number.precision(.fractionLength(1...2)))
+        return "\(app.textRead) photos read here, \(each) s each; \(app.textRemaining) to go."
+    }
 
     var body: some View {
         Form {
