@@ -8,6 +8,7 @@ pub mod groups;
 pub mod look;
 pub mod matching;
 pub mod merge;
+pub mod points;
 pub mod store;
 pub mod testing;
 

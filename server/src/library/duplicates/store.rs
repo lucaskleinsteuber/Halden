@@ -5,6 +5,7 @@ use sqlx::{Row, SqliteConnection};
 use super::{
     look::{Look, Rect},
     matching::Map,
+    points::{self, Point},
 };
 use crate::db::{Db, now_ms};
 
@@ -17,14 +18,14 @@ pub async fn save_look(
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
         "INSERT INTO asset_looks (asset_id, user_id, rect_x, rect_y, rect_width, rect_height, \
-             region, phash, dhash, sharpness, sharpness_grid, dark, bright) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) \
+             region, phash, dhash, sharpness, sharpness_grid, dark, bright, points) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) \
          ON CONFLICT (asset_id) DO UPDATE SET rect_x = excluded.rect_x, \
              rect_y = excluded.rect_y, rect_width = excluded.rect_width, \
              rect_height = excluded.rect_height, region = excluded.region, \
              phash = excluded.phash, dhash = excluded.dhash, sharpness = excluded.sharpness, \
              sharpness_grid = excluded.sharpness_grid, dark = excluded.dark, \
-             bright = excluded.bright",
+             bright = excluded.bright, points = excluded.points",
     )
     .bind(asset_id)
     .bind(user_id)
@@ -39,6 +40,7 @@ pub async fn save_look(
     .bind(&look.sharpness_grid)
     .bind(f64::from(look.dark))
     .bind(f64::from(look.bright))
+    .bind(points::to_blob(&look.points))
     .execute(&mut *conn)
     .await?;
     Ok(())
@@ -55,6 +57,7 @@ pub struct Candidate {
     pub burst: Option<String>,
     /// When its camera took it (`None`: no camera data, or only the upload's time).
     pub camera_time: Option<i64>,
+    pub points: Vec<Point>,
 }
 
 /// Two files that both carry the time their camera took them, seconds apart, are two shots (a
@@ -94,7 +97,7 @@ pub async fn candidates(
         "SELECT a.id, l.rect_x, l.rect_y, l.rect_width, l.rect_height, l.region, \
                 a.capture_mode, f.mime, a.width, a.height, a.burst_id, \
                 CASE WHEN (a.camera_make IS NOT NULL OR a.camera_model IS NOT NULL) \
-                      AND a.taken_at_source != 'upload' THEN a.taken_at END \
+                      AND a.taken_at_source != 'upload' THEN a.taken_at END, l.points \
          FROM assets a JOIN asset_looks l ON l.asset_id = a.id \
          LEFT JOIN asset_files f ON f.asset_id = a.id AND f.role = 'original' \
          WHERE a.user_id = ?1 AND a.id IN (SELECT value FROM json_each(?2)) AND a.id != ?3 \
@@ -131,6 +134,7 @@ pub async fn candidates(
                     ),
                 burst: row.get(10),
                 camera_time: row.get(11),
+                points: points::from_blob(&row.get::<Vec<u8>, _>(12)),
             }
         })
         .collect())
@@ -144,6 +148,7 @@ pub async fn add_pair(
     y: &str,
     score: f32,
     map: Map,
+    cropped: bool,
 ) -> Result<(), sqlx::Error> {
     let (a, b, map) = if x < y {
         (x, y, map)
@@ -151,11 +156,11 @@ pub async fn add_pair(
         (y, x, map.inverse())
     };
     sqlx::query(
-        "INSERT INTO duplicate_pairs (a, b, user_id, score, sx, sy, tx, ty, found_at) \
-         SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9 \
+        "INSERT INTO duplicate_pairs (a, b, user_id, score, sx, sy, tx, ty, found_at, cropped) \
+         SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10 \
          WHERE (SELECT count(*) FROM assets WHERE id IN (?1, ?2) AND deleted_at IS NULL) = 2 \
          ON CONFLICT (a, b) DO UPDATE SET score = excluded.score, sx = excluded.sx, \
-             sy = excluded.sy, tx = excluded.tx, ty = excluded.ty",
+             sy = excluded.sy, tx = excluded.tx, ty = excluded.ty, cropped = excluded.cropped",
     )
     .bind(a)
     .bind(b)
@@ -166,6 +171,7 @@ pub async fn add_pair(
     .bind(map.tx)
     .bind(map.ty)
     .bind(now_ms())
+    .bind(cropped)
     .execute(db.write())
     .await?;
     Ok(())

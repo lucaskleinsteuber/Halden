@@ -17,15 +17,13 @@ use sqlx::Row;
 use super::tasks::Runner;
 use crate::library::{
     duplicates::{
-        look::{self, Look, Rect},
+        look::{self, Look, Rect, matching_picture},
         matching::{self, Limits, Side},
-        store,
+        points, store,
     },
     search::Threshold,
 };
 
-/// The longest side of the pictures compared (the comparison itself looks at 600 pixels at most).
-pub const MATCH_SIDE: u32 = 1024;
 /// Photos compared with one new photo at most (the closest first).
 const MOST_CANDIDATES: usize = 48;
 /// Fingerprints that differ in at most this many bits may show the same picture.
@@ -40,25 +38,6 @@ const PICTURES_KEPT: usize = 16;
 /// What a photo was checked with: the look's version and the search model.
 pub fn look_key(search_model: Option<&str>) -> String {
     format!("{}:{}", look::VERSION, search_model.unwrap_or(""))
-}
-
-/// The grey picture that is compared, at most `MATCH_SIDE` pixels long.
-pub fn matching_picture(rgb: &RgbImage) -> GrayImage {
-    let gray = look::luma(rgb);
-    let (w, h) = gray.dimensions();
-    if w.max(h) <= MATCH_SIDE {
-        return gray;
-    }
-    let scale = f64::from(MATCH_SIDE) / f64::from(w.max(h));
-    let tw = ((f64::from(w) * scale).round() as u32).max(1);
-    let th = ((f64::from(h) * scale).round() as u32).max(1);
-    let plane = look::sample(&gray, Rect::whole(w, h), tw as usize, th as usize);
-    let values = plane
-        .values
-        .iter()
-        .map(|v| v.round().clamp(0.0, 255.0) as u8)
-        .collect();
-    GrayImage::from_raw(tw, th, values).unwrap_or(gray)
 }
 
 /// The part of `rgb` at `rect` (fractions).
@@ -77,6 +56,7 @@ pub fn crop(rgb: &RgbImage, rect: Rect) -> RgbImage {
 pub struct LookCache {
     fingerprints: Mutex<HashMap<String, Vec<(String, u64)>>>,
     pictures: Mutex<VecDeque<(String, Arc<GrayImage>)>>,
+    points: Mutex<HashMap<String, points::Index>>,
 }
 
 impl LookCache {
@@ -88,6 +68,42 @@ impl LookCache {
         if let Ok(mut pictures) = self.pictures.lock() {
             pictures.clear();
         }
+        if let Ok(mut points) = self.points.lock() {
+            points.clear();
+        }
+    }
+
+    /// The account's photos that share points with `points`, with how many.
+    async fn sharing(
+        &self,
+        db: &crate::db::Db,
+        user_id: &str,
+        points: &[points::Point],
+    ) -> Result<Vec<(String, u32)>, sqlx::Error> {
+        let loaded = self
+            .points
+            .lock()
+            .map(|all| all.contains_key(user_id))
+            .unwrap_or(false);
+        if !loaded {
+            let rows: Vec<(String, Vec<u8>)> =
+                sqlx::query_as("SELECT asset_id, points FROM asset_looks WHERE user_id = ?")
+                    .bind(user_id)
+                    .fetch_all(db.read())
+                    .await?;
+            let mut index = points::Index::default();
+            for (id, blob) in rows {
+                index.add(&id, &points::from_blob(&blob));
+            }
+            if let Ok(mut all) = self.points.lock() {
+                all.insert(user_id.to_owned(), index);
+            }
+        }
+        let all = self.points.lock().map_err(|_| sqlx::Error::PoolClosed)?;
+        Ok(all
+            .get(user_id)
+            .map(|index| index.near(points))
+            .unwrap_or_default())
     }
 
     /// The account's photos whose fingerprints are close to `phash`, with the bits they differ in.
@@ -133,8 +149,13 @@ impl LookCache {
         Ok(near)
     }
 
-    /// Notes a photo's fingerprint (if its account is in memory).
-    fn remember(&self, user_id: &str, asset_id: &str, phash: u64) {
+    /// Notes a photo's fingerprint and points (if its account is in memory).
+    fn remember(&self, user_id: &str, asset_id: &str, phash: u64, points: &[points::Point]) {
+        if let Ok(mut all) = self.points.lock()
+            && let Some(index) = all.get_mut(user_id)
+        {
+            index.add(asset_id, points);
+        }
         if let Ok(mut all) = self.fingerprints.lock()
             && let Some(list) = all.get_mut(user_id)
         {
@@ -181,6 +202,8 @@ pub(super) struct Check<'a> {
 struct Closeness {
     distance: Option<u32>,
     score: Option<f32>,
+    /// Points it shares.
+    shared: u32,
     /// Its vector is that of a photo inside a screenshot.
     region: bool,
 }
@@ -192,6 +215,13 @@ impl Runner {
         let mut close: HashMap<String, Closeness> = HashMap::new();
         for (id, distance) in self.looks.near(db, check.user_id, check.look.phash).await? {
             close.entry(id).or_default().distance = Some(distance);
+        }
+        for (id, shared) in self
+            .looks
+            .sharing(db, check.user_id, &check.look.points)
+            .await?
+        {
+            close.entry(id).or_default().shared = shared;
         }
         if let Some(model) = check.search_model {
             let own: Option<(Vec<u8>,)> = sqlx::query_as(
@@ -265,13 +295,18 @@ impl Runner {
                         VECTOR_SCORE
                     };
                     let by_vector = closeness.score.is_some_and(|s| s >= least);
-                    (closeness.distance.is_some() || by_vector).then_some((c, closeness))
+                    (closeness.distance.is_some() || closeness.shared > 0 || by_vector)
+                        .then_some((c, closeness))
                 })
                 .collect();
         candidates.sort_by(|(x, cx), (y, cy)| {
-            cx.distance
-                .unwrap_or(u32::MAX)
-                .cmp(&cy.distance.unwrap_or(u32::MAX))
+            cy.shared
+                .cmp(&cx.shared)
+                .then(
+                    cx.distance
+                        .unwrap_or(u32::MAX)
+                        .cmp(&cy.distance.unwrap_or(u32::MAX)),
+                )
                 .then(cy.score.unwrap_or(0.0).total_cmp(&cx.score.unwrap_or(0.0)))
                 .then(x.id.cmp(&y.id))
         });
@@ -302,6 +337,7 @@ impl Runner {
             let (a, b) = (own.clone(), picture);
             let (own_rect, own_region, own_screenshot) =
                 (check.look.rect, check.look.region, check.screenshot);
+            let own_points = check.look.points.clone();
             let verdict = self
                 .jobs
                 .background
@@ -323,12 +359,14 @@ impl Runner {
                             rect: ra,
                             screenshot: sa,
                             region: ga,
+                            points: &own_points,
                         },
                         &Side {
                             gray: &b,
                             rect: rb,
                             screenshot: sb,
                             region: gb,
+                            points: &candidate.points,
                         },
                         &Limits::default(),
                     )
@@ -345,6 +383,7 @@ impl Runner {
                     &candidate.id,
                     verdict.ncc,
                     verdict.map,
+                    verdict.cropped,
                 )
                 .await?;
             }
@@ -354,8 +393,12 @@ impl Runner {
             .bind(check.asset_id)
             .execute(db.write())
             .await?;
-        self.looks
-            .remember(check.user_id, check.asset_id, check.look.phash);
+        self.looks.remember(
+            check.user_id,
+            check.asset_id,
+            check.look.phash,
+            &check.look.points,
+        );
         self.looks.keep_picture(check.asset_id, own);
         Ok(())
     }

@@ -19,7 +19,7 @@ use crate::{
     library::duplicates::{
         look::{self, Look},
         matching::{self, Limits, Side},
-        store, testing,
+        points, store, testing,
     },
 };
 
@@ -65,9 +65,34 @@ enum Kind {
     SecondShot,
     /// Another shot, out of focus.
     BlurredShot,
+    // Edited copies, compared with the original, the first copy and the other shots only.
+    Crop90,
+    Crop70,
+    Crop50,
+    Crop30,
+    CropSquare,
+    CropSent,
+    Straightened,
+    Filtered,
+    Sticker,
 }
 
 impl Kind {
+    fn edited(self) -> bool {
+        matches!(
+            self,
+            Self::Crop90
+                | Self::Crop70
+                | Self::Crop50
+                | Self::Crop30
+                | Self::CropSquare
+                | Self::CropSent
+                | Self::Straightened
+                | Self::Filtered
+                | Self::Sticker
+        )
+    }
+
     /// A shot of its own, not a copy.
     fn shot(self) -> bool {
         matches!(
@@ -116,6 +141,7 @@ impl Picture {
             rect: self.look.rect.scaled(w, h),
             screenshot: self.screenshot(),
             region: self.look.region,
+            points: &self.look.points,
         }
     }
 }
@@ -231,6 +257,38 @@ fn dup_eval(args: &DupEvalArgs) -> Result<()> {
             image::imageops::blur(&testing::another_shot(&original, seed + 14), sigma),
             None,
         ));
+        let cut = |share, aspect, k| testing::cut_out_of(&original, share, aspect, seed + k);
+        for (name, kind, image) in [
+            ("crop90", Kind::Crop90, cut(0.9, None, 20)),
+            ("crop70", Kind::Crop70, cut(0.7, None, 21)),
+            ("crop50", Kind::Crop50, cut(0.5, None, 22)),
+            ("crop30", Kind::Crop30, cut(0.3, None, 23)),
+            ("square", Kind::CropSquare, cut(0.5, Some(1.0), 24)),
+            (
+                "crop-sent",
+                Kind::CropSent,
+                testing::messenger_copy(
+                    &cut(0.5, None, 25),
+                    (long * 0.6) as u32,
+                    70,
+                    0.0,
+                    seed + 26,
+                ),
+            ),
+            (
+                "straight",
+                Kind::Straightened,
+                testing::straightened(&original, seed + 27),
+            ),
+            ("filter", Kind::Filtered, testing::filtered(&original)),
+            (
+                "sticker",
+                Kind::Sticker,
+                testing::with_sticker(&original, seed + 28),
+            ),
+        ] {
+            made.push((format!("{stem}-{name}"), kind, image, None));
+        }
         for (name, kind, image, truth) in made {
             let t = Instant::now();
             let screenshot = matches!(kind, Kind::Screenshot | Kind::SharedScreenshot);
@@ -315,6 +373,22 @@ fn dup_eval(args: &DupEvalArgs) -> Result<()> {
         }
     }
 
+    // Which pictures share points, as the server's index would say.
+    let mut index = points::Index::default();
+    for (i, p) in pictures.iter().enumerate() {
+        index.add(&i.to_string(), &p.look.points);
+    }
+    let shares: Vec<std::collections::HashSet<usize>> = pictures
+        .iter()
+        .map(|p| {
+            index
+                .near(&p.look.points)
+                .into_iter()
+                .filter_map(|(id, _)| id.parse().ok())
+                .collect()
+        })
+        .collect();
+
     // Candidates, then the comparison.
     let limits = Limits::default();
     let (mut tp, mut fp, mut fn_, mut missed_candidates) = (0usize, 0usize, 0usize, 0usize);
@@ -330,96 +404,148 @@ fn dup_eval(args: &DupEvalArgs) -> Result<()> {
     let mut hash_by_kind: std::collections::BTreeMap<String, Vec<f32>> = Default::default();
     // Pairs of one photo (duplicates and shots), to see how sharp each kind stays.
     let mut same_source: Vec<(String, bool, matching::Verdict)> = Vec::new();
-    for i in 0..pictures.len() {
-        for j in i + 1..pictures.len() {
+    // Of the pairs called the same: whether they are and their drift, to choose the limit.
+    let mut called: Vec<(bool, f32)> = Vec::new();
+    // Edited copies of one photo are only tried against what they were made from and the other
+    // shots (every pair would take too long and says nothing new).
+    let near = |p: &Picture| {
+        matches!(p.kind, Kind::Original) || p.name.ends_with("-copy0") || p.kind.shot()
+    };
+    let pairs: Vec<(usize, usize)> = (0..pictures.len())
+        .flat_map(|i| (i + 1..pictures.len()).map(move |j| (i, j)))
+        .filter(|&(i, j)| {
             let (a, b) = (&pictures[i], &pictures[j]);
-            let truth = duplicates(a, b);
-            let pair_kind = {
-                let mut kinds = [format!("{:?}", a.kind), format!("{:?}", b.kind)];
-                kinds.sort();
-                kinds.join("+")
-            };
-
-            let by_hash = look::distance(a.look.phash, b.look.phash) <= 12;
-            let by_vector = match (&a.vector, &b.vector) {
-                (Some(x), Some(y)) => {
-                    let cos: f32 = x.iter().zip(y).map(|(p, q)| p * q).sum();
-                    cos >= if a.screenshot() || b.screenshot() {
-                        0.8
-                    } else {
-                        0.85
+            a.source != b.source
+                || !((a.kind.edited() && !near(b)) || (b.kind.edited() && !near(a)))
+        })
+        .collect();
+    // As on the server: what would be a candidate (camera files seconds apart are two shots).
+    let candidate = |i: usize, j: usize| {
+        let (a, b) = (&pictures[i], &pictures[j]);
+        let by_hash = look::distance(a.look.phash, b.look.phash) <= 12;
+        let by_vector = match (&a.vector, &b.vector) {
+            (Some(x), Some(y)) => {
+                let cos: f32 = x.iter().zip(y).map(|(p, q)| p * q).sum();
+                cos >= if a.screenshot() || b.screenshot() {
+                    0.8
+                } else {
+                    0.85
+                }
+            }
+            _ => false,
+        };
+        // As on the server: camera files seconds apart are two shots, never compared.
+        let by_points = shares[i].contains(&j) || shares[j].contains(&i);
+        (by_hash || by_vector || by_points)
+            && !store::two_shots(a.kind.camera_time(), b.kind.camera_time())
+    };
+    // The comparisons, on every core.
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
+    let mut verdicts: Vec<Option<(matching::Verdict, Duration)>> = vec![None; pairs.len()];
+    let size = pairs.len().div_ceil(threads * 64).max(1);
+    let work = std::sync::Mutex::new(pairs.chunks(size).zip(verdicts.chunks_mut(size)));
+    std::thread::scope(|scope| {
+        for _ in 0..threads {
+            scope.spawn(|| {
+                while let Some((todo, done)) = work.lock().ok().and_then(|mut w| w.next()) {
+                    for (&(i, j), slot) in todo.iter().zip(done) {
+                        if candidate(i, j) {
+                            let t = Instant::now();
+                            let verdict = matching::compare(
+                                &pictures[i].side(),
+                                &pictures[j].side(),
+                                &limits,
+                            );
+                            *slot = Some((verdict, t.elapsed()));
+                        }
                     }
                 }
-                _ => false,
-            };
-            // As on the server: camera files seconds apart are two shots, never compared.
-            let candidate = (by_hash || by_vector)
-                && !store::two_shots(a.kind.camera_time(), b.kind.camera_time());
-            if truth {
-                hash_by_kind
-                    .entry(pair_kind.clone())
-                    .or_default()
-                    .push(look::distance(a.look.phash, b.look.phash) as f32);
-                hash_distances.push(look::distance(a.look.phash, b.look.phash) as f32);
-            } else {
-                other_distances.push(look::distance(a.look.phash, b.look.phash) as f32);
-            }
-            if !candidate {
-                if truth {
-                    fn_ += 1;
-                    missed_candidates += 1;
-                    by_kind.entry(pair_kind).or_default().1 += 1;
-                }
-                continue;
-            }
-            let t = Instant::now();
-            let verdict = matching::compare(&a.side(), &b.side(), &limits);
-            compare_time += t.elapsed();
-            compared += 1;
-            let entry = by_kind.entry(pair_kind.clone()).or_default();
-            match (truth, verdict.same) {
-                (true, true) => {
-                    tp += 1;
-                    entry.0 += 1;
-                }
-                (true, false) => {
-                    fn_ += 1;
-                    entry.1 += 1;
-                    println!("  missed {} + {}: {verdict:.3?}", a.name, b.name);
-                    keep(args, "missed", a, b);
-                }
-                (false, true) => {
-                    fp += 1;
-                    println!("  WRONG {} + {}: {verdict:.3?}", a.name, b.name);
-                    keep(args, "wrong", a, b);
-                }
-                (false, false) => {}
-            }
-            if truth {
-                detail_by_kind
-                    .entry(pair_kind.clone())
-                    .or_default()
-                    .push(verdict.detail);
-                same_ncc.push(verdict.ncc);
-                same_ssim.push(verdict.ssim);
-                same_detail.push(verdict.detail);
-                same_cover.push(verdict.overlap_a.min(verdict.overlap_b));
-                same_drift.push(verdict.drift);
-            }
-            if a.source == b.source {
-                same_source.push((pair_kind.clone(), truth, verdict));
-            }
-            if !truth {
-                if a.source == b.source {
-                    shot_drift.push(verdict.drift);
-                }
-                worst_others.push((
-                    verdict.ncc.min(verdict.ssim + 0.1),
-                    format!("{} + {}", a.name, b.name),
-                    verdict,
-                ));
-            }
+            });
         }
+    });
+    for (&(i, j), verdict) in pairs.iter().zip(verdicts) {
+        let (a, b) = (&pictures[i], &pictures[j]);
+        let truth = duplicates(a, b);
+        let pair_kind = {
+            let mut kinds = [format!("{:?}", a.kind), format!("{:?}", b.kind)];
+            kinds.sort();
+            kinds.join("+")
+        };
+
+        if truth {
+            hash_by_kind
+                .entry(pair_kind.clone())
+                .or_default()
+                .push(look::distance(a.look.phash, b.look.phash) as f32);
+            hash_distances.push(look::distance(a.look.phash, b.look.phash) as f32);
+        } else {
+            other_distances.push(look::distance(a.look.phash, b.look.phash) as f32);
+        }
+        let Some((verdict, took)) = verdict else {
+            if truth {
+                fn_ += 1;
+                missed_candidates += 1;
+                by_kind.entry(pair_kind).or_default().1 += 1;
+            }
+            continue;
+        };
+        compare_time += took;
+        if verdict.same {
+            called.push((truth, verdict.drift));
+        }
+        compared += 1;
+        let entry = by_kind.entry(pair_kind.clone()).or_default();
+        match (truth, verdict.same) {
+            (true, true) => {
+                tp += 1;
+                entry.0 += 1;
+            }
+            (true, false) => {
+                fn_ += 1;
+                entry.1 += 1;
+                println!("  missed {} + {}: {verdict:.3?}", a.name, b.name);
+                keep(args, "missed", a, b);
+            }
+            (false, true) => {
+                fp += 1;
+                println!("  WRONG {} + {}: {verdict:.3?}", a.name, b.name);
+                keep(args, "wrong", a, b);
+            }
+            (false, false) => {}
+        }
+        if truth {
+            detail_by_kind
+                .entry(pair_kind.clone())
+                .or_default()
+                .push(verdict.detail);
+            same_ncc.push(verdict.ncc);
+            same_ssim.push(verdict.ssim);
+            same_detail.push(verdict.detail);
+            same_cover.push(verdict.overlap_a.min(verdict.overlap_b));
+            same_drift.push(verdict.drift);
+        }
+        if a.source == b.source {
+            same_source.push((pair_kind.clone(), truth, verdict));
+        }
+        if !truth {
+            if a.source == b.source {
+                shot_drift.push(verdict.drift);
+            }
+            worst_others.push((
+                verdict.ncc.min(verdict.ssim + 0.1),
+                format!("{} + {}", a.name, b.name),
+                verdict,
+            ));
+        }
+    }
+    for limit in [0.0012, 0.0015, 0.0018, 0.0022, 0.003, 0.006] {
+        let right = called.iter().filter(|c| c.0 && c.1 <= limit).count();
+        let wrong = called.iter().filter(|c| !c.0 && c.1 <= limit).count();
+        println!(
+            "  drift limit {limit}: precision {:.2} % ({wrong} wrong), recall {:.2} %",
+            100.0 * right as f64 / (right + wrong).max(1) as f64,
+            100.0 * right as f64 / (tp + fn_).max(1) as f64
+        );
     }
     let precision = tp as f64 / (tp + fp).max(1) as f64;
     let recall = tp as f64 / (tp + fn_).max(1) as f64;
@@ -473,6 +599,23 @@ fn dup_eval(args: &DupEvalArgs) -> Result<()> {
             "  fingerprint {kind}: median {}, 90 % {}",
             percentile(values, 0.5),
             percentile(values, 0.9)
+        );
+    }
+    let mut drift_by_kind: std::collections::BTreeMap<String, Vec<f32>> = Default::default();
+    for (kind, truth, v) in &same_source {
+        let which = if *truth { "duplicates" } else { "shots" };
+        drift_by_kind
+            .entry(format!("{kind} ({which})"))
+            .or_default()
+            .push(v.drift);
+    }
+    for (kind, values) in &mut drift_by_kind {
+        println!(
+            "  drift {kind}: 5 % {:.4}, median {:.4}, 95 % {:.4}, most {:.4}",
+            percentile(values, 0.05),
+            percentile(values, 0.5),
+            percentile(values, 0.95),
+            percentile(values, 1.0)
         );
     }
     for (kind, values) in &mut detail_by_kind {

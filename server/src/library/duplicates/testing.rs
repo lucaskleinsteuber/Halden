@@ -230,6 +230,89 @@ pub fn another_shot(original: &RgbImage, seed: u64) -> RgbImage {
     out
 }
 
+/// Cut to `share` of the area, somewhere in the picture, `aspect` wide to high (`None`: as the
+/// original).
+pub fn cut_out_of(original: &RgbImage, share: f64, aspect: Option<f64>, seed: u64) -> RgbImage {
+    let mut dice = Dice::new(seed);
+    let (w, h) = (f64::from(original.width()), f64::from(original.height()));
+    let aspect = aspect.unwrap_or(w / h);
+    let area = share * w * h;
+    let cw = (area * aspect).sqrt().min(w);
+    let ch = (area / cw).min(h);
+    let x = dice.unit() * (w - cw);
+    let y = dice.unit() * (h - ch);
+    image::imageops::crop_imm(original, x as u32, y as u32, cw as u32, ch as u32).to_image()
+}
+
+/// Straightened: turned by a few degrees and cut so no empty corner shows.
+pub fn straightened(original: &RgbImage, seed: u64) -> RgbImage {
+    let mut dice = Dice::new(seed);
+    let (w, h) = (f64::from(original.width()), f64::from(original.height()));
+    let angle = dice.range(2.0, 6.0).to_radians() * if dice.unit() < 0.5 { -1.0 } else { 1.0 };
+    let (sin, cos) = angle.sin_cos();
+    let keep = 1.0 / (cos.abs() + sin.abs() * (w / h).max(h / w));
+    let (cw, ch) = ((w * keep) as u32, (h * keep) as u32);
+    let mut out = RgbImage::new(cw.max(1), ch.max(1));
+    for (x, y, pixel) in out.enumerate_pixels_mut() {
+        let dx = f64::from(x) - f64::from(cw) / 2.0;
+        let dy = f64::from(y) - f64::from(ch) / 2.0;
+        let sx = (w / 2.0 + cos * dx - sin * dy).clamp(0.0, w - 1.001);
+        let sy = (h / 2.0 + sin * dx + cos * dy).clamp(0.0, h - 1.001);
+        let (x0, y0) = (sx as u32, sy as u32);
+        let (tx, ty) = (sx.fract(), sy.fract());
+        for (c, channel) in pixel.0.iter_mut().enumerate() {
+            let at = |px: u32, py: u32| {
+                f64::from(
+                    original
+                        .get_pixel(px.min(original.width() - 1), py.min(original.height() - 1))
+                        .0[c],
+                )
+            };
+            let top = at(x0, y0) * (1.0 - tx) + at(x0 + 1, y0) * tx;
+            let bottom = at(x0, y0 + 1) * (1.0 - tx) + at(x0 + 1, y0 + 1) * tx;
+            *channel = (top * (1.0 - ty) + bottom * ty).round() as u8;
+        }
+    }
+    out
+}
+
+/// A filter as an app applies it: warmer, more contrast.
+pub fn filtered(original: &RgbImage) -> RgbImage {
+    let mut out = original.clone();
+    for p in out.pixels_mut() {
+        for (c, gain) in [1.12, 1.0, 0.86].into_iter().enumerate() {
+            let v = (f64::from(p.0[c]) - 128.0) * 1.18 + 128.0;
+            p.0[c] = (v * gain).clamp(0.0, 255.0) as u8;
+        }
+    }
+    out
+}
+
+/// A line of words and a sticker put on top.
+pub fn with_sticker(original: &RgbImage, seed: u64) -> RgbImage {
+    let mut dice = Dice::new(seed);
+    let mut out = original.clone();
+    let (w, h) = (out.width(), out.height());
+    let unit = (w.min(h) / 14).max(6);
+    let top = (dice.range(0.05, 0.75) * f64::from(h)) as u32;
+    fill(&mut out, w / 8, top, w * 3 / 4, unit * 2, [250, 250, 250]);
+    words(
+        &mut out,
+        w / 6,
+        top + unit / 2,
+        w / 2,
+        unit,
+        [10, 10, 10],
+        &mut dice,
+    );
+    let (x, y) = (
+        (dice.range(0.1, 0.7) * f64::from(w)) as u32,
+        (dice.range(0.1, 0.7) * f64::from(h)) as u32,
+    );
+    fill(&mut out, x, y, unit * 3, unit * 3, [240, 190, 20]);
+    out
+}
+
 /// A screenshot and where the photo is in it (pixels).
 pub struct Screenshot {
     pub image: RgbImage,

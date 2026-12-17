@@ -7,7 +7,10 @@
 
 use image::GrayImage;
 
-use super::look::{Plane, Rect, Sampler};
+use super::{
+    look::{Plane, Rect, Sampler},
+    points::{self, Point, Similarity},
+};
 
 /// One of the two pictures: its grey working picture and the part to compare (pixels).
 pub struct Side<'a> {
@@ -17,6 +20,8 @@ pub struct Side<'a> {
     pub screenshot: bool,
     /// `rect` is the photo found inside a screenshot.
     pub region: bool,
+    /// The picture's marked points (may be empty).
+    pub points: &'a [Point],
 }
 
 /// Where the first picture lies on the second: a point at fractions (x, y) of the first whole
@@ -69,6 +74,8 @@ pub struct Verdict {
     pub overlap_a: f32,
     pub overlap_b: f32,
     pub map: Map,
+    /// One picture is a part cut out of the other.
+    pub cropped: bool,
 }
 
 /// The limits for "the same picture"; set with `halden dev dup-eval`.
@@ -92,7 +99,7 @@ impl Default for Limits {
             ssim: 0.7,
             detail: 0.2,
             sharpness: 0.85,
-            drift: 0.006,
+            drift: 0.0012,
             overlap: 0.75,
             screen_ncc: 0.95,
             screen_ssim: 0.97,
@@ -116,12 +123,22 @@ impl Limits {
         } else {
             (self.ncc, self.ssim)
         };
-        covered >= self.overlap
+        let usual = (covered >= self.overlap || v.cropped)
             && v.ncc >= ncc
             && v.ssim >= ssim
             && v.detail >= self.detail
             && v.sharpness >= self.sharpness
-            && v.drift <= self.drift
+            && v.drift <= self.drift;
+        // All but identical down to the fine detail: then less of the picture, a filter's
+        // change of sharpness or a little more drift are no doubt. Another shot of the same
+        // scene does not come this close.
+        let identical = (covered >= 0.5 || v.cropped)
+            && v.ncc >= 0.997
+            && v.ssim >= 0.9
+            && v.detail >= 0.97
+            && v.sharpness >= 0.75
+            && v.drift <= 0.002;
+        usual || identical
     }
 }
 
@@ -523,8 +540,294 @@ fn lined_up(
     ))
 }
 
-/// Compares two pictures.
+/// Compares two pictures: laid over each other by their points where those agree, else (soft
+/// pictures without corners) by searching over sizes and places.
 pub fn compare(a: &Side, b: &Side, limits: &Limits) -> Verdict {
+    // From units of the longer sides to pixels.
+    let long = |side: &Side| f64::from(side.gray.width().max(side.gray.height()));
+    let (la, lb) = (long(a), long(b));
+    let placed = points::align(a.points, b.points).map(|s| Similarity {
+        a: s.a * la / lb,
+        b: s.b * la / lb,
+        tx: s.tx * la,
+        ty: s.ty * la,
+    });
+    let aligned = placed.and_then(|at| compare_aligned(a, b, at, limits));
+    // Where the points agree their placement is the one to judge; searching again would only
+    // cost time, except for the photo inside a screenshot.
+    match aligned {
+        Some(verdict) if verdict.same || !(a.screenshot || b.screenshot) => verdict,
+        _ => {
+            let searched = compare_searched(a, b, limits);
+            match aligned {
+                Some(verdict) if !searched.same => verdict,
+                _ => searched,
+            }
+        }
+    }
+}
+
+/// Bilinear value of a plane, `None` outside it.
+fn read(p: &Plane, x: f64, y: f64) -> Option<f32> {
+    if x < -0.5 || y < -0.5 || x > p.width as f64 - 0.5 || y > p.height as f64 - 0.5 {
+        return None;
+    }
+    let x = x.clamp(0.0, (p.width - 1) as f64);
+    let y = y.clamp(0.0, (p.height - 1) as f64);
+    let (x0, y0) = (x as usize, y as usize);
+    let (x1, y1) = ((x0 + 1).min(p.width - 1), (y0 + 1).min(p.height - 1));
+    let (tx, ty) = ((x - x0 as f64) as f32, (y - y0 as f64) as f32);
+    let top = p.at(x0, y0) * (1.0 - tx) + p.at(x1, y0) * tx;
+    let bottom = p.at(x0, y1) * (1.0 - tx) + p.at(x1, y1) * tx;
+    Some(top * (1.0 - ty) + bottom * ty)
+}
+
+/// The part of `rect` (pixels of the reference) that the other picture also shows: the biggest
+/// rectangle around the middle of their overlap whose corners lie in both.
+fn shared(rect: Rect, other: Rect, to_other: &Similarity) -> Option<Rect> {
+    let back = to_other.inverse();
+    let corners = |r: Rect| {
+        [
+            (r.x, r.y),
+            (r.x + r.width, r.y),
+            (r.x, r.y + r.height),
+            (r.x + r.width, r.y + r.height),
+        ]
+    };
+    let mapped = corners(other).map(|(x, y)| back.apply(x, y));
+    let low = |v: [f64; 4]| v.into_iter().fold(f64::INFINITY, f64::min);
+    let high = |v: [f64; 4]| v.into_iter().fold(f64::NEG_INFINITY, f64::max);
+    let x0 = low(mapped.map(|p| p.0)).max(rect.x);
+    let y0 = low(mapped.map(|p| p.1)).max(rect.y);
+    let x1 = high(mapped.map(|p| p.0)).min(rect.x + rect.width);
+    let y1 = high(mapped.map(|p| p.1)).min(rect.y + rect.height);
+    if x1 - x0 < 16.0 || y1 - y0 < 16.0 {
+        return None;
+    }
+    let (cx, cy) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0);
+    let mut keep = 1.0;
+    while keep > 0.5 {
+        let part = Rect {
+            x: cx - (x1 - x0) / 2.0 * keep,
+            y: cy - (y1 - y0) / 2.0 * keep,
+            width: (x1 - x0) * keep,
+            height: (y1 - y0) * keep,
+        };
+        let inside = corners(part).iter().all(|&(x, y)| {
+            let (u, v) = to_other.apply(x, y);
+            u >= other.x - 1.5
+                && v >= other.y - 1.5
+                && u <= other.x + other.width + 1.5
+                && v <= other.y + other.height + 1.5
+        });
+        if inside {
+            return Some(part);
+        }
+        keep -= 0.02;
+    }
+    None
+}
+
+/// The shared part at `k` pixels per pixel of the reference, ready to be laid over each other:
+/// the reference's pixels and the other picture at the same fineness (so shrinking does not
+/// alias). Both are sampled once, however often the placement is nudged.
+struct Layers {
+    part: Rect,
+    a: Plane,
+    b: Plane,
+    /// `b`'s pixels per pixel of the other picture.
+    sx: f64,
+    sy: f64,
+}
+
+impl Layers {
+    fn new(
+        reference: &mut Sampler,
+        other: &mut Sampler,
+        part: Rect,
+        to_other: &Similarity,
+        k: f64,
+    ) -> Self {
+        let w = ((part.width * k).round() as usize).max(1);
+        let h = ((part.height * k).round() as usize).max(1);
+        let a = reference.sample(part, w, h);
+        let shrink = (k / to_other.scale()).min(1.0);
+        let (ow, oh) = (other.width(), other.height());
+        let b = other.sample(
+            Rect {
+                x: 0.0,
+                y: 0.0,
+                width: ow,
+                height: oh,
+            },
+            (ow * shrink).round() as usize,
+            (oh * shrink).round() as usize,
+        );
+        let (sx, sy) = (b.width as f64 / ow, b.height as f64 / oh);
+        Self { part, a, b, sx, sy }
+    }
+
+    /// The other's pixels (turned and scaled) over the reference's.
+    fn warped(&self, to_other: &Similarity) -> Plane {
+        let (w, h, part) = (self.a.width, self.a.height, self.part);
+        let mut values = Vec::with_capacity(w * h);
+        for y in 0..h {
+            let py = part.y + (y as f64 + 0.5) * part.height / h as f64;
+            for x in 0..w {
+                let px = part.x + (x as f64 + 0.5) * part.width / w as f64;
+                let (u, v) = to_other.apply(px, py);
+                // Pixel middles: the similarity was fitted on points at pixel middles.
+                let value = read(&self.b, u * self.sx - 0.5, v * self.sy - 0.5);
+                values.push(value.unwrap_or_else(|| self.a.values[y * w + x]));
+            }
+        }
+        Plane {
+            width: w,
+            height: h,
+            values,
+        }
+    }
+}
+
+/// `t` with a further scaling and a small turn about `c` (a point of its input).
+fn about(t: &Similarity, c: (f64, f64), scale: f64, angle: f64) -> Similarity {
+    let (sin, cos) = angle.sin_cos();
+    let a = (t.a * cos - t.b * sin) * scale;
+    let b = (t.b * cos + t.a * sin) * scale;
+    let centre = t.apply(c.0, c.1);
+    Similarity {
+        a,
+        b,
+        tx: centre.0 - (a * c.0 - b * c.1),
+        ty: centre.1 - (b * c.0 + a * c.1),
+    }
+}
+
+/// Compares two pictures laid over each other as their points say (`at`: B's pixels to A's).
+fn compare_aligned(a: &Side, b: &Side, at: Similarity, limits: &Limits) -> Option<Verdict> {
+    // The reference is the picture with the fewer pixels for the same things; the other is
+    // shrunk onto it.
+    let swapped = at.scale() > 1.0;
+    let (reference, other, to_other) = if swapped {
+        (b, a, at)
+    } else {
+        (a, b, at.inverse())
+    };
+    // A screenshot's photo may reach past the part found in it: next to a photo, its whole
+    // screen is looked at.
+    let part_of = |side: &Side, against: &Side| {
+        if side.screenshot && !against.screenshot {
+            Rect::whole(side.gray.width(), side.gray.height())
+        } else {
+            side.rect
+        }
+    };
+    let (rect, other_rect) = (part_of(reference, other), part_of(other, reference));
+    let part = shared(rect, other_rect, &to_other)?;
+    let scale = to_other.scale();
+    let cover_reference = (part.area() / rect.area().max(1.0)).min(1.0) as f32;
+    let cover_other = (part.area() * scale * scale / other_rect.area().max(1.0)).min(1.0) as f32;
+    let (overlap_a, overlap_b) = if swapped {
+        (cover_other, cover_reference)
+    } else {
+        (cover_reference, cover_other)
+    };
+    // One lies (nearly) wholly in the other and is much less than it: a part cut out.
+    let cropped = !a.screenshot
+        && !b.screenshot
+        && overlap_a.max(overlap_b) >= 0.93
+        && overlap_a.min(overlap_b) >= 0.12
+        && overlap_a.min(overlap_b) < 0.9;
+
+    let mut r = Sampler::new(reference.gray);
+    let mut o = Sampler::new(other.gray);
+    let long = part.width.max(part.height);
+    let soft = |p: Plane| Plane {
+        values: box_mean(&p, 1),
+        ..p
+    };
+    // Nudged by fractions of a pixel while the correlation grows: the points are only so exact.
+    let k = (192.0 / long).min(1.0);
+    let layers = Layers::new(&mut r, &mut o, part, &to_other, k);
+    let score = |t: &Similarity| correlation(&layers.a, &layers.warped(t));
+    let mut to_other = to_other;
+    let mut current = score(&to_other);
+    let centre = (part.x + part.width / 2.0, part.y + part.height / 2.0);
+    for step in [1.0, 0.5, 0.25] {
+        // A step moves the middle, or the edges by scaling or turning, by `step` pixels at `k`.
+        let shift = step / k * scale;
+        let part_of_one = 2.0 * step / (k * long);
+        for nudge in 0..8 {
+            let sign = if nudge % 2 == 0 { 1.0 } else { -1.0 };
+            let tried = match nudge / 2 {
+                0 => Similarity {
+                    tx: to_other.tx + sign * shift,
+                    ..to_other
+                },
+                1 => Similarity {
+                    ty: to_other.ty + sign * shift,
+                    ..to_other
+                },
+                2 => about(&to_other, centre, 1.0 + sign * part_of_one, 0.0),
+                _ => about(&to_other, centre, 1.0, sign * part_of_one),
+            };
+            let value = score(&tried);
+            if value > current {
+                current = value;
+                to_other = tried;
+            }
+        }
+    }
+    let layers = Layers::new(&mut r, &mut o, part, &to_other, (256.0 / long).min(1.0));
+    let (x, y) = (soft(layers.a.clone()), soft(layers.warped(&to_other)));
+    let (ncc, ssim_value) = (correlation(&x, &y), ssim(&x, &y));
+    let layers = Layers::new(&mut r, &mut o, part, &to_other, (512.0 / long).min(0.6));
+    let (x, y) = (detail_of(&layers.a), detail_of(&layers.warped(&to_other)));
+    let (detail, sharpness) = (detail_correlation(&x, &y), sharpness_ratio(&x, &y));
+    let k_drift = (384.0 / long).clamp((512.0 / long).min(0.6), 1.0);
+    let layers = Layers::new(&mut r, &mut o, part, &to_other, k_drift);
+    let drift =
+        drift_of(&layers.a, &layers.warped(&to_other)) / layers.a.width.max(layers.a.height) as f32;
+
+    // In fractions of the whole pictures, without the turn.
+    let (to_b, aw, ah, bw, bh) = (
+        at.inverse(),
+        f64::from(a.gray.width()),
+        f64::from(a.gray.height()),
+        f64::from(b.gray.width()),
+        f64::from(b.gray.height()),
+    );
+    let middle = if swapped {
+        at.apply(part.x + part.width / 2.0, part.y + part.height / 2.0)
+    } else {
+        (part.x + part.width / 2.0, part.y + part.height / 2.0)
+    };
+    let there = to_b.apply(middle.0, middle.1);
+    let (sx, sy) = (aw * to_b.scale() / bw, ah * to_b.scale() / bh);
+    let map = Map {
+        sx,
+        sy,
+        tx: there.0 / bw - sx * middle.0 / aw,
+        ty: there.1 / bh - sy * middle.1 / ah,
+    };
+    let mut verdict = Verdict {
+        same: false,
+        ncc,
+        ssim: ssim_value,
+        detail,
+        sharpness,
+        drift,
+        overlap_a,
+        overlap_b,
+        map,
+        cropped,
+    };
+    verdict.same = limits.judge(a, b, &verdict);
+    Some(verdict)
+}
+
+/// Compares two pictures by searching for the size and place that fit best.
+fn compare_searched(a: &Side, b: &Side, limits: &Limits) -> Verdict {
     let mut pa = Prepared::new(a);
     let mut pb = Prepared::new(b);
     let (ra, rb) = (a.rect, b.rect);
@@ -624,6 +927,7 @@ pub fn compare(a: &Side, b: &Side, limits: &Limits) -> Verdict {
                 tx: 0.0,
                 ty: 0.0,
             },
+            cropped: false,
         };
     };
 
@@ -762,6 +1066,7 @@ pub fn compare(a: &Side, b: &Side, limits: &Limits) -> Verdict {
         overlap_a,
         overlap_b,
         map,
+        cropped: false,
     };
     verdict.same = limits.judge(a, b, &verdict);
     verdict
@@ -778,6 +1083,7 @@ mod tests {
             rect: Rect::whole(gray.width(), gray.height()),
             screenshot,
             region: false,
+            points: &[],
         }
     }
 
@@ -827,8 +1133,21 @@ mod tests {
             rect: found,
             screenshot: true,
             region: true,
+            points: &[],
         };
         let v = compare(&side(&ga, false), &b, &Limits::default());
         assert!(v.same, "{v:?}");
+    }
+
+    #[test]
+    fn a_part_cut_out_is_the_same_picture() {
+        let original = testing::photo(1600, 1200, 18);
+        let part = testing::cut_out_of(&original, 0.35, Some(1.0), 19);
+        let (ga, gb) = (look::luma(&original), look::luma(&part));
+        let (pa, pb) = (points::find(&ga), points::find(&gb));
+        let (mut a, mut b) = (side(&ga, false), side(&gb, false));
+        (a.points, b.points) = (&pa, &pb);
+        let v = compare(&a, &b, &Limits::default());
+        assert!(v.same && v.cropped, "{v:?}");
     }
 }

@@ -7,9 +7,11 @@
 use fast_image_resize::{FilterType, ResizeAlg, ResizeOptions, Resizer};
 use image::{DynamicImage, GrayImage, RgbImage};
 
+use super::points::{self, Point};
+
 /// Changes when what is worked out changes: photos looked at with an older version are looked
 /// at again.
-pub const VERSION: i64 = 1;
+pub const VERSION: i64 = 2;
 
 /// Cells of the sharpness grid along each side.
 pub const GRID: usize = 16;
@@ -63,6 +65,8 @@ pub struct Look {
     /// The same per cell of a 16 × 16 grid over the whole picture, as 16·log2(1 + variance).
     pub sharpness_grid: Vec<u8>,
     /// Share of the picture that is black or burnt out.
+    /// Marked points (see `points`).
+    pub points: Vec<Point>,
     pub dark: f32,
     pub bright: f32,
 }
@@ -478,6 +482,28 @@ pub fn distance(a: u64, b: u64) -> u32 {
     (a ^ b).count_ones()
 }
 
+/// The longest side of the pictures compared (the comparison itself looks at 600 pixels at most).
+pub const MATCH_SIDE: u32 = 1024;
+
+/// The grey picture that is compared, at most `MATCH_SIDE` pixels long.
+pub fn matching_picture(rgb: &RgbImage) -> GrayImage {
+    let gray = luma(rgb);
+    let (w, h) = gray.dimensions();
+    if w.max(h) <= MATCH_SIDE {
+        return gray;
+    }
+    let scale = f64::from(MATCH_SIDE) / f64::from(w.max(h));
+    let tw = ((f64::from(w) * scale).round() as u32).max(1);
+    let th = ((f64::from(h) * scale).round() as u32).max(1);
+    let plane = sample(&gray, Rect::whole(w, h), tw as usize, th as usize);
+    let values = plane
+        .values
+        .iter()
+        .map(|v| v.round().clamp(0.0, 255.0) as u8)
+        .collect();
+    GrayImage::from_raw(tw, th, values).unwrap_or(gray)
+}
+
 /// Works out how a photo looks. `screenshot`: look for a photo shown in it.
 pub fn look(rgb: &RgbImage, screenshot: bool) -> Look {
     let (w, h) = (f64::from(rgb.width()), f64::from(rgb.height()));
@@ -531,6 +557,7 @@ pub fn look(rgb: &RgbImage, screenshot: bool) -> Look {
     let dark = plane.values.iter().filter(|v| **v <= 8.0).count() as f32 / total;
     let bright = plane.values.iter().filter(|v| **v >= 247.0).count() as f32 / total;
     Look {
+        points: points::find(&matching_picture(rgb)),
         rect: rect.scaled(1.0 / w, 1.0 / h),
         region: found.is_some(),
         phash,

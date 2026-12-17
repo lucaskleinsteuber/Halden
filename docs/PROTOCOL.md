@@ -713,13 +713,14 @@ go when the photo is deleted for good.
 ## Duplicates and similar photos
 
 The server finds photos that show the same picture, by how they look and never by their dates
-or other data: a copy a messenger sent on (smaller, compressed again, cut a little, with another
-date and no place), a screenshot of the photo, the same picture uploaded twice. And series of
+or other data: a copy a messenger sent on (smaller, compressed again, with another date and no
+place), a part cut out of it, a straightened or filtered copy, a screenshot of the photo, the
+same picture uploaded twice. And series of
 similar photos: shots taken within 90 seconds of each other that show nearly the same. Each
 photo is looked at in the background from its `preview` (setting `library.find_duplicates`,
 default on): plain borders and the photo inside a screenshot are found, then the photo is
-compared with the account's photos whose fingerprints are close, or (with a search model) whose
-search vectors are. Two files that both carry the time their camera took them, seconds apart,
+compared with the account's photos whose fingerprints are close, that share marked points with
+it in one common placement, or (with a search model) whose search vectors are close. Two files that both carry the time their camera took them, seconds apart,
 are two shots and never duplicates (they may be a series). Photos of one burst are neither.
 What is found stays on the server, per account, and goes when a photo is deleted for good.
 Photos in the trash and hidden ones are left out of both lists.

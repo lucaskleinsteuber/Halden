@@ -48,12 +48,13 @@ part of the first versions.
   Merge All asks first. A series opens with the best photo chosen ("Keep 1, Delete 7"). Deleted
   copies leave Apple Photos too, with one question from iOS.
 - Duplicates on the server, found by the picture alone, never by file names or dates: a copy a
-  messenger sent (smaller, compressed again, slightly cropped, brighter or darker, without its
-  camera data, with another date) and a screenshot of a photo are found as the same picture.
-  Every photo gets a look in the background (the part that is picture, fingerprints, sharpness),
-  candidates come from the fingerprints and the search vectors, and two photos count as one
-  picture only when they match closely after lining them up (scale and shift found, correlation,
-  structure, detail, sharpness). Two files that both carry their camera's time seconds apart are
+  messenger sent (smaller, compressed again, brighter or darker, without its camera data, with
+  another date), a part cut out of a photo (down to about a third of it), a straightened or
+  filtered copy and a screenshot of a photo are found as the same picture.
+  Every photo gets a look in the background (the part that is picture, fingerprints, sharpness,
+  marked points), candidates come from the fingerprints, the points and the search vectors, and
+  two photos count as one picture only when they match closely after lining them up (size, turn
+  and place found, correlation, structure, detail, sharpness, no part shifted against another). Two files that both carry their camera's time seconds apart are
   two shots, never copies. Series of near-identical shots (up to 90 s apart) are a second list.
   `GET /duplicates?kind=duplicate|similar`, `GET /duplicates/summary`,
   `POST /duplicates/merge` (keeps the best file: the camera's original before a copy or
@@ -61,8 +62,10 @@ part of the first versions.
   favourite, albums and people from the copies, as corrections with history, and the copies go
   to Recently Deleted marked `mergedInto`), `POST /duplicates/dismiss` ("Not Duplicates") and
   `POST /similar/resolve`. Setting `library.find_duplicates` (on). `halden dev dup-eval <folder>`
-  measures it on made-up copies, screenshots and second shots of real photos: on 300 photos
-  99.8 % of the pairs found are right and 95.6 % of the copies are found.
+  measures it on made-up copies, cut-outs, screenshots and second shots of real photos: on 273
+  photos 99.8 % of the pairs found are right and 92.4 % of the copies are found (cut to half:
+  over 99 %, to a third: 90 to 95 %). Pictures with words or stickers put on them are mostly
+  not found.
 - `halden ai bench`: measures how fast ONNX model files load and run on this machine (made-up
   inputs of the right size), how much memory they need, and how long a search over many stored
   vectors takes; `--ort-format` measures a model saved once in ONNX Runtime's own format and run

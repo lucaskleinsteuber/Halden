@@ -323,7 +323,7 @@ impl Runner {
                         {
                             found.region_vector = Some(embed(&looks::crop(&rgb, look.rect), with)?);
                         }
-                        found.gray = Some(looks::matching_picture(&rgb));
+                        found.gray = Some(crate::library::duplicates::look::matching_picture(&rgb));
                         found.look = Some(look);
                     }
                     Ok(found)
