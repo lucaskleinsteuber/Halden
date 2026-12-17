@@ -1953,17 +1953,15 @@ final class HaldenUITests: XCTestCase {
         // may come before it, so search again a few times.
         let found = app.collectionViews["library-grid"].cells[id]
         for _ in 0..<4 where !found.exists {
+            // Cleared with the field's own button: deleting from where a tap puts the cursor
+            // leaves the rest of the old words behind.
             field.tap()
-            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 24))
+            let clear = field.buttons.firstMatch
+            if clear.exists { clear.tap() }
             field.typeText("lighthouse\n")
             _ = found.waitForExistence(timeout: 15)
         }
-        // It fails on the CI only: say what the screen shows instead.
-        XCTAssertTrue(
-            found.exists,
-            "the title finds the photo; looking for \(id), field: \(String(describing: field.value)), cells: "
-                + "\(app.cells.allElementsBoundByIndex.prefix(12).map { "\($0.identifier) \($0.label)" }), texts: "
-                + "\(app.staticTexts.allElementsBoundByIndex.prefix(20).map(\.label))")
+        XCTAssertTrue(found.exists, "the title finds the photo, searched for \(String(describing: field.value))")
         found.tap()
         XCTAssertTrue(app.buttons["info"].waitForExistence(timeout: 10), "it opens")
     }
