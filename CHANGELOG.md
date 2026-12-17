@@ -47,6 +47,11 @@ part of the first versions.
   the copies, Merge and Not Duplicates; a tap compares them full screen and keeps another one.
   Merge All asks first. A series opens with the best photo chosen ("Keep 1, Delete 7"). Deleted
   copies leave Apple Photos too, with one question from iOS.
+- The server searches all photos for duplicates once a day (setting
+  `library.duplicate_scan_time`, 03:00; `halden duplicates scan` starts it at once) and
+  compares only pairs it has not compared before. Nothing is merged without you. Groups where
+  one photo is cut out of another are marked "Cropped", suggest the whole picture, and are left
+  out of "Merge All".
 - Duplicates on the server, found by the picture alone, never by file names or dates: a copy a
   messenger sent (smaller, compressed again, brighter or darker, without its camera data, with
   another date), a part cut out of a photo (down to about a third of it), a straightened or

@@ -725,11 +725,17 @@ are two shots and never duplicates (they may be a series). Photos of one burst a
 What is found stays on the server, per account, and goes when a photo is deleted for good.
 Photos in the trash and hidden ones are left out of both lists.
 
+Once a day (setting `library.duplicate_scan_time`, "03:00" by the server's clock, empty: never)
+or with `halden duplicates scan`, every photo is searched for copies again; pairs compared
+before are not compared again. Nothing is ever merged without `POST /duplicates/merge`; apps
+leave groups with `cropped` out of "Merge All".
+
 - `GET /duplicates?kind=duplicate|similar` (default `duplicate`): `{"groups": [{"id": "<its
-  smallest photo id>", "keep": ["<the photo suggested to keep>"], "photos": [{"id", "width",
+  smallest photo id>", "keep": ["<the photo suggested to keep>"], "cropped": <one photo is a part of another>, "photos": [{"id", "width",
   "height", "bytes", "format": "HEIC" | "JPEG" | "PNG" | ..., "origin": "camera" | "screenshot"
   | "copy", "takes": [...], "quality": <series only>}]}]}`, newest first. Duplicates list the
-  photo suggested first, then the others, best file first: the camera's own file, not a
+  photo suggested first, then the others, best file first: the whole picture before a part cut
+  out of it, the camera's own file, not a
   screenshot, more pixels, a better format, more bytes per pixel, edited, uploaded earlier.
   A series lists its photos in time order and suggests the best one (sharp where the faces are,
   well exposed, faces found). `takes` says what that photo would take from the others if it were
