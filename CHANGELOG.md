@@ -6,7 +6,7 @@ The server and the iPhone app have version numbers of their own (semantic versio
 from 0.1.0 on 25.11.2026; a heading names the versions released that day. Everything before is
 part of the first versions.
 
-## Unreleased (round 6)
+## 17.12.2026 – Server 0.4.0, App 0.5.0
 
 ### Added
 
