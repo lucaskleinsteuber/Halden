@@ -18,6 +18,13 @@ public struct AppSettings: Codable, Sendable, Equatable {
     }
 
     /// What happens to a place measured less precisely than `locationAccuracyLimit`.
+    /// When this iPhone reads the text in photos, for search.
+    public enum TextReading: String, Codable, Sendable, CaseIterable {
+        case off
+        case charging
+        case open
+    }
+
     /// Which copy of a video plays when it isn't on this iPhone.
     public enum VideoCopy: String, Codable, Sendable, CaseIterable {
         /// The small copy on cellular and away from home, the original at home.
@@ -149,6 +156,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
     public var lockHidden = true
     /// Which copy of a video plays from the server.
     public var videoCopy = VideoCopy.automatic
+    public var textReading = TextReading.charging
     /// This iPhone makes the small copies of its videos (else the server does).
     public var makeSmallCopies = true
 
@@ -193,7 +201,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
             preserveExposure,
             keptExposureBias,
             preserveLivePhoto, preserveResolution, preserveMacro
-        case keepManualSettings, keptManual, tripKilometres, lockHidden, videoCopy, makeSmallCopies
+        case keepManualSettings, keptManual, tripKilometres, lockHidden, videoCopy, makeSmallCopies, textReading
         case locationAccuracyLimit, inaccurateLocation
         case locateScreenshots, screenshotPlaceMaxMinutes, locateScreenRecordings
         case importFromPhotos, saveToPhotos, syncDeletionsWithPhotos, syncFavoritesWithPhotos
@@ -274,6 +282,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         read(.tripKilometres, into: &settings.tripKilometres)
         read(.lockHidden, into: &settings.lockHidden)
         read(.videoCopy, into: &settings.videoCopy)
+        read(.textReading, into: &settings.textReading)
         read(.makeSmallCopies, into: &settings.makeSmallCopies)
         read(.locationAccuracyLimit, into: &settings.locationAccuracyLimit)
         read(.inaccurateLocation, into: &settings.inaccurateLocation)

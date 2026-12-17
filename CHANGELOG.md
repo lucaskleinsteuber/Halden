@@ -42,6 +42,10 @@ part of the first versions.
   found by its text shows the line that matched. Without the server it says so. How far the
   server is shows in Search and in Settings › Photo Editing Models ("12,400 of 20,000 photos
   searchable · about 3 hours left").
+- The iPhone reads the text in photos itself, with Apple's own reader, and sends only the text
+  to the server, which searches it (Settings › Read text in photos: while charging, while
+  Halden is open, or off; the line under it shows how many it read and how long each took).
+  The server still reads photos no iPhone has read.
 - Duplicates and Similar Photos in the app (Albums › Utilities, shown when the server found
   some). Each duplicate group shows its files with size and origin, what the kept one takes from
   the copies, Merge and Not Duplicates; a tap compares them full screen and keeps another one.

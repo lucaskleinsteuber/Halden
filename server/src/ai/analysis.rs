@@ -429,7 +429,8 @@ impl Runner {
             let id = read.id();
             sqlx::query(
                 "UPDATE assets SET text_model = NULL WHERE text_model IS NOT NULL \
-                 AND text_model != ?1 AND text_model != ?1 || ':unreadable'",
+                 AND text_model != ?1 AND text_model != ?1 || ':unreadable' \
+                 AND text_model NOT LIKE 'device:%'",
             )
             .bind(id)
             .execute(db.write())
@@ -720,7 +721,8 @@ pub async fn progress(
     let row = sqlx::query(
         "SELECT count(*), \
                 coalesce(sum(search_model = ?2 OR search_model = ?2 || ':unreadable'), 0), \
-                coalesce(sum(text_model = ?3 OR text_model = ?3 || ':unreadable'), 0) \
+                coalesce(sum(text_model = ?3 OR text_model = ?3 || ':unreadable' \
+                             OR text_model LIKE 'device:%'), 0) \
          FROM assets WHERE user_id = ?1 AND deleted_at IS NULL AND kind IN ('photo', 'video')",
     )
     .bind(user_id)

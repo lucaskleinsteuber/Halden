@@ -5,6 +5,7 @@ mod ai;
 mod albums;
 mod assets;
 mod auth;
+mod device_text;
 mod devices;
 mod duplicates;
 mod error;
@@ -240,6 +241,8 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/assets/location", post(library::set_location))
         .route("/api/v1/assets/hidden", post(library::set_hidden))
         .route("/api/v1/assets/favorite", post(library::set_favorite))
+        .route("/api/v1/text/waiting", get(device_text::waiting))
+        .route("/api/v1/assets/{id}/text", put(device_text::put))
         .route("/api/v1/search", post(search::search))
         .route("/api/v1/search/status", get(search::status))
         .route("/api/v1/duplicates", get(duplicates::list))

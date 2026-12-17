@@ -768,6 +768,12 @@ struct EndToEndTests {
         // The status of what the server can do: nothing installed in the test server.
         #expect(try await client.modelOverview().tasks.allSatisfy { $0.modelName == nil })
 
+        // Text read on the device: the photo leaves the server's list once it is sent.
+        let line = PhotoTextLine(
+            text: "Harbour", score: 0.9, corners: [[0, 0], [1, 0], [1, 0.1], [0, 0.1]])
+        try await client.putText(id, reader: "apple-vision-3", lines: [line])
+        #expect(try await client.textWaiting(limit: 10).assets.isEmpty)
+
         let other = try HaldenDatabase()
         try other.save(
             server: StoredServer(serverId: connection.serverId, connection: connection, syncSince: 0, backup: nil))

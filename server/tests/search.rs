@@ -387,3 +387,57 @@ async fn without_a_search_model_text_and_filters_still_work() {
     );
     api.stop().await;
 }
+
+#[tokio::test]
+async fn text_read_on_a_device_is_searched_and_replaces_the_servers() {
+    let api = Api::start_with(|config| config.ai.fake_models = true).await;
+    api.add_user("lucas", LUCAS_PASSWORD, Role::Owner).await;
+    api.add_user("anna", ANNA_PASSWORD, Role::Member).await;
+    let lucas = api.token("lucas", LUCAS_PASSWORD, iphone()).await;
+    let anna = api.token("anna", ANNA_PASSWORD, iphone()).await;
+    let sign = photo(
+        &api,
+        &lucas,
+        &png_with_text("OLD WORDS"),
+        "image/png",
+        json!({}),
+    )
+    .await;
+    wait_until_searchable(&api, &lucas).await;
+
+    let waiting = api.get("/api/v1/text/waiting", &lucas).await.body;
+    assert_eq!(waiting["enabled"], true);
+    assert_eq!(waiting["assets"], json!([sign]));
+    assert_eq!(waiting["remaining"], 1);
+
+    let path = format!("/api/v1/assets/{sign}/text");
+    let line = json!({ "text": "Bakery opens at seven", "score": 0.9,
+        "corners": [[0.1, 0.1], [0.9, 0.1], [0.9, 0.2], [0.1, 0.2]] });
+    let body = json!({ "reader": "apple-vision-3", "lines": [line] });
+    let other = api
+        .call(Method::PUT, &path, Some(&anna), Some(body.clone()))
+        .await;
+    assert_eq!(other.status, 404, "another account's photo");
+    let bad = json!({ "reader": "no good/", "lines": [] });
+    let refused = api.call(Method::PUT, &path, Some(&lucas), Some(bad)).await;
+    assert_eq!(refused.status, 422, "{:?}", refused.body);
+    let kept = api.call(Method::PUT, &path, Some(&lucas), Some(body)).await;
+    assert_eq!(kept.status, 204, "{:?}", kept.body);
+
+    assert_eq!(
+        search(&api, &lucas, json!({ "q": "\"bakery\"" })).await,
+        std::slice::from_ref(&sign)
+    );
+    assert!(
+        search(&api, &lucas, json!({ "q": "\"old words\"" }))
+            .await
+            .is_empty()
+    );
+    assert_eq!(
+        api.get("/api/v1/text/waiting", &lucas).await.body["remaining"],
+        0
+    );
+    let status = wait_until_searchable(&api, &lucas).await;
+    assert_eq!(status["textDone"], 1);
+    api.stop().await;
+}

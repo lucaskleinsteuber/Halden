@@ -654,6 +654,20 @@ the original never changes.
 Which model a task uses is a setting (`ai.faces_model`, `ai.search_model`, `ai.text_model`;
 empty: the suggested one), as is `ai.enabled`.
 
+## Text read on a device
+
+A device may read the text in photos itself (the iPhone does, with Apple's own reader); what it
+sends is searched like text the server read, replaces that, and the server never reads the
+photo again.
+
+- `GET /text/waiting?limit=` (1 to 500, default 100): `{"enabled", "assets": [ids],
+  "remaining"}`: the account's photos and videos with a preview that no device has read yet,
+  newest first. `enabled` is false when text search is off.
+- `PUT /assets/{id}/text` `{"reader": "apple-vision-3", "lines": [{"text", "score" (0 to 1),
+  "corners": [[x, y] × 4]}]}`: corners are fractions of the upright photo (top left, top right,
+  bottom right, bottom left); at most 400 lines of 500 letters; no lines: no text. `204`; `404`
+  for another account's photo, `422` when malformed.
+
 ## People
 
 Faces the server found (see `docs/AI_EDITING.md`), grouped by person. A face:

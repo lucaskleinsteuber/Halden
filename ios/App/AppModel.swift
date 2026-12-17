@@ -536,9 +536,49 @@ final class AppModel {
                     }
                 } catch {}
                 self?.reachable = reachable
+                // A few photos' text, then uploads and the sync get their turn again.
+                if reachable, await self?.readPhotoText(client) == true { continue }
                 try? await Task.sleep(for: .seconds(30))
             }
         }
+    }
+
+    // MARK: Text in photos
+
+    /// What this iPhone has read so far, to see what it costs.
+    private(set) var textRead = UserDefaults.standard.integer(forKey: "textRead")
+    private(set) var textSeconds = UserDefaults.standard.double(forKey: "textSeconds")
+    private(set) var textRemaining = 0
+
+    /// Whether the setting and the iPhone's state allow reading now.
+    private func mayReadText() -> Bool {
+        guard settings.textReading != .off, !ProcessInfo.processInfo.isLowPowerModeEnabled,
+            ProcessInfo.processInfo.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue
+        else { return false }
+        if settings.textReading == .open { return true }
+        UIDevice.current.isBatteryMonitoringEnabled = true
+        let state = UIDevice.current.batteryState
+        return state == .charging || state == .full
+    }
+
+    /// Reads the text of a few photos for the server. True when it did (there may be more).
+    @discardableResult
+    func readPhotoText(_ client: APIClient) async -> Bool {
+        guard mayReadText() else { return false }
+        let reader = PhotoTextReader(database: database, files: files, client: client)
+        // Previews of photos that aren't here are fetched, but not over the mobile network.
+        let fetch = !network.expensive && !network.constrained
+        // An older server doesn't know the list: nothing to do then.
+        let round = try? await reader.round(limit: 10, fetch: fetch) { [weak self] in
+            await self?.mayReadText() ?? false
+        }
+        guard let round else { return false }
+        textRemaining = round.remaining
+        textRead += round.read
+        textSeconds += round.seconds
+        UserDefaults.standard.set(textRead, forKey: "textRead")
+        UserDefaults.standard.set(textSeconds, forKey: "textSeconds")
+        return round.read > 0
     }
 
     // MARK: Account and server
@@ -1244,7 +1284,10 @@ final class AppModel {
             _ = try? await Syncer(database: database, client: client).run()
         }
         await background.handOver(client: client, permit: uploadPermit, settings: settings)
-        if (try? database.pendingUploads().isEmpty) == false { AppDelegate.scheduleProcessing() }
+        while !Task.isCancelled, await readPhotoText(client) {}
+        if (try? database.pendingUploads().isEmpty) == false || textRemaining > 0 {
+            AppDelegate.scheduleProcessing()
+        }
     }
 
     private func showUploadActivity(leaving: Bool = false) {
