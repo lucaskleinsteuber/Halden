@@ -1958,7 +1958,12 @@ final class HaldenUITests: XCTestCase {
             field.typeText("lighthouse\n")
             _ = found.waitForExistence(timeout: 15)
         }
-        XCTAssertTrue(found.exists, "the title finds the photo")
+        // It fails on the CI only: say what the screen shows instead.
+        XCTAssertTrue(
+            found.exists,
+            "the title finds the photo; looking for \(id), field: \(String(describing: field.value)), cells: "
+                + "\(app.cells.allElementsBoundByIndex.prefix(12).map { "\($0.identifier) \($0.label)" }), texts: "
+                + "\(app.staticTexts.allElementsBoundByIndex.prefix(20).map(\.label))")
         found.tap()
         XCTAssertTrue(app.buttons["info"].waitForExistence(timeout: 10), "it opens")
     }
