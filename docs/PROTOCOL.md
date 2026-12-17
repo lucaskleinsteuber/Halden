@@ -668,6 +668,19 @@ photo again.
   bottom right, bottom left); at most 400 lines of 500 letters; no lines: no text. `204`; `404`
   for another account's photo, `422` when malformed.
 
+## Faces found on a device
+
+A device may look for faces itself, with the same models and steps as the server (the iPhone
+does), so the descriptions can be compared and people keep their names.
+
+- `GET /faces/waiting?limit=` (1 to 500, default 100): `{"enabled", "model": "yunet-sface",
+  "assets": [ids], "remaining"}`: the account's photos with a preview that nobody has looked at
+  yet, newest first. `enabled` is false when face finding is off.
+- `PUT /assets/{id}/faces` `{"model": "yunet-sface", "faces": [{"x", "y", "width", "height",
+  "score", "embedding": [128 numbers]}]}`: positions are fractions of the upright photo; at most
+  200 faces; no faces: looked at, none found. `204` (a photo already looked at stays as it is);
+  `404` for another account's photo, `422` when malformed.
+
 ## People
 
 Faces the server found (see `docs/AI_EDITING.md`), grouped by person. A face:

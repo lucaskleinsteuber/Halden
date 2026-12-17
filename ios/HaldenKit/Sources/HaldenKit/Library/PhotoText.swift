@@ -65,7 +65,46 @@ public enum PhotoText {
     }
 }
 
+/// A face found in a photo on this device: positions are fractions of the upright photo.
+public struct FoundFace: Codable, Sendable, Equatable {
+    public var x: Float
+    public var y: Float
+    public var width: Float
+    public var height: Float
+    public var score: Float
+    public var embedding: [Float]
+
+    public init(x: Float, y: Float, width: Float, height: Float, score: Float, embedding: [Float]) {
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+        self.score = score
+        self.embedding = embedding
+    }
+}
+
+/// The photos the server wants looked at for faces, and with which model.
+public struct FacesWaiting: Codable, Sendable, Equatable {
+    public var enabled: Bool
+    public var model: String
+    public var assets: [String]
+    public var remaining: Int
+}
+
 extension APIClient {
+    public func facesWaiting(limit: Int) async throws -> FacesWaiting {
+        try await get("faces/waiting", query: [URLQueryItem(name: "limit", value: String(limit))])
+    }
+
+    public func putFaces(_ asset: String, model: String, faces: [FoundFace]) async throws {
+        struct Body: Encodable {
+            var model: String
+            var faces: [FoundFace]
+        }
+        try await perform("PUT", "assets/\(asset)/faces", json: Body(model: model, faces: faces))
+    }
+
     public func textWaiting(limit: Int) async throws -> TextWaiting {
         try await get("text/waiting", query: [URLQueryItem(name: "limit", value: String(limit))])
     }
@@ -87,6 +126,12 @@ extension APIClient {
 /// Reads a few of the waiting photos at a time.
 public struct PhotoTextReader: Sendable {
     public struct Round: Sendable, Equatable {
+        public init(read: Int = 0, seconds: Double = 0, remaining: Int = 0) {
+            self.read = read
+            self.seconds = seconds
+            self.remaining = remaining
+        }
+
         public var read = 0
         /// Time spent reading (without fetching pictures or sending).
         public var seconds = 0.0
@@ -115,7 +160,9 @@ public struct PhotoTextReader: Sendable {
         guard waiting.enabled else { return Round() }
         for id in waiting.assets where round.read < limit {
             guard await mayContinue(), !Task.isCancelled else { break }
-            guard let image = await picture(id, fetch: fetch) else { continue }
+            guard let image = await DevicePictures(database: database, files: files, client: client)
+                .picture(id, fetch: fetch)
+            else { continue }
             let started = Date()
             let found = try await Task.detached(priority: .utility) { try PhotoText.read(image) }.value
             round.seconds += Date().timeIntervalSince(started)
@@ -130,8 +177,22 @@ public struct PhotoTextReader: Sendable {
         }
         return round
     }
+}
 
-    private func picture(_ id: String, fetch: Bool) async -> CGImage? {
+/// The picture of a photo to look at on this device: the original if it is here, else the
+/// server's preview (only when `fetch` allows downloading it).
+public struct DevicePictures: Sendable {
+    let database: HaldenDatabase
+    let files: FileLocations
+    let client: APIClient
+
+    public init(database: HaldenDatabase, files: FileLocations, client: APIClient) {
+        self.database = database
+        self.files = files
+        self.client = client
+    }
+
+    public func picture(_ id: String, fetch: Bool) async -> CGImage? {
         if let asset = try? database.asset(id.lowercased()), asset.kind == "photo", let name = asset.localFile,
             let image = PhotoText.picture(CGImageSourceCreateWithURL(files.original(name) as CFURL, nil))
         {

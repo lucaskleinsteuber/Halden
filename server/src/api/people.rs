@@ -10,7 +10,13 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{ApiError, ApiJson, ApiQuery, AppState, Auth, library::present};
-use crate::library::people::{self, MAX_NAME};
+use crate::{
+    ai::faces::Face,
+    library::people::{self, MAX_NAME},
+};
+
+/// The face model devices use (the server's built-in one).
+const FACE_MODEL: &str = "yunet-sface";
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -108,6 +114,104 @@ pub async fn merge(
     } else {
         Err(ApiError::not_found())
     }
+}
+
+/// `GET /faces/waiting?limit=`: photos a device may look at for faces.
+pub async fn waiting(
+    State(state): State<AppState>,
+    auth: Auth,
+    ApiQuery(query): ApiQuery<WaitingQuery>,
+) -> Result<Json<Value>, ApiError> {
+    let ai = &state.config().ai;
+    let enabled = ai.enabled && ai.faces;
+    let (assets, remaining) = if enabled {
+        let limit = query.limit.unwrap_or(100).clamp(1, 500);
+        people::waiting_for_device(state.db(), &auth.user.id, limit).await?
+    } else {
+        (Vec::new(), 0)
+    };
+    Ok(Json(json!({
+        "enabled": enabled, "model": FACE_MODEL, "assets": assets, "remaining": remaining
+    })))
+}
+
+#[derive(Deserialize)]
+pub struct WaitingQuery {
+    limit: Option<i64>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FoundFace {
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    score: f32,
+    /// 128 numbers, what the face looks like.
+    embedding: Vec<f32>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Found {
+    /// The model that found them; the numbers of different models can't be compared.
+    model: String,
+    faces: Vec<FoundFace>,
+}
+
+/// `PUT /assets/{id}/faces`: what a device found in a photo.
+pub async fn found(
+    State(state): State<AppState>,
+    auth: Auth,
+    Path(id): Path<String>,
+    ApiJson(body): ApiJson<Found>,
+) -> Result<StatusCode, ApiError> {
+    let fraction = |v: f32| (0.0..=1.0).contains(&v);
+    let fine = body.model == FACE_MODEL
+        && body.faces.len() <= 200
+        && body.faces.iter().all(|f| {
+            [f.x, f.y, f.width, f.height, f.score]
+                .into_iter()
+                .all(fraction)
+                && f.embedding.len() == 128
+                && f.embedding.iter().all(|v| v.is_finite())
+        });
+    if !fine {
+        return Err(ApiError::validation("Not the faces of a photo."));
+    }
+    let faces: Vec<Face> = body
+        .faces
+        .into_iter()
+        .map(|f| {
+            let norm = f.embedding.iter().map(|v| v * v).sum::<f32>().sqrt();
+            Face {
+                x: f.x,
+                y: f.y,
+                width: f.width,
+                height: f.height,
+                score: f.score,
+                landmarks: [(0.0, 0.0); 5],
+                embedding: f
+                    .embedding
+                    .iter()
+                    .map(|v| v / norm.max(f32::EPSILON))
+                    .collect(),
+            }
+        })
+        .collect();
+    if !people::store_from_device(
+        state.db(),
+        &auth.user.id,
+        &id.to_lowercase(),
+        FACE_MODEL,
+        &faces,
+    )
+    .await?
+    {
+        return Err(ApiError::not_found());
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// `GET /assets/{id}/faces`.

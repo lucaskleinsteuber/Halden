@@ -441,3 +441,50 @@ async fn text_read_on_a_device_is_searched_and_replaces_the_servers() {
     assert_eq!(status["textDone"], 1);
     api.stop().await;
 }
+
+/// Faces a device found are grouped into people like the server's own, once.
+#[tokio::test]
+async fn faces_found_on_a_device_become_people() {
+    let api = Api::start_with(|config| config.ai.fake_models = true).await;
+    api.add_user("lucas", LUCAS_PASSWORD, Role::Owner).await;
+    api.add_user("anna", ANNA_PASSWORD, Role::Member).await;
+    let lucas = api.token("lucas", LUCAS_PASSWORD, iphone()).await;
+    let anna = api.token("anna", ANNA_PASSWORD, iphone()).await;
+    let first = photo(&api, &lucas, &jpeg([200, 0, 0]), "image/jpeg", json!({})).await;
+    let second = photo(&api, &lucas, &jpeg([0, 200, 0]), "image/jpeg", json!({})).await;
+    wait_until_searchable(&api, &lucas).await;
+    let waiting = api.get("/api/v1/faces/waiting", &lucas).await.body;
+    assert_eq!(waiting["remaining"], 2, "{waiting}");
+    assert_eq!(waiting["model"], "yunet-sface");
+
+    let mut embedding = vec![0.0; 128];
+    embedding[0] = 1.0;
+    let body = json!({ "model": "yunet-sface", "faces": [
+        { "x": 0.1, "y": 0.1, "width": 0.3, "height": 0.4, "score": 0.9, "embedding": embedding }
+    ] });
+    let path = |id: &str| format!("/api/v1/assets/{id}/faces");
+    let other = api
+        .call(Method::PUT, &path(&first), Some(&anna), Some(body.clone()))
+        .await;
+    assert_eq!(other.status, 404, "another account's photo");
+    let bad = json!({ "model": "something-else", "faces": [] });
+    let refused = api
+        .call(Method::PUT, &path(&first), Some(&lucas), Some(bad))
+        .await;
+    assert_eq!(refused.status, 422, "{:?}", refused.body);
+    // Sent twice for the first photo: the second time changes nothing.
+    for id in [&first, &first, &second] {
+        let kept = api
+            .call(Method::PUT, &path(id), Some(&lucas), Some(body.clone()))
+            .await;
+        assert_eq!(kept.status, 204, "{:?}", kept.body);
+    }
+    let people = api.get("/api/v1/people", &lucas).await.body;
+    assert_eq!(people["people"].as_array().unwrap().len(), 1, "{people}");
+    assert_eq!(people["people"][0]["photoCount"], 2);
+    assert_eq!(
+        api.get("/api/v1/faces/waiting", &lucas).await.body["remaining"],
+        0
+    );
+    api.stop().await;
+}

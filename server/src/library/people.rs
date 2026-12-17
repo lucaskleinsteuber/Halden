@@ -210,6 +210,62 @@ pub async fn waiting(db: &Db, limit: i64) -> Result<Vec<(String, String)>, sqlx:
     .await
 }
 
+/// The account's photos nobody has looked at for faces yet (newest first, at most `limit`),
+/// for one of its devices to do, and how many there are in all.
+pub async fn waiting_for_device(
+    db: &Db,
+    user_id: &str,
+    limit: i64,
+) -> Result<(Vec<String>, i64), sqlx::Error> {
+    macro_rules! waiting {
+        () => {
+            "FROM assets a WHERE a.user_id = ?1 AND a.kind = 'photo' AND a.faces_model IS NULL \
+             AND a.deleted_at IS NULL AND a.trashed_at IS NULL AND EXISTS \
+             (SELECT 1 FROM asset_files f WHERE f.asset_id = a.id AND f.role = 'preview')"
+        };
+    }
+    let ids: Vec<(String,)> = sqlx::query_as(concat!(
+        "SELECT a.id ",
+        waiting!(),
+        " ORDER BY a.taken_at DESC, a.id LIMIT ?2"
+    ))
+    .bind(user_id)
+    .bind(limit)
+    .fetch_all(db.read())
+    .await?;
+    let (remaining,): (i64,) = sqlx::query_as(concat!("SELECT count(*) ", waiting!()))
+        .bind(user_id)
+        .fetch_one(db.read())
+        .await?;
+    Ok((ids.into_iter().map(|(id,)| id).collect(), remaining))
+}
+
+/// Keeps the faces a device found in a photo and groups them, unless the photo was looked at
+/// already. `false`: the account has no such photo.
+pub async fn store_from_device(
+    db: &Db,
+    user_id: &str,
+    asset_id: &str,
+    model: &str,
+    faces: &[Face],
+) -> Result<bool, sqlx::Error> {
+    let found: Option<(Option<String>,)> = sqlx::query_as(
+        "SELECT faces_model FROM assets WHERE id = ? AND user_id = ? AND deleted_at IS NULL",
+    )
+    .bind(asset_id)
+    .bind(user_id)
+    .fetch_optional(db.read())
+    .await?;
+    let Some((done,)) = found else {
+        return Ok(false);
+    };
+    if done.is_none() {
+        let mut known = Known::load(db, user_id).await?;
+        store_faces(db, &mut known, user_id, asset_id, model, faces).await?;
+    }
+    Ok(true)
+}
+
 /// Marks a photo as looked at without faces (it could not be read).
 pub async fn skip(db: &Db, asset_id: &str, model: &str) -> Result<(), sqlx::Error> {
     sqlx::query("UPDATE assets SET faces_model = ? WHERE id = ?")

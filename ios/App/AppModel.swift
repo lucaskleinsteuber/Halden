@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 import GRDB
+import HaldenFaces
 import HaldenKit
 import LockedCameraCapture
 import Observation
@@ -537,7 +538,7 @@ final class AppModel {
                 } catch {}
                 self?.reachable = reachable
                 // A few photos' text, then uploads and the sync get their turn again.
-                if reachable, await self?.readPhotoText(client) == true { continue }
+                if reachable, await self?.readPhotos(client) == true { continue }
                 try? await Task.sleep(for: .seconds(30))
             }
         }
@@ -555,7 +556,10 @@ final class AppModel {
         guard settings.textReading != .off, !ProcessInfo.processInfo.isLowPowerModeEnabled,
             ProcessInfo.processInfo.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue
         else { return false }
-        if settings.textReading == .open { return true }
+        // A test run that brought the models along: the simulator has no charger.
+        if settings.textReading == .open || ProcessInfo.processInfo.environment["HALDEN_TEST_MODELS"] != nil {
+            return true
+        }
         UIDevice.current.isBatteryMonitoringEnabled = true
         let state = UIDevice.current.batteryState
         return state == .charging || state == .full
@@ -578,6 +582,49 @@ final class AppModel {
         textSeconds += round.seconds
         UserDefaults.standard.set(textRead, forKey: "textRead")
         UserDefaults.standard.set(textSeconds, forKey: "textSeconds")
+        return round.read > 0
+    }
+
+    /// The face models, loaded while there are photos to look at.
+    private var faceFinder: FaceFinder?
+    private(set) var facesRead = UserDefaults.standard.integer(forKey: "facesRead")
+    private(set) var facesSeconds = UserDefaults.standard.double(forKey: "facesSeconds")
+    private(set) var facesRemaining = 0
+
+    /// A few photos' text and faces. True when it did something (there may be more).
+    func readPhotos(_ client: APIClient) async -> Bool {
+        let text = await readPhotoText(client)
+        let faces = await findFaces(client)
+        return text || faces
+    }
+
+    private func findFaces(_ client: APIClient) async -> Bool {
+        guard mayReadText(), let waiting = try? await client.facesWaiting(limit: 500), waiting.enabled,
+            waiting.model == FaceFinder.model, !waiting.assets.isEmpty
+        else {
+            faceFinder = nil
+            facesRemaining = 0
+            return false
+        }
+        facesRemaining = waiting.remaining
+        let fetch = !network.expensive && !network.constrained
+        // Test runs never download the models.
+        let download = fetch && !ProcessInfo.processInfo.arguments.contains("-ui-testing")
+        if faceFinder == nil { faceFinder = try? await FaceModels.finder(fetch: download) }
+        guard let faceFinder else { return false }
+        let reader = PeopleReader(
+            pictures: DevicePictures(database: database, files: files, client: client), client: client)
+        let round = try? await reader.round(
+            limit: 10, fetch: fetch, finder: faceFinder, waiting: waiting
+        ) { [weak self] in
+            await self?.mayReadText() ?? false
+        }
+        guard let round else { return false }
+        facesRemaining = round.remaining
+        facesRead += round.read
+        facesSeconds += round.seconds
+        UserDefaults.standard.set(facesRead, forKey: "facesRead")
+        UserDefaults.standard.set(facesSeconds, forKey: "facesSeconds")
         return round.read > 0
     }
 
@@ -1284,8 +1331,8 @@ final class AppModel {
             _ = try? await Syncer(database: database, client: client).run()
         }
         await background.handOver(client: client, permit: uploadPermit, settings: settings)
-        while !Task.isCancelled, await readPhotoText(client) {}
-        if (try? database.pendingUploads().isEmpty) == false || textRemaining > 0 {
+        while !Task.isCancelled, await readPhotos(client) {}
+        if (try? database.pendingUploads().isEmpty) == false || textRemaining + facesRemaining > 0 {
             AppDelegate.scheduleProcessing()
         }
     }

@@ -46,6 +46,12 @@ part of the first versions.
   to the server, which searches it (Settings › Read text in photos: while charging, while
   Halden is open, or off; the line under it shows how many it read and how long each took).
   The server still reads photos no iPhone has read.
+- The iPhone finds the faces in photos itself, with the same two models and steps as the server
+  (on 14 test photos all 66 faces matched, nearly all with almost the same numbers), so people
+  keep their names. It downloads the models once (39 MB, not over the mobile network) and
+  follows the same setting, now "Read text and faces". The server still looks at photos no
+  iPhone got to first. For this the app includes ONNX Runtime from Microsoft
+  (`ios/fetch-onnxruntime.sh` fetches it before building).
 - Duplicates and Similar Photos in the app (Albums › Utilities, shown when the server found
   some). Each duplicate group shows its files with size and origin, what the kept one takes from
   the copies, Merge and Not Duplicates; a tap compares them full screen and keeps another one.

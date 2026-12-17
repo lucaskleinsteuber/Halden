@@ -198,11 +198,20 @@ struct ServerAccountSettings: View {
 struct UploadSettings: View {
     @Environment(AppModel.self) private var app
 
-    /// What the text reader has done here, so its cost can be judged.
+    /// What this iPhone has looked at, so its cost can be judged.
     private var textReadingNote: String {
-        guard app.textRead > 0 else { return "This iPhone reads it, so you can search for it." }
-        let each = (app.textSeconds / Double(app.textRead)).formatted(.number.precision(.fractionLength(1...2)))
-        return "\(app.textRead) photos read here, \(each) s each; \(app.textRemaining) to go."
+        func line(_ count: Int, _ seconds: Double, _ remaining: Int, _ what: String) -> String? {
+            guard count > 0 else { return nil }
+            let each = (seconds / Double(count)).formatted(.number.precision(.fractionLength(1...2)))
+            return "\(what): \(count) photos, \(each) s each; \(remaining) to go."
+        }
+        let lines = [
+            line(app.textRead, app.textSeconds, app.textRemaining, "Text"),
+            line(app.facesRead, app.facesSeconds, app.facesRemaining, "Faces"),
+        ].compactMap { $0 }
+        return lines.isEmpty
+            ? "This iPhone finds them, so you can search for text and see people."
+            : lines.joined(separator: "\n")
     }
 
     var body: some View {
@@ -227,7 +236,7 @@ struct UploadSettings: View {
                     Text("While charging").tag(AppSettings.TextReading.charging)
                     Text("While open").tag(AppSettings.TextReading.open)
                 } label: {
-                    Explained("Read text in photos", textReadingNote)
+                    Explained("Read text and faces", textReadingNote)
                 }
                 .accessibilityIdentifier("text-reading")
                 Toggle(isOn: app.setting(\.makeSmallCopies)) {

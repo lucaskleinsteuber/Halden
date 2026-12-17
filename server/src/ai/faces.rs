@@ -531,6 +531,26 @@ mod tests {
             for face in &found {
                 assert!((face.embedding.iter().map(|v| v * v).sum::<f32>() - 1.0).abs() < 1e-3);
             }
+            // With HALDEN_TEST_FACES_OUT: the photo with red boxes, to look at, and the numbers,
+            // for the iPhone's test to compare with.
+            if let Some(out) = std::env::var_os("HALDEN_TEST_FACES_OUT") {
+                let numbers: Vec<_> = found
+                    .iter()
+                    .map(|f| {
+                        serde_json::json!({
+                            "x": f.x, "y": f.y, "width": f.width, "height": f.height,
+                            "embedding": f.embedding,
+                        })
+                    })
+                    .collect();
+                let mut name = path.file_name().unwrap().to_owned();
+                name.push(".json");
+                std::fs::write(
+                    std::path::Path::new(&out).join(name),
+                    serde_json::to_vec(&numbers).unwrap(),
+                )
+                .unwrap();
+            }
             // With HALDEN_TEST_FACES_OUT: the photo with red boxes, to look at.
             if let Some(out) = std::env::var_os("HALDEN_TEST_FACES_OUT") {
                 let mut marked = image.clone();

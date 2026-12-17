@@ -15,6 +15,7 @@ the design comes after that. What works today is described below.
 | `ios/LockedCamera` | The camera on a locked iPhone (LockedCameraCapture extension). |
 | `ios/UITests` | The screens in the simulator. |
 | `ios/Icon` | `make_icon.py` makes the app icon (`App/AppIcon.icon`, Icon Composer's layered format) and a flat `preview.svg`. |
+| `ios/HaldenFaces` | Finds faces and tells people apart on the iPhone with the server's two models (YuNet, SFace). Needs ONNX Runtime (MIT, from Microsoft's NuGet package), which `ios/fetch-onnxruntime.sh` fetches into `HaldenFaces/Vendor`; `generate.sh` and `ui-tests.sh` run it. After a fresh clone, run it once before opening the project in Xcode. |
 | `ios/project.yml` | Describes the Xcode project; `ios/generate.sh` (XcodeGen) makes `Halden.xcodeproj` from it. Both are committed. |
 
 ## How it works

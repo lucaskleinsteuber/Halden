@@ -289,7 +289,11 @@ pub fn router(state: AppState) -> Router {
             get(people::photos).patch(people::change),
         )
         .route("/api/v1/people/{id}/merge", post(people::merge))
-        .route("/api/v1/assets/{id}/faces", get(people::faces))
+        .route(
+            "/api/v1/assets/{id}/faces",
+            get(people::faces).put(people::found),
+        )
+        .route("/api/v1/faces/waiting", get(people::waiting))
         .route("/api/v1/faces", post(people::add))
         .route("/api/v1/faces/{id}", put(people::assign))
         .route("/api/v1/ai", get(ai::overview))

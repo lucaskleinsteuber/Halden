@@ -4,6 +4,7 @@
 #   ios/ui-tests.sh -only-testing:HaldenUITests/HaldenUITests/testSigningInWithAPasswordAgainstTheRealServer
 set -euo pipefail
 cd "$(dirname "$0")"
+./fetch-onnxruntime.sh
 server=${HALDEN_SERVER:-$PWD/../server/target/debug/halden}
 [ -x "$server" ] || { echo "Build the server first: cd server && cargo build" >&2; exit 1; }
 work=$(mktemp -d)
