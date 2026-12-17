@@ -24,6 +24,17 @@ import UniformTypeIdentifiers
         #expect(Duplicates.merge(group, keeping: "elsewhere") == MergeGroup(keep: "b", copies: ["a", "c"]))
     }
 
+    /// Groups with a cropped photo are merged one by one, never by "Merge All".
+    @Test func mergeAllLeavesCroppedGroups() throws {
+        let plain = DuplicateGroup(id: "a", keep: ["a"], photos: [])
+        let cut = DuplicateGroup(id: "b", keep: ["b"], photos: [], cropped: true)
+        #expect(Duplicates.mergeableAtOnce([plain, cut]) == [plain])
+        // A server that doesn't tell: nothing is cropped.
+        let old = try JSONDecoder().decode(
+            DuplicateGroup.self, from: Data(#"{"id":"c","keep":["c"],"photos":[]}"#.utf8))
+        #expect(!old.isCropped)
+    }
+
     /// "Merge All" sends at most 500 groups per request, each with its choice.
     @Test func mergeAllGoesInRequestsTheServerTakes() {
         let many = (0..<1_001).map { n in

@@ -54,12 +54,17 @@ public struct DuplicateGroup: Codable, Sendable, Equatable, Hashable, Identifiab
     public var keep: [String]
     /// Duplicates: the one to keep first, then the rest. Series: in time order.
     public var photos: [DuplicatePhoto]
+    /// One photo is a part cut out of another (`nil`: not told, older servers).
+    public var cropped: Bool?
 
-    public init(id: String, keep: [String], photos: [DuplicatePhoto]) {
+    public init(id: String, keep: [String], photos: [DuplicatePhoto], cropped: Bool? = nil) {
         self.id = id
         self.keep = keep
         self.photos = photos
+        self.cropped = cropped
     }
+
+    public var isCropped: Bool { cropped == true }
 
     /// The photo suggested for keeping.
     public var suggested: String { keep.first ?? photos.first?.id ?? id }
@@ -185,6 +190,12 @@ public enum Duplicates {
     public static func merge(_ group: DuplicateGroup, keeping keep: String? = nil) -> MergeGroup {
         let kept = keep.flatMap { group.photo($0)?.id } ?? group.suggested
         return MergeGroup(keep: kept, copies: group.photos.map(\.id).filter { $0 != kept })
+    }
+
+    /// The groups "Merge All" takes: those with a part cut out of a picture are left to be
+    /// looked at one by one.
+    public static func mergeableAtOnce(_ groups: [DuplicateGroup]) -> [DuplicateGroup] {
+        groups.filter { !$0.isCropped }
     }
 
     /// "Merge All": every group with its chosen photo, in requests the server takes.

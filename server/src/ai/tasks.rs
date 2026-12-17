@@ -29,6 +29,9 @@ pub struct Runner {
     pub checked_models: std::sync::Mutex<String>,
     /// Look for duplicates (`[library] find_duplicates`), even without models.
     pub find_duplicates: bool,
+    /// When all photos are searched for copies again each day (`[library]
+    /// duplicate_scan_time`).
+    pub scan_time: String,
     /// Fingerprints and pictures for the duplicate check, in memory while it works.
     pub looks: super::looks::LookCache,
 }
@@ -53,6 +56,17 @@ impl Runner {
                 }
             };
             if faces || searchable {
+                continue;
+            }
+            // Only when nothing new is waiting.
+            let scanned = match self.daily_scan().await {
+                Ok(did) => did,
+                Err(error) => {
+                    tracing::warn!(error = %format!("{error:#}"), "looking for duplicates failed");
+                    false
+                }
+            };
+            if scanned {
                 continue;
             }
             self.search_index.close_idle(CLOSE_MODELS_AFTER * 2);

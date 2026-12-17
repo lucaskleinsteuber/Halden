@@ -192,6 +192,13 @@ pub const KEYS: &[Key] = &[
         "Find photos that show the same picture (smaller copies, screenshots) and similar series.",
     ),
     key(
+        "library.duplicate_scan_time",
+        Text,
+        Owner,
+        "Each day at this time all photos are searched for duplicates once more (\"HH:MM\"; \
+         empty: never). Nothing is merged by itself.",
+    ),
+    key(
         "jobs.workers",
         Number,
         Owner,

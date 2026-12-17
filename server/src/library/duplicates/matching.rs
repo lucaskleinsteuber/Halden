@@ -92,6 +92,9 @@ pub struct Limits {
     pub screen_ssim: f32,
 }
 
+/// Counted up when the comparison changes: pairs found different before are compared again.
+pub const VERSION: i64 = 1;
+
 impl Default for Limits {
     fn default() -> Self {
         Self {

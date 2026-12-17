@@ -90,6 +90,8 @@ pub(crate) struct Facts {
     pub albums: HashSet<String>,
     /// Faces assigned to people by hand.
     pub people: usize,
+    /// A part cut out of another photo of its group.
+    pub cut: bool,
 }
 
 impl Facts {
@@ -254,14 +256,15 @@ pub(crate) async fn facts(
                 created_at: row.get(21),
                 albums: albums.remove(&id).unwrap_or_default(),
                 people: people.get(&id).copied().unwrap_or(0).max(0) as usize,
+                cut: false,
                 id,
             }
         })
         .collect())
 }
 
-/// Which file of a duplicate group is best to keep, best first: the camera's own file, not a
-/// screenshot, more pixels of the picture, a better format, more bytes per pixel, edited, then
+/// Which file of a duplicate group is best to keep, best first: the whole picture before a part
+/// cut out of it, the camera's own file, not a screenshot, more pixels of the picture, a better format, more bytes per pixel, edited, then
 /// the one that came first.
 pub(crate) fn rank_files(photos: &mut [Facts]) {
     // Within 2 % of the biggest counts as the biggest (one copy cut a sliver off).
@@ -283,8 +286,9 @@ pub(crate) fn rank_files(photos: &mut [Facts]) {
     };
     photos.sort_by(|x, y| {
         let camera = |f: &Facts| f.camera && !f.screenshot;
-        camera(y)
-            .cmp(&camera(x))
+        x.cut
+            .cmp(&y.cut)
+            .then(camera(y).cmp(&camera(x)))
             .then((!y.screenshot).cmp(&!x.screenshot))
             .then(size(y).cmp(&size(x)))
             .then(y.format_rank().cmp(&x.format_rank()))
@@ -375,6 +379,8 @@ pub struct Group {
     pub id: String,
     /// The photos suggested to keep (one).
     pub keep: Vec<String>,
+    /// One of the photos is a part cut out of another: better looked at than merged in one go.
+    pub cropped: bool,
     /// Duplicates: the one to keep first, then the rest, best first. Series: in time order.
     pub photos: Vec<GroupPhoto>,
 }
@@ -444,6 +450,18 @@ async fn duplicate_pairs(db: &Db, user_id: &str) -> Result<Vec<(String, String)>
 
 /// The account's groups of duplicates, newest first.
 pub async fn duplicates(db: &Db, user_id: &str) -> Result<Vec<Group>, sqlx::Error> {
+    // In a pair where one is a part of the other, the part is the one that covers less of the
+    // other (`sx · sy`: how much of b a lies on).
+    let cut: HashSet<String> = sqlx::query_as::<_, (String,)>(
+        "SELECT CASE WHEN sx * sy < 1 THEN a ELSE b END FROM duplicate_pairs \
+         WHERE user_id = ? AND cropped = 1",
+    )
+    .bind(user_id)
+    .fetch_all(db.read())
+    .await?
+    .into_iter()
+    .map(|(id,)| id)
+    .collect();
     let groups = join(&duplicate_pairs(db, user_id).await?);
     let ids: Vec<String> = groups.iter().flatten().cloned().collect();
     let mut conn = db.read().acquire().await?;
@@ -457,6 +475,9 @@ pub async fn duplicates(db: &Db, user_id: &str) -> Result<Vec<Group>, sqlx::Erro
         let mut photos: Vec<Facts> = members.iter().filter_map(|id| facts.remove(id)).collect();
         if photos.len() < 2 {
             continue;
+        }
+        for photo in &mut photos {
+            photo.cut = cut.contains(&photo.id);
         }
         rank_files(&mut photos);
         let newest = photos.iter().map(|p| p.time).max().unwrap_or(0);
@@ -485,6 +506,7 @@ fn group_of(photos: &[Facts], kind: Kind, quality: Option<&HashMap<String, f32>>
             .min()
             .unwrap_or_default(),
         keep: keep.into_iter().collect(),
+        cropped: photos.iter().any(|p| p.cut),
         photos: photos
             .iter()
             .map(|photo| {
@@ -803,6 +825,7 @@ mod tests {
             created_at: 1,
             albums: HashSet::new(),
             people: 0,
+            cut: false,
         }
     }
 

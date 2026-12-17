@@ -353,19 +353,38 @@ impl Runner {
                     user_id: &photo.user_id,
                     asset_id: &photo.asset_id,
                     look,
-                    gray,
+                    gray: Some(gray),
                     screenshot: photo.screenshot,
                     burst: photo.burst.as_deref(),
                     camera_time: photo.camera_time,
                     search_model: region_model,
                     region_vector: found.region_vector.as_deref(),
-                    key,
+                    key: Some(key),
                 })
                 .await?;
             }
         }
         self.search_index.note_pace(count, started.elapsed());
         Ok(true)
+    }
+
+    /// The daily search for copies over everything, when its time has come, then a few photos
+    /// of it. Returns true when it did something (there may be more).
+    pub(super) async fn daily_scan(&self) -> Result<bool> {
+        if !self.find_duplicates {
+            return Ok(false);
+        }
+        if let Some(due) = last_due(&self.scan_time, chrono::Local::now())
+            && let Some(photos) =
+                crate::library::duplicates::store::scan_if_due(&self.jobs.db, due).await?
+        {
+            tracing::info!(photos, "looking for duplicates again");
+        }
+        let mut search = search_with(&self.config, &self.store);
+        if super::onnx::library_path().is_none() {
+            search = search.filter(|with| matches!(with, SearchWith::Fake));
+        }
+        self.scan(search.as_ref().map(SearchWith::id)).await
     }
 
     /// When the owner picked another model, photos are looked at again with it, and what the
@@ -774,4 +793,24 @@ pub fn threshold(model: &str) -> crate::library::search::Threshold {
             },
         ),
     }
+}
+/// The latest moment up to `now` at which the daily search for copies was due (ms).
+fn last_due<Zone: chrono::TimeZone>(time: &str, now: chrono::DateTime<Zone>) -> Option<i64> {
+    let (hour, minute) = crate::config::clock_time(time)?;
+    let mut day = now.date_naive();
+    // Today's, or yesterday's while today's is still to come (a time the clock skips in spring
+    // counts from the day before).
+    for _ in 0..3 {
+        let at = day
+            .and_hms_opt(hour, minute, 0)?
+            .and_local_timezone(now.timezone())
+            .earliest();
+        if let Some(at) = at
+            && at <= now
+        {
+            return Some(at.timestamp_millis());
+        }
+        day = day.pred_opt()?;
+    }
+    None
 }

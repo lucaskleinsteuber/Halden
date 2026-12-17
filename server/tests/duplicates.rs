@@ -9,7 +9,10 @@ mod common;
 use std::time::{Duration, Instant};
 
 use common::{ANNA_PASSWORD, Api, LUCAS_PASSWORD, device, iphone};
-use halden::{accounts::Role, library::duplicates::testing};
+use halden::{
+    accounts::Role,
+    library::duplicates::{store, testing},
+};
 use image::RgbImage;
 use reqwest::Method;
 use serde_json::{Value, json};
@@ -457,4 +460,60 @@ async fn a_series_offers_its_best_photo_and_keeps_its_albums() {
             .contains(&json!(keep))
     );
     assert!(groups(&api, &lucas, "similar").await.is_empty());
+}
+
+#[tokio::test]
+async fn a_part_cut_out_is_labelled_and_the_daily_search_merges_nothing() {
+    let api = Api::start().await;
+    api.add_user("lucas", LUCAS_PASSWORD, Role::Owner).await;
+    let lucas = api.token("lucas", LUCAS_PASSWORD, iphone()).await;
+    let original = testing::photo(1600, 1200, 31);
+    let part = testing::cut_out_of(&original, 0.5, Some(1.0), 32);
+    // The part is newer and camera files would come first: the whole picture is still kept.
+    let p = photo(
+        &api,
+        &lucas,
+        &part,
+        None,
+        json!({ "takenAt": 1_700_000_000_000i64 }),
+    )
+    .await;
+    let a = photo(
+        &api,
+        &lucas,
+        &original,
+        None,
+        json!({ "takenAt": 1_760_000_000_000i64 }),
+    )
+    .await;
+    wait_until_checked(&api, &lucas).await;
+    let found = groups(&api, &lucas, "duplicate").await;
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0]["cropped"], true);
+    assert_eq!(ids(&found[0]), [a.clone(), p]);
+    assert_eq!(found[0]["keep"], json!([a]));
+
+    // The daily search (here asked for, as `halden duplicates scan` does) looks again and
+    // leaves every photo where it is.
+    let db = api.pool().await;
+    assert_eq!(store::request_scan(&db).await.unwrap(), 2);
+    let deadline = Instant::now() + Duration::from_secs(90);
+    loop {
+        let (due,): (i64,) = sqlx::query_as("SELECT count(*) FROM assets WHERE scan_due = 1")
+            .fetch_one(db.read())
+            .await
+            .unwrap();
+        if due == 0 {
+            break;
+        }
+        assert!(Instant::now() < deadline, "not searched again in time");
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    assert_eq!(groups(&api, &lucas, "duplicate").await, found);
+    let (trashed,): (i64,) =
+        sqlx::query_as("SELECT count(*) FROM assets WHERE trashed_at IS NOT NULL")
+            .fetch_one(db.read())
+            .await
+            .unwrap();
+    assert_eq!(trashed, 0, "nothing is merged without being asked");
 }

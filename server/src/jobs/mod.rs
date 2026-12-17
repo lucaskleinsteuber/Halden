@@ -215,6 +215,7 @@ impl Workers {
             search_index,
             checked_models: Default::default(),
             find_duplicates: config.library.find_duplicates,
+            scan_time: config.library.duplicate_scan_time.clone(),
             looks: Default::default(),
         });
         tasks.push(tokio::spawn(runner.run(wake.clone())));

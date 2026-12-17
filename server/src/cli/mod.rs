@@ -9,6 +9,7 @@ mod config;
 mod dev;
 mod devices;
 mod doctor;
+mod duplicates;
 mod import;
 mod log;
 mod mirror;
@@ -80,6 +81,9 @@ enum Command {
     /// Models for photo editing and face finding: suggestions, installing, your own.
     #[command(subcommand)]
     Ai(ai::AiCommand),
+    /// Look for duplicates now.
+    #[command(subcommand)]
+    Duplicates(duplicates::DuplicatesCommand),
     /// Search an account's photos in plain words, as the apps do.
     Search(search::SearchArgs),
     /// Check the server and say how to fix what's wrong.
@@ -170,6 +174,7 @@ async fn run(cli: Cli) -> Result<()> {
         Command::Import(command) => import::run(&cli.config, command).await,
         Command::Config(command) => config::run(&cli.config, command).await,
         Command::Ai(command) => ai::run(&cli.config, command).await,
+        Command::Duplicates(command) => duplicates::run(&cli.config, command).await,
         Command::Search(args) => search::run(&cli.config, args).await,
         Command::Doctor(args) => doctor::run(&cli.config, args).await,
         Command::Update(args) => update::run(&cli.config, args).await,

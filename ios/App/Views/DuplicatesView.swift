@@ -59,7 +59,7 @@ struct DuplicatesView: View {
         content
             .navigationTitle("Duplicates")
             .toolbar {
-                if groups.count > 1 {
+                if mergeable.count > 1 {
                     ToolbarItem(placement: .primaryAction) {
                         Button("Merge All") { confirmingAll = true }
                             .disabled(busy)
@@ -68,15 +68,15 @@ struct DuplicatesView: View {
                 }
             }
             .confirmationDialog(
-                "Merge \(groups.count) groups?", isPresented: $confirmingAll, titleVisibility: .visible
+                "Merge \(mergeable.count) groups?", isPresented: $confirmingAll, titleVisibility: .visible
             ) {
-                Button("Merge \(groups.count) Groups") {
-                    merge(groups)
+                Button("Merge \(mergeable.count) Groups") {
+                    merge(mergeable)
                 }
                 .accessibilityIdentifier("duplicates-merge-all-confirm")
             } message: {
                 Text(
-                    "Each group keeps one photo, which takes the dates, places, albums and favourites of its copies. \(copyCount) copies go to Recently Deleted."
+                    "Each group keeps one photo, which takes the dates, places, albums and favourites of its copies. \(mergeableCopies) copies go to Recently Deleted.\(croppedNote)"
                 )
             }
             .fullScreenCover(item: $comparing) { compare in
@@ -97,6 +97,11 @@ struct DuplicatesView: View {
     }
 
     private var copyCount: Int { groups.map { $0.photos.count - 1 }.reduce(0, +) }
+    private var mergeable: [DuplicateGroup] { Duplicates.mergeableAtOnce(groups) }
+    private var mergeableCopies: Int { mergeable.map { $0.photos.count - 1 }.reduce(0, +) }
+    private var croppedNote: String {
+        mergeable.count < groups.count ? " Groups with a cropped photo stay: merge those one by one." : ""
+    }
 
     @ViewBuilder private var content: some View {
         switch loading {
@@ -208,6 +213,12 @@ private struct DuplicateCard: View {
                 Label(takes, systemImage: "arrow.triangle.merge")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+            }
+            if group.isCropped {
+                Label("Cropped: one photo is a part of another", systemImage: "crop")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("cropped-\(group.id)")
             }
             HStack {
                 Button("Not Duplicates", action: dismiss)

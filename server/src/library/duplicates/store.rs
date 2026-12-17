@@ -3,8 +3,8 @@
 use sqlx::{Row, SqliteConnection};
 
 use super::{
-    look::{Look, Rect},
-    matching::Map,
+    look::{self, Look, Rect},
+    matching::{self, Map},
     points::{self, Point},
 };
 use crate::db::{Db, now_ms};
@@ -105,11 +105,14 @@ pub async fn candidates(
            AND NOT EXISTS (SELECT 1 FROM duplicate_pairs p \
                            WHERE (p.a = ?3 AND p.b = a.id) OR (p.a = a.id AND p.b = ?3)) \
            AND NOT EXISTS (SELECT 1 FROM duplicate_dismissals d WHERE d.kind = 'duplicate' \
-                           AND ((d.a = ?3 AND d.b = a.id) OR (d.a = a.id AND d.b = ?3)))",
+                           AND ((d.a = ?3 AND d.b = a.id) OR (d.a = a.id AND d.b = ?3))) \
+           AND NOT EXISTS (SELECT 1 FROM duplicate_rejections r WHERE r.version = ?4 \
+                           AND r.a = min(?3, a.id) AND r.b = max(?3, a.id))",
     )
     .bind(user_id)
     .bind(ids_json)
     .bind(asset_id)
+    .bind(comparison_version())
     .fetch_all(db.read())
     .await?;
     Ok(rows
@@ -138,6 +141,65 @@ pub async fn candidates(
             }
         })
         .collect())
+}
+
+/// What a rejection counts for: the comparison and the looks it compared.
+fn comparison_version() -> i64 {
+    matching::VERSION * 1000 + look::VERSION
+}
+
+/// Keeps that `x` and `y` were compared and are different pictures.
+pub async fn add_rejection(db: &Db, x: &str, y: &str) -> Result<(), sqlx::Error> {
+    let (a, b) = if x < y { (x, y) } else { (y, x) };
+    sqlx::query(
+        "INSERT INTO duplicate_rejections (a, b, version) \
+         SELECT ?1, ?2, ?3 WHERE (SELECT count(*) FROM assets WHERE id IN (?1, ?2)) = 2 \
+         ON CONFLICT (a, b) DO UPDATE SET version = excluded.version",
+    )
+    .bind(a)
+    .bind(b)
+    .bind(comparison_version())
+    .execute(db.write())
+    .await?;
+    Ok(())
+}
+
+/// Has every photo looked for copies again (only pairs not compared before are compared).
+/// Returns how many photos that is.
+pub async fn request_scan(db: &Db) -> Result<u64, sqlx::Error> {
+    let done = sqlx::query(
+        "UPDATE assets SET scan_due = 1 \
+         WHERE kind = 'photo' AND deleted_at IS NULL AND look_key IS NOT NULL",
+    )
+    .execute(db.write())
+    .await?;
+    Ok(done.rows_affected())
+}
+
+const LAST_SCAN: &str = "duplicates_scanned_at";
+
+/// Starts the daily search when its time `due_at` (ms) has passed since the last one.
+pub async fn scan_if_due(db: &Db, due_at: i64) -> Result<Option<u64>, sqlx::Error> {
+    let last: Option<(String,)> = sqlx::query_as("SELECT value FROM server_meta WHERE key = ?")
+        .bind(LAST_SCAN)
+        .fetch_optional(db.read())
+        .await?;
+    if last
+        .and_then(|(v,)| v.parse::<i64>().ok())
+        .is_some_and(|at| at >= due_at)
+    {
+        return Ok(None);
+    }
+    let photos = request_scan(db).await?;
+    sqlx::query(
+        "INSERT INTO server_meta (key, value) VALUES (?, ?) \
+         ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+    )
+    .bind(LAST_SCAN)
+    .bind(now_ms().to_string())
+    .execute(db.write())
+    .await?;
+    Ok(Some(photos))
 }
 
 /// Keeps that `x` and `y` show the same picture; `map` says where x lies on y.

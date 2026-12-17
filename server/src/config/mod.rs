@@ -170,6 +170,10 @@ pub struct LibraryConfig {
     /// of similar photos, by how they look. Works without models; with a search model it also
     /// finds copies that were cut or changed more.
     pub find_duplicates: bool,
+    /// Each day at this time (the server's clock, "HH:MM") all photos are searched for
+    /// duplicates once more, comparing only what wasn't compared before. Empty: never.
+    /// Nothing is ever merged by itself.
+    pub duplicate_scan_time: String,
 }
 
 impl Default for LibraryConfig {
@@ -179,6 +183,7 @@ impl Default for LibraryConfig {
             trash_days: 30,
             tombstone_days: 90,
             find_duplicates: true,
+            duplicate_scan_time: "03:00".into(),
         }
     }
 }
@@ -381,6 +386,10 @@ impl Config {
         if self.server.name.trim().is_empty() {
             bail!("server.name must not be empty");
         }
+        let scan = &self.library.duplicate_scan_time;
+        if !scan.is_empty() && clock_time(scan).is_none() {
+            bail!("library.duplicate_scan_time must be a time like 03:00, or empty, not {scan:?}");
+        }
         for (key, dir) in [
             ("storage.data_dir", &self.storage.data_dir),
             ("storage.library_dir", &self.storage.library_dir),
@@ -492,6 +501,13 @@ impl Config {
     pub fn backup_dir(&self) -> PathBuf {
         self.library_meta_dir().join("backups")
     }
+}
+
+/// "HH:MM" as hour and minute.
+pub fn clock_time(text: &str) -> Option<(u32, u32)> {
+    let (hour, minute) = text.split_once(':')?;
+    let (hour, minute) = (hour.parse().ok()?, minute.parse().ok()?);
+    (hour < 24 && minute < 60).then_some((hour, minute))
 }
 
 #[cfg(test)]
