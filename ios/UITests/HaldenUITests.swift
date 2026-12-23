@@ -1333,10 +1333,17 @@ final class HaldenUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["pairing-code"].exists)
         back()
         back()
+        // Twice Back in quick succession goes back two pages.
+        let whereItIs = { app.navigationBars.allElementsBoundByIndex.map(\.identifier).joined(separator: ", ") }
+        XCTAssertTrue(
+            app.navigationBars["Settings"].waitForExistence(timeout: 10), "back in Settings, but on: \(whereItIs())")
 
         let admin = app.buttons["admin"]
         for _ in 0..<8 where !admin.isHittable { app.swipeUp() }
-        XCTAssertTrue(admin.waitForExistence(timeout: 30), "the owner may look after the server")
+        XCTAssertTrue(
+            admin.waitForExistence(timeout: 30),
+            "the owner may look after the server; on: \(whereItIs()), rows: "
+                + app.buttons.allElementsBoundByIndex.map(\.identifier).filter { !$0.isEmpty }.joined(separator: ", "))
         admin.tap()
         let name = app.descendants(matching: .any)["admin-name"]
         XCTAssertTrue(name.waitForExistence(timeout: 10))
