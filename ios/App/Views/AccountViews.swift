@@ -1,5 +1,6 @@
 import CoreImage.CIFilterBuiltins
 import HaldenKit
+import HaldenUI
 import SwiftUI
 
 /// Loads something from the server for a screen, with a message instead when it can't.
@@ -16,7 +17,7 @@ struct Loaded<Value: Sendable, Content: View>: View {
             if let value {
                 content(value) { round += 1 }
             } else if let problem {
-                ContentUnavailableView("Not available", systemImage: "wifi.exclamationmark", description: Text(problem))
+                FjordEmpty("Not available", icon: "wifi.exclamationmark", explanation: problem)
             } else {
                 ProgressView()
             }
@@ -71,18 +72,21 @@ struct DevicesView: View {
 
     var body: some View {
         Loaded(load: { try await $0.devices() }) { devices, reload in
-            List {
-                if let problem { Text(problem).foregroundStyle(.red) }
+            FjordForm {
+                if let problem { Text(problem).foregroundStyle(.fjord(.dangerText)) }
                 ForEach(devices) { device in
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
-                            Text(device.name).font(.headline)
-                            if device.current == true { Text("this iPhone").font(.caption).foregroundStyle(.secondary) }
+                            Text(device.name).font(.fjord(.bodyEmphasis))
+                            if device.current == true {
+                                Text("this iPhone").font(.fjord(.small)).foregroundStyle(.fjord(.textMuted))
+                            }
                         }
                         Text([device.username, device.platform].compactMap { $0 }.joined(separator: " · "))
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.fjord(.small)).foregroundStyle(.fjord(.textMuted))
                         if !device.confirmed {
-                            Label("New: was this you?", systemImage: "exclamationmark.shield").foregroundStyle(.orange)
+                            Label("New: was this you?", fjordIcon: "exclamationmark.shield").foregroundStyle(
+                                .fjord(.warningText))
                             HStack {
                                 Button("That was me") {
                                     change {
@@ -91,7 +95,7 @@ struct DevicesView: View {
                                         reload()
                                     }
                                 }
-                                .buttonStyle(.bordered)
+                                .buttonStyle(.fjord(.secondary))
                                 Button("Block", role: .destructive) {
                                     change {
                                         try await $0.blockDevice(device.id)
@@ -99,7 +103,7 @@ struct DevicesView: View {
                                         reload()
                                     }
                                 }
-                                .buttonStyle(.bordered)
+                                .buttonStyle(.fjord(.secondary))
                             }
                         }
                     }
@@ -118,6 +122,7 @@ struct DevicesView: View {
                 }
             }
         }
+        .fjordPage()
         .navigationTitle("Devices")
     }
 
@@ -142,21 +147,22 @@ struct SecurityLogView: View {
     @State private var problem: String?
 
     var body: some View {
-        List {
-            if let problem { Text(problem).foregroundStyle(.red) }
+        FjordForm {
+            if let problem { Text(problem).foregroundStyle(.fjord(.dangerText)) }
             ForEach(entries) { entry in
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(entry.event.replacingOccurrences(of: "_", with: " ").capitalized).font(.headline)
-                    Text(TakenAt.text(entry.at, offset: nil)).font(.caption)
+                    Text(entry.event.replacingOccurrences(of: "_", with: " ").capitalized).font(.fjord(.bodyEmphasis))
+                    Text(TakenAt.text(entry.at, offset: nil)).font(.fjord(.small))
                     Text([entry.username, entry.deviceName, entry.ip].compactMap { $0 }.joined(separator: " · "))
-                        .font(.caption).foregroundStyle(.secondary)
-                    if let detail = entry.detail { Text(detail).font(.caption) }
+                        .font(.fjord(.small)).foregroundStyle(.fjord(.textMuted))
+                    if let detail = entry.detail { Text(detail).font(.fjord(.small)) }
                 }
             }
             if next != nil {
                 Button("More") { Task { await load() } }
             }
         }
+        .fjordPage()
         .navigationTitle("Security log")
         .task { if entries.isEmpty { await load() } }
     }
@@ -183,14 +189,14 @@ struct PasswordView: View {
     @State private var working = false
 
     var body: some View {
-        Form {
+        FjordForm {
             Section {
                 SecureField("Current password", text: $current)
                 SecureField("New password (at least 8 characters)", text: $new)
                 SecureField("New password again", text: $again)
                 Toggle("Sign out all other devices", isOn: $signOutOthers)
             }
-            if let problem { Section { Text(problem).foregroundStyle(.red) } }
+            if let problem { Section { Text(problem).foregroundStyle(.fjord(.dangerText)) } }
             Section {
                 Button("Change password") {
                     working = true
@@ -208,6 +214,7 @@ struct PasswordView: View {
                 .disabled(new.count < 8 || new != again || working)
             }
         }
+        .fjordPage()
         .navigationTitle("Password")
     }
 }
@@ -227,19 +234,20 @@ struct PairDeviceView: View {
                         .accessibilityIdentifier("pairing-qr")
                 }
                 Text(code.code)
-                    .font(.system(.title, design: .monospaced))
+                    .font(.fjord(.mono))
                     .textSelection(.enabled)
                     .accessibilityIdentifier("pairing-code")
                 Text(
                     "Scan it with Halden on the other device. Valid until \(TakenAt.text(code.expiresAt, offset: nil))."
                 )
-                .font(.footnote)
+                .font(.fjord(.small))
                 .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.fjord(.textMuted))
                 Button("New code", action: reload)
             }
             .padding()
         }
+        .fjordPage()
         .navigationTitle("Add a device")
     }
 }
@@ -263,7 +271,7 @@ struct FormatsView: View {
     @State private var note: String?
 
     var body: some View {
-        Form {
+        FjordForm {
             if let settings {
                 Section {
                     Picker("Photos", selection: binding(\.photoFormat, settings)) {
@@ -280,15 +288,18 @@ struct FormatsView: View {
                         Text("MKV").tag("mkv")
                     }
                 } footer: {
-                    Text(
-                        "The server keeps a copy in this format next to every original, in the library folder. Videos only change their container; nothing of their quality is lost."
-                    )
+                    FjordNote {
+                        Text(
+                            "The server keeps a copy in this format next to every original, in the library folder. Videos only change their container; nothing of their quality is lost."
+                        )
+                    }
                 }
-                if let note { Section { Text(note).font(.footnote) } }
+                if let note { Section { Text(note).font(.fjord(.small)) } }
             } else {
                 ProgressView()
             }
         }
+        .fjordPage()
         .navigationTitle("Formats")
         .task { settings = try? await app.api().accountSettings() }
     }

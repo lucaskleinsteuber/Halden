@@ -1,4 +1,5 @@
 import HaldenKit
+import HaldenUI
 import MapKit
 import SwiftUI
 
@@ -49,11 +50,12 @@ struct PhotoView: View {
     var body: some View {
         ViewerPager(assets: assets, start: start, app: app) { current = $0 }
             .ignoresSafeArea()
+            .fjordPage()
             .navigationTitle(asset.map { TakenAt.text($0.takenAt, offset: $0.timeZoneOffsetMinutes) } ?? "")
             .navigationSubtitle(estimatedPlaceNote)
             .navigationBarTitleDisplayMode(.inline)
             // Full screen: the tab bar would cover the middle of the bottom bar.
-            .toolbar(.hidden, for: .tabBar)
+            .tabBarHidden()
             .toolbar {
                 ToolbarItem(placement: .bottomBar) {
                     Menu {
@@ -83,18 +85,19 @@ struct PhotoView: View {
                             }
                         }
                     } label: {
-                        if preparing { ProgressView() } else { Image(systemName: "square.and.arrow.up") }
+                        if preparing { ProgressView() } else { FjordIcon("square.and.arrow.up") }
                     }
                     .accessibilityLabel("Share")
                     .accessibilityIdentifier("share")
                 }
+                .sharedBackgroundVisibility(.hidden)
                 ToolbarSpacer(.flexible, placement: .bottomBar)
                 ToolbarItem(placement: .bottomBar) {
                     let isFavorite = asset?.favoriteAt != nil
                     Button {
                         app.toggleFavorite([current])
                     } label: {
-                        Image(systemName: isFavorite ? "heart.fill" : "heart")
+                        FjordIcon(isFavorite ? "heart.fill" : "heart")
                             .contentTransition(.symbolEffect(.replace))
                     }
                     .sensoryFeedback(.impact(weight: .light), trigger: isFavorite)
@@ -102,25 +105,28 @@ struct PhotoView: View {
                     .accessibilityValue(isFavorite ? "Favorite" : "")
                     .accessibilityIdentifier("photo-favorite")
                 }
+                .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .bottomBar) {
                     Button {
                         confirmDelete = true
                     } label: {
-                        Image(systemName: "trash")
+                        FjordIcon("trash")
                     }
                     .accessibilityLabel("Delete")
                     .accessibilityIdentifier("delete")
                 }
+                .sharedBackgroundVisibility(.hidden)
                 ToolbarSpacer(.flexible, placement: .bottomBar)
                 ToolbarItem(placement: .bottomBar) {
                     Button {
                         editing = true
                     } label: {
-                        Image(systemName: "slider.horizontal.3")
+                        FjordIcon("slider.horizontal.3")
                     }
                     .accessibilityLabel("Edit")
                     .accessibilityIdentifier("edit")
                 }
+                .sharedBackgroundVisibility(.hidden)
                 // The tools for this kind of photo up top: with the heart, the bottom bar has no
                 // room left on a 6.1-inch iPhone (iOS 26 would move Info into "More").
                 ToolbarItemGroup(placement: .topBarTrailing) {
@@ -128,7 +134,7 @@ struct PhotoView: View {
                         Button {
                             retouching = true
                         } label: {
-                            Image(systemName: "wand.and.rays")
+                            FjordIcon("wand.and.rays")
                         }
                         .accessibilityLabel("Retouch")
                         .accessibilityIdentifier("retouch")
@@ -138,7 +144,7 @@ struct PhotoView: View {
                         Button {
                             editingLiveEffect = true
                         } label: {
-                            Image(systemName: asset?.activeLiveEffect.symbol ?? "livephoto")
+                            FjordIcon(asset?.activeLiveEffect.symbol ?? "livephoto")
                         }
                         .accessibilityLabel("Live Photo effects")
                         .accessibilityIdentifier("live-effects")
@@ -147,7 +153,7 @@ struct PhotoView: View {
                         Button {
                             editingSlowMotion = true
                         } label: {
-                            Image(systemName: "slowmo")
+                            FjordIcon("slowmo")
                         }
                         .accessibilityLabel("Slow part")
                         .accessibilityIdentifier("slow-motion")
@@ -156,7 +162,7 @@ struct PhotoView: View {
                         Button {
                             editingCinematic = true
                         } label: {
-                            Image(systemName: "f.cursive.circle")
+                            FjordIcon("f.cursive.circle")
                         }
                         .accessibilityLabel("Cinematic focus")
                         .accessibilityIdentifier("cinematic-edit")
@@ -165,7 +171,7 @@ struct PhotoView: View {
                         Button {
                             editingAudioMix = true
                         } label: {
-                            Image(systemName: "waveform.and.mic")
+                            FjordIcon("waveform.and.mic")
                         }
                         .accessibilityLabel("Audio Mix")
                         .accessibilityIdentifier("audio-mix")
@@ -174,22 +180,24 @@ struct PhotoView: View {
                         Button {
                             pickingBurst = true
                         } label: {
-                            Label("Select (\(burstMembers.count))", systemImage: "square.stack")
+                            Label("Select (\(burstMembers.count))", fjordIcon: "square.stack")
                         }
                         .accessibilityLabel("Select from burst of \(burstMembers.count)")
                         .accessibilityIdentifier("burst-select")
                     }
                 }
+                .sharedBackgroundVisibility(.hidden)
                 ToolbarSpacer(.flexible, placement: .bottomBar)
                 ToolbarItem(placement: .bottomBar) {
                     Button {
                         showInfo = true
                     } label: {
-                        Image(systemName: "info.circle")
+                        FjordIcon("info.circle")
                     }
                     .accessibilityLabel("Info")
                     .accessibilityIdentifier("info")
                 }
+                .sharedBackgroundVisibility(.hidden)
             }
             .confirmationDialog("Delete this photo?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete everywhere", role: .destructive) {
@@ -298,7 +306,7 @@ struct InfoView: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            FjordForm {
                 if let asset = app.asset(id) {
                     shown(asset)
                     original
@@ -308,10 +316,12 @@ struct InfoView: View {
                     Text("This photo is gone.")
                 }
             }
+            .fjordPage()
             .navigationTitle("Info")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                    .sharedBackgroundVisibility(.hidden)
             }
             .task(id: app.libraryVersion) { detail = try? await app.detail(id) }
             .sheet(isPresented: $correcting) {
@@ -321,7 +331,7 @@ struct InfoView: View {
     }
 
     @ViewBuilder private func shown(_ asset: LocalAsset) -> some View {
-        Section("As shown") {
+        Section {
             if let title = asset.title { LabeledContent("Title", value: title).accessibilityIdentifier("info-title") }
             if let description = asset.description { Text(description) }
             LabeledContent(
@@ -384,12 +394,14 @@ struct InfoView: View {
                 )
             }
             Button("Correct…") { correcting = true }.accessibilityIdentifier("correct")
+        } header: {
+            FjordGroupHeading("As shown")
         }
     }
 
     @ViewBuilder private var original: some View {
         if let detail {
-            Section("As taken") {
+            Section {
                 if let original = detail.original {
                     if let takenAt = original.takenAt {
                         LabeledContent(
@@ -409,29 +421,33 @@ struct InfoView: View {
                 ForEach(detail.exif.keys.sorted(), id: \.self) { key in
                     LabeledContent(key, value: detail.exif[key] ?? "")
                 }
+            } header: {
+                FjordGroupHeading("As taken")
             }
         }
     }
 
     @ViewBuilder private func corrections(_ asset: LocalAsset) -> some View {
         if let edits = detail?.edits, !edits.isEmpty {
-            Section("Corrections") {
+            Section {
                 ForEach(Array(edits.enumerated()), id: \.offset) { _, edit in
                     LabeledContent(edit.field, value: TakenAt.text(edit.at, offset: nil))
                 }
                 Button("Back to the time and place as taken") {
                     app.correct(asset.id, AssetCorrection(restore: ["takenAt", "location"]))
                 }
+            } header: {
+                FjordGroupHeading("Corrections")
             }
         }
     }
 
     @ViewBuilder private func server(_ asset: LocalAsset) -> some View {
-        Section("On the server") {
+        Section {
             LabeledContent("Backed up", value: asset.backedUp ? "yes" : "not yet")
             if let sha = asset.originalSha256 {
                 LabeledContent("Checksum") {
-                    Text(sha.prefix(16) + "…").font(.system(.caption, design: .monospaced))
+                    Text(sha.prefix(16) + "…").font(.fjord(.mono))
                 }
             }
             LabeledContent("On this iPhone", value: asset.localFile == nil ? "no" : "yes")
@@ -444,6 +460,8 @@ struct InfoView: View {
                     )
                 }
             }
+        } header: {
+            FjordGroupHeading("On the server")
         }
     }
 
@@ -487,8 +505,8 @@ struct PlaceMap: View {
         ) {
             if let accuracy { MapCircle(center: coordinate, radius: accuracy).foregroundStyle(.blue.opacity(0.15)) }
             Annotation("", coordinate: coordinate) {
-                Image(systemName: heading == nil ? "circle.fill" : "location.north.fill")
-                    .foregroundStyle(.blue)
+                FjordIcon(heading == nil ? "circle.fill" : "location.north.fill")
+                    .foregroundStyle(.fjord(.accentText))
                     .rotationEffect(.degrees(heading ?? 0))
             }
         }
@@ -521,8 +539,8 @@ struct CorrectionView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("Time") {
+            FjordForm {
+                Section {
                     DatePicker("Taken", selection: $takenAt)
                         .environment(\.timeZone, TimeZone(secondsFromGMT: offset * 60) ?? .current)
                     Picker("Time zone", selection: $offset) {
@@ -530,10 +548,14 @@ struct CorrectionView: View {
                             Text(TakenAt.zone(minutes)).tag(minutes)
                         }
                     }
+                } header: {
+                    FjordGroupHeading("Time")
                 }
-                Section("Title and description") {
+                Section {
                     TextField("Title", text: $title).accessibilityIdentifier("title-field")
                     TextField("Description", text: $text, axis: .vertical).lineLimit(2...6)
+                } header: {
+                    FjordGroupHeading("Title and description")
                 }
                 Section {
                     PlacePicker(place: $place).frame(height: 260).listRowInsets(EdgeInsets())
@@ -541,15 +563,19 @@ struct CorrectionView: View {
                         Button("Remove the place", role: .destructive) { place = nil }
                     }
                 } header: {
-                    Text("Place")
+                    FjordGroupHeading("Place")
                 } footer: {
-                    Text("Tap the map where the photo was taken.")
+                    FjordNote {
+                        Text("Tap the map where the photo was taken.")
+                    }
                 }
             }
+            .fjordPage()
             .navigationTitle("Correct")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                    .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         app.correct(asset.id, correction)
@@ -557,6 +583,7 @@ struct CorrectionView: View {
                     }
                     .accessibilityIdentifier("save-correction")
                 }
+                .sharedBackgroundVisibility(.hidden)
             }
         }
     }

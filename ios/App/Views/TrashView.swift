@@ -1,5 +1,6 @@
 import GRDB
 import HaldenKit
+import HaldenUI
 import SwiftUI
 
 /// What was deleted: the same on every device, restorable until it is deleted for good, by hand
@@ -16,8 +17,8 @@ struct TrashView: View {
     var body: some View {
         ScrollView {
             Text("Photos here are deleted for good after \(app.trashDays) days.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+                .font(.fjord(.small))
+                .foregroundStyle(.fjord(.textMuted))
                 .padding(.vertical, 8)
             LazyVGrid(columns: columns, spacing: 2) {
                 ForEach(items, id: \.id) { asset in
@@ -34,13 +35,14 @@ struct TrashView: View {
         }
         .overlay {
             if items.isEmpty {
-                ContentUnavailableView("The trash is empty", systemImage: "trash")
+                FjordEmpty("The trash is empty", icon: "trash")
                     .accessibilityIdentifier("trash-empty")
             }
         }
+        .fjordPage()
         .navigationTitle("Trash")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.hidden, for: .tabBar)
+        .tabBarHidden()
         .toolbar {
             ToolbarItem(placement: .bottomBar) {
                 Button("Restore") {
@@ -50,12 +52,14 @@ struct TrashView: View {
                 .disabled(items.isEmpty)
                 .accessibilityIdentifier("restore")
             }
+            .sharedBackgroundVisibility(.hidden)
             ToolbarSpacer(.flexible, placement: .bottomBar)
             ToolbarItem(placement: .bottomBar) {
                 Button(selected.isEmpty ? "Delete all" : "Delete", role: .destructive) { confirm = chosen }
                     .disabled(items.isEmpty)
                     .accessibilityIdentifier("delete-for-good")
             }
+            .sharedBackgroundVisibility(.hidden)
         }
         .confirmationDialog(
             "Delete \(confirm?.count ?? 0) for good?",
@@ -110,7 +114,7 @@ private struct TrashCell: View {
     @State private var image: UIImage?
 
     var body: some View {
-        Color.secondary.opacity(0.15)
+        Rectangle().fill(.fjord(.field))
             .aspectRatio(1, contentMode: .fit)
             .overlay {
                 if let image { Image(uiImage: image).resizable().scaledToFill() }
@@ -118,14 +122,13 @@ private struct TrashCell: View {
             .clipped()
             .overlay(alignment: .bottomLeading) {
                 Text(daysLeft == 1 ? "1 day" : "\(daysLeft) days")
-                    .font(.caption2.bold())
+                    .font(.fjord(.smallEmphasis))
                     .foregroundStyle(.white)
                     .shadow(radius: 2)
                     .padding(4)
             }
             .overlay(alignment: .topTrailing) {
-                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(.white, selected ? .blue : .black.opacity(0.3))
+                FjordCheck(selected)
                     .padding(4)
             }
             .accessibilityElement()

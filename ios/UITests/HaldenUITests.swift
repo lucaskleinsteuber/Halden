@@ -1089,9 +1089,9 @@ final class HaldenUITests: XCTestCase {
         let exposure = app.sliders["edit-exposure"]
         XCTAssertTrue(exposure.waitForExistence(timeout: 15), "the editor with the picture")
         exposure.adjust(toNormalizedSliderPosition: 0.75)
-        app.segmentedControls["edit-tool"].buttons["Crop"].tap()
+        app.otherElements["edit-tool"].buttons["Crop"].tap()
         let turn = app.buttons["edit-turn"]
-        if !turn.waitForExistence(timeout: 10) { app.segmentedControls["edit-tool"].buttons["Crop"].tap() }
+        if !turn.waitForExistence(timeout: 10) { app.otherElements["edit-tool"].buttons["Crop"].tap() }
         XCTAssertTrue(turn.waitForExistence(timeout: 10), "the crop tool")
         turn.tap()
         app.buttons["save-edit"].tap()
@@ -1763,8 +1763,10 @@ final class HaldenUITests: XCTestCase {
         copy.tap()
         XCTAssertTrue(app.buttons["compare-keep"].firstMatch.waitForExistence(timeout: 10), "compare full screen")
         XCTAssertTrue(
-            app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '1600 × 1200' AND label ENDSWITH 'JPEG · Copy'"))
-                .firstMatch.exists, "size, format and origin")
+            app.staticTexts.matching(
+                NSPredicate(format: "label BEGINSWITH '1600 × 1200' AND label ENDSWITH 'JPEG · Copy'")
+            )
+            .firstMatch.exists, "size, format and origin")
         app.buttons["compare-keep"].firstMatch.tap()
         app.buttons["compare-done"].tap()
         XCTAssertTrue(copy.waitForLabel(containing: "Kept", timeout: 5), "the copy is kept now")

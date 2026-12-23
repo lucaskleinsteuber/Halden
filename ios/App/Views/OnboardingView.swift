@@ -1,4 +1,5 @@
 import HaldenKit
+import HaldenUI
 import SwiftUI
 
 /// Connecting to a Halden server: scan the QR code from `halden pair`, or sign in with
@@ -12,9 +13,9 @@ struct OnboardingView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            FjordForm {
                 if !found.isEmpty {
-                    Section("In this network") {
+                    Section {
                         ForEach(found) { server in
                             NavigationLink {
                                 LoginView(address: server.address, port: server.port)
@@ -22,22 +23,26 @@ struct OnboardingView: View {
                                 VStack(alignment: .leading) {
                                     Text(server.name)
                                     Text(Fingerprint.display(server.fingerprint).prefix(14) + " …")
-                                        .font(.system(.caption2, design: .monospaced))
-                                        .foregroundStyle(.secondary)
+                                        .font(.fjord(.mono))
+                                        .foregroundStyle(.fjord(.textMuted))
                                 }
                             }
                             .accessibilityIdentifier("found-\(server.name)")
                         }
+                    } header: {
+                        FjordGroupHeading("In this network")
                     }
                 }
                 Section {
                     Text("Connect this iPhone to your Halden server.")
-                    Button("Scan the QR code", systemImage: "qrcode.viewfinder") { scanning = true }
+                    Button("Scan the QR code", fjordIcon: "qrcode.viewfinder") { scanning = true }
                         .accessibilityIdentifier("scan")
                 } footer: {
-                    Text("On the server, run: sudo halden pair")
+                    FjordNote {
+                        Text("On the server, run: sudo halden pair")
+                    }
                 }
-                Section("Or paste the link") {
+                Section {
                     TextField("halden://pair?…", text: $pastedLink)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -46,6 +51,8 @@ struct OnboardingView: View {
                         Task { await model.pair(with: link) }
                     }
                     .disabled(PairingLink(pastedLink) == nil || model.busy)
+                } header: {
+                    FjordGroupHeading("Or paste the link")
                 }
                 Section {
                     NavigationLink("Sign in with a password") { LoginView() }
@@ -55,9 +62,10 @@ struct OnboardingView: View {
                     Section { ProgressView("Connecting…") }
                 }
                 if let problem = model.problem {
-                    Section { Text(problem).foregroundStyle(.red) }
+                    Section { Text(problem).foregroundStyle(.fjord(.dangerText)) }
                 }
             }
+            .fjordPage()
             .navigationTitle("Halden")
             .onAppear {
                 finder.changed = { servers in found = servers }
@@ -96,8 +104,8 @@ struct LoginView: View {
     }
 
     var body: some View {
-        Form {
-            Section("Server") {
+        FjordForm {
+            Section {
                 TextField("Address, e.g. 192.168.1.20", text: $address)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -118,22 +126,26 @@ struct LoginView: View {
                 }
                 .disabled(address.isEmpty)
                 .accessibilityIdentifier("look-up")
+            } header: {
+                FjordGroupHeading("Server")
             }
             if let server {
                 Section {
                     LabeledContent("Name", value: server.name)
                     Text(Fingerprint.display(server.fingerprint))
-                        .font(.system(.footnote, design: .monospaced))
+                        .font(.fjord(.mono))
                     Toggle("It is the same as on the server", isOn: $confirmed)
                         .accessibilityIdentifier("fingerprint-confirmed")
                 } header: {
-                    Text("Fingerprint")
+                    FjordGroupHeading("Fingerprint")
                 } footer: {
-                    Text("Compare it with what `halden status` shows on the server.")
+                    FjordNote {
+                        Text("Compare it with what `halden status` shows on the server.")
+                    }
                 }
             }
             if let server, confirmed {
-                Section("Account") {
+                Section {
                     TextField("Username", text: $username)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -152,12 +164,15 @@ struct LoginView: View {
                     if !server.passwordLogin {
                         Text("This server only allows pairing with a QR code.")
                     }
+                } header: {
+                    FjordGroupHeading("Account")
                 }
             }
             if let problem = problem ?? model.problem {
-                Section { Text(problem).foregroundStyle(.red) }
+                Section { Text(problem).foregroundStyle(.fjord(.dangerText)) }
             }
         }
+        .fjordPage()
         .navigationTitle("Sign in")
     }
 }

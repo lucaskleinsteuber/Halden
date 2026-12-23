@@ -1,4 +1,5 @@
 import HaldenKit
+import HaldenUI
 import SwiftUI
 
 /// Settings › Faces and Search (owners): what the server suggests for its hardware, what is
@@ -10,10 +11,10 @@ struct ModelsView: View {
     @State private var problem: String?
 
     var body: some View {
-        List {
+        FjordForm {
             if let overview {
                 if let hardware = overview.hardware {
-                    Section("This server") {
+                    Section {
                         LabeledContent("Memory", value: Self.size(hardware.memoryBytes))
                         LabeledContent(
                             "Graphics card",
@@ -21,6 +22,8 @@ struct ModelsView: View {
                         if let used = overview.usedBytes {
                             LabeledContent("Models use", value: Self.size(used))
                         }
+                    } header: {
+                        FjordGroupHeading("This server")
                     }
                 }
                 ForEach(["faces", "search", "text"], id: \.self) { task in
@@ -29,15 +32,17 @@ struct ModelsView: View {
                             row(model)
                         }
                     } header: {
-                        Text(Self.title(task))
+                        FjordGroupHeading(Self.title(task))
                     } footer: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            if let using = overview.tasks.first(where: { $0.task == task })?.modelName {
-                                Text("In use: \(using)")
-                            }
-                            // How far the server is with making this account's photos searchable.
-                            if task == "search", let line = search?.progressLine {
-                                Text(line).accessibilityIdentifier("models-search-progress")
+                        FjordNote {
+                            VStack(alignment: .leading, spacing: 2) {
+                                if let using = overview.tasks.first(where: { $0.task == task })?.modelName {
+                                    Text("In use: \(using)")
+                                }
+                                // How far the server is with making this account's photos searchable.
+                                if task == "search", let line = search?.progressLine {
+                                    Text(line).accessibilityIdentifier("models-search-progress")
+                                }
                             }
                         }
                     }
@@ -46,11 +51,12 @@ struct ModelsView: View {
                 ProgressView()
             }
         }
+        .fjordPage()
         .navigationTitle("Faces and Search")
         .overlay {
             if let problem {
-                ContentUnavailableView(
-                    "Not available", systemImage: "exclamationmark.triangle", description: Text(problem))
+                FjordEmpty(
+                    "Not available", icon: "exclamationmark.triangle", explanation: problem)
             }
         }
         .task {
@@ -65,35 +71,36 @@ struct ModelsView: View {
     @ViewBuilder private func row(_ model: ModelOverview.Suggested) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text(model.name).font(.body.weight(.medium))
+                Text(model.name).font(.fjord(.bodyEmphasis))
                 Spacer()
-                Text(Self.size(model.bytes)).font(.caption).foregroundStyle(.secondary)
+                Text(Self.size(model.bytes)).font(.fjord(.small)).foregroundStyle(.fjord(.textMuted))
             }
-            Text(model.about).font(.caption).foregroundStyle(.secondary)
+            Text(model.about).font(.fjord(.small)).foregroundStyle(.fjord(.textMuted))
             HStack(spacing: 8) {
                 Text(model.license + (model.commercialUse ? "" : " · not for commercial use"))
-                    .font(.caption2).foregroundStyle(.secondary)
+                    .font(.fjord(.small)).foregroundStyle(.fjord(.textMuted))
                 Spacer()
                 if model.installed {
-                    Label("Installed", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(.green)
+                    Label("Installed", fjordIcon: "checkmark.circle.fill").font(.fjord(.small)).foregroundStyle(
+                        .fjord(.accentText))
                     if !model.builtin {
                         Button("Remove", role: .destructive) { act { try await $0.removeModel(model.id) } }
-                            .font(.caption)
+                            .font(.fjord(.small))
                     }
                 } else if let progress = model.progress, progress.error == nil {
                     ProgressView(value: Double(progress.doneBytes), total: Double(max(progress.totalBytes, 1)))
                         .frame(width: 90)
                 } else {
-                    Text(Self.fit(model.fit)).font(.caption).foregroundStyle(
+                    Text(Self.fit(model.fit)).font(.fjord(.small)).foregroundStyle(
                         model.fit == "tooBig" ? .red : .secondary)
                     Button("Install") { act { try await $0.installModel(model.id) } }
-                        .font(.caption)
+                        .font(.fjord(.small))
                         .disabled(model.fit == "tooBig")
                         .accessibilityIdentifier("install-\(model.id)")
                 }
             }
             if let error = model.progress?.error {
-                Text(error).font(.caption2).foregroundStyle(.red)
+                Text(error).font(.fjord(.small)).foregroundStyle(.fjord(.dangerText))
             }
         }
         .padding(.vertical, 2)

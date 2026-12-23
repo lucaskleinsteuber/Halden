@@ -1,4 +1,5 @@
 import HaldenKit
+import HaldenUI
 import SwiftUI
 
 /// A photo of a group, small or large, from the image pipeline.
@@ -11,7 +12,7 @@ private struct GroupPicture: View {
 
     var body: some View {
         ZStack {
-            Color.secondary.opacity(0.15)
+            Rectangle().fill(.fjord(.field))
             if let picture {
                 if fill {
                     Image(decorative: picture, scale: 1).resizable().scaledToFill()
@@ -57,6 +58,7 @@ struct DuplicatesView: View {
 
     var body: some View {
         content
+            .fjordPage()
             .navigationTitle("Duplicates")
             .toolbar {
                 if mergeable.count > 1 {
@@ -65,6 +67,7 @@ struct DuplicatesView: View {
                             .disabled(busy)
                             .accessibilityIdentifier("duplicates-merge-all")
                     }
+                    .sharedBackgroundVisibility(.hidden)
                 }
             }
             .confirmationDialog(
@@ -108,15 +111,15 @@ struct DuplicatesView: View {
         case .loading where groups.isEmpty:
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         case .failed(let message) where groups.isEmpty:
-            ContentUnavailableView(
-                "Duplicates need your server", systemImage: "wifi.slash", description: Text(message)
+            FjordEmpty(
+                "Duplicates need your server", icon: "wifi.slash", explanation: message
             )
             .accessibilityIdentifier("duplicates-failed")
         default:
             if groups.isEmpty {
-                ContentUnavailableView(
-                    "No Duplicates", systemImage: "checkmark.circle",
-                    description: Text("Photos that show the same picture in several files appear here.")
+                FjordEmpty(
+                    "No Duplicates", icon: "checkmark.circle",
+                    explanation: "Photos that show the same picture in several files appear here."
                 )
                 .accessibilityIdentifier("duplicates-empty")
             } else {
@@ -125,8 +128,8 @@ struct DuplicatesView: View {
                         Text(
                             "\(groups.count) groups, \(copyCount) copies. Merging keeps the best file and moves the copies to Recently Deleted."
                         )
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .font(.fjord(.small))
+                        .foregroundStyle(.fjord(.textMuted))
                         .frame(maxWidth: .infinity, alignment: .leading)
                         ForEach(groups) { group in
                             DuplicateCard(
@@ -203,36 +206,36 @@ private struct DuplicateCard: View {
                         } label: {
                             tile(photo)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.fjordPlain)
                         .accessibilityLabel(label(photo))
                         .accessibilityIdentifier("duplicate-\(photo.id)")
                     }
                 }
             }
             if let takes = Duplicates.takesLine(group.photo(kept)?.takes ?? [], copies: group.photos.count - 1) {
-                Label(takes, systemImage: "arrow.triangle.merge")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                Label(takes, fjordIcon: "arrow.triangle.merge")
+                    .font(.fjord(.small))
+                    .foregroundStyle(.fjord(.textMuted))
             }
             if group.isCropped {
-                Label("Cropped: one photo is a part of another", systemImage: "crop")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                Label("Cropped: one photo is a part of another", fjordIcon: "crop")
+                    .font(.fjord(.small))
+                    .foregroundStyle(.fjord(.textMuted))
                     .accessibilityIdentifier("cropped-\(group.id)")
             }
             HStack {
                 Button("Not Duplicates", action: dismiss)
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.fjord(.secondary))
                     .accessibilityIdentifier("not-duplicates-\(group.id)")
                 Spacer()
                 Button("Merge", action: merge)
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.fjord(.primary))
                     .accessibilityIdentifier("merge-\(group.id)")
             }
             .disabled(busy)
         }
         .padding(12)
-        .background(.background.secondary, in: .rect(cornerRadius: 14))
+        .fjordFill(.field, .panel)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("duplicate-group-\(group.id)")
     }
@@ -241,11 +244,11 @@ private struct DuplicateCard: View {
         VStack(alignment: .leading, spacing: 4) {
             GroupPicture(asset: app.asset(photo.id), pixels: 360)
                 .frame(width: 120, height: 120)
-                .clipShape(.rect(cornerRadius: 10))
+                .fjordClip(.artwork)
                 .overlay(alignment: .topLeading) {
                     if photo.id == kept {
                         Text("Keep")
-                            .font(.caption2.weight(.bold))
+                            .font(.fjord(.smallEmphasis))
                             .padding(.horizontal, 6)
                             .padding(.vertical, 3)
                             .background(.tint, in: .capsule)
@@ -253,12 +256,9 @@ private struct DuplicateCard: View {
                             .padding(6)
                     }
                 }
-                .overlay {
-                    RoundedRectangle(cornerRadius: 10)
-                        .strokeBorder(photo.id == kept ? Color.accentColor : .clear, lineWidth: 2.5)
-                }
-            Text(size(photo)).font(.caption2).foregroundStyle(.secondary)
-            Text(Duplicates.origin(photo.origin)).font(.caption2).foregroundStyle(.secondary)
+                .fjordRing(photo.id == kept)
+            Text(size(photo)).font(.fjord(.small)).foregroundStyle(.fjord(.textMuted))
+            Text(Duplicates.origin(photo.origin)).font(.fjord(.small)).foregroundStyle(.fjord(.textMuted))
         }
         .frame(width: 120)
     }
@@ -301,11 +301,11 @@ struct DuplicateCompareView: View {
                             .accessibilityLabel(Duplicates.origin(photo.origin))
                             .accessibilityIdentifier("compare-\(photo.id)")
                         Text(Duplicates.details(photo))
-                            .font(.footnote.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .font(.fjord(.small))
+                            .foregroundStyle(.fjord(.textMuted))
                             .accessibilityIdentifier("compare-details")
                         if let takes = Duplicates.takesLine(photo.takes, copies: group.photos.count - 1) {
-                            Text(takes).font(.footnote).foregroundStyle(.secondary)
+                            Text(takes).font(.fjord(.small)).foregroundStyle(.fjord(.textMuted))
                         }
                         keepButton(photo)
                     }
@@ -315,6 +315,7 @@ struct DuplicateCompareView: View {
             }
             .tabViewStyle(.page(indexDisplayMode: .always))
             .indexViewStyle(.page(backgroundDisplayMode: .always))
+            .fjordPage()
             .navigationTitle(
                 "\((group.photos.firstIndex { $0.id == current } ?? 0) + 1) of \(group.photos.count)"
             )
@@ -324,6 +325,7 @@ struct DuplicateCompareView: View {
                     Button("Done") { dismiss() }
                         .accessibilityIdentifier("compare-done")
                 }
+                .sharedBackgroundVisibility(.hidden)
             }
         }
     }
@@ -334,12 +336,11 @@ struct DuplicateCompareView: View {
             kept = photo.id
             choose(photo.id)
         } label: {
-            Label(isKept ? "Kept" : "Keep This One", systemImage: isKept ? "checkmark.circle.fill" : "circle")
-                .font(.subheadline.weight(.semibold))
+            Label(isKept ? "Kept" : "Keep This One", fjordIcon: isKept ? "checkmark.circle.fill" : "circle")
+                .font(.fjord(.captionEmphasis))
                 .padding(.horizontal, 16)
                 .frame(minHeight: 44)
-                .background(isKept ? Color.accentColor : Color.secondary.opacity(0.18), in: .capsule)
-                .foregroundStyle(isKept ? .white : .primary)
+                .fjordChoice(isKept)
         }
         .disabled(isKept)
         .accessibilityIdentifier("compare-keep")
@@ -358,6 +359,7 @@ struct SimilarView: View {
 
     var body: some View {
         content
+            .fjordPage()
             .navigationTitle("Similar Photos")
             .sheet(item: $picking) { group in
                 SimilarPickerView(group: group) {
@@ -373,15 +375,15 @@ struct SimilarView: View {
         case .loading where groups.isEmpty:
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         case .failed(let message) where groups.isEmpty:
-            ContentUnavailableView(
-                "Similar photos need your server", systemImage: "wifi.slash", description: Text(message)
+            FjordEmpty(
+                "Similar photos need your server", icon: "wifi.slash", explanation: message
             )
             .accessibilityIdentifier("similar-failed")
         default:
             if groups.isEmpty {
-                ContentUnavailableView(
-                    "No Similar Photos", systemImage: "checkmark.circle",
-                    description: Text("Series of near-identical shots appear here, with the best one chosen.")
+                FjordEmpty(
+                    "No Similar Photos", icon: "checkmark.circle",
+                    explanation: "Series of near-identical shots appear here, with the best one chosen."
                 )
                 .accessibilityIdentifier("similar-empty")
             } else {
@@ -393,7 +395,7 @@ struct SimilarView: View {
                             } label: {
                                 SimilarCard(group: group)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.fjordPlain)
                             .accessibilityIdentifier("similar-group-\(group.id)")
                         }
                     }
@@ -422,20 +424,19 @@ private struct SimilarCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("\(group.photos.count) photos").font(.headline)
+                Text("\(group.photos.count) photos").font(.fjord(.bodyEmphasis))
                 Spacer()
-                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+                FjordIcon("chevron.right").font(.fjord(.small)).foregroundStyle(.fjord(.textMuted))
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(group.photos) { photo in
                         GroupPicture(asset: app.asset(photo.id), pixels: 240)
                             .frame(width: 76, height: 76)
-                            .clipShape(.rect(cornerRadius: 8))
+                            .fjordClip(.artwork)
                             .overlay(alignment: .bottomTrailing) {
                                 if group.keep.contains(photo.id) {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .foregroundStyle(.white, Color.accentColor)
+                                    FjordCheck(true)
                                         .padding(4)
                                 }
                             }
@@ -443,10 +444,10 @@ private struct SimilarCard: View {
                 }
             }
             .allowsHitTesting(false)
-            Text("Best: the sharpest photo, chosen for you").font(.footnote).foregroundStyle(.secondary)
+            Text("Best: the sharpest photo, chosen for you").font(.fjord(.small)).foregroundStyle(.fjord(.textMuted))
         }
         .padding(12)
-        .background(.background.secondary, in: .rect(cornerRadius: 14))
+        .fjordFill(.field, .panel)
         .contentShape(.rect)
     }
 }
@@ -478,7 +479,7 @@ struct SimilarPickerView: View {
             VStack(spacing: 12) {
                 GroupPicture(asset: app.asset(focused), pixels: 1024, fill: false)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .clipShape(.rect(cornerRadius: 12))
+                    .fjordClip(.artwork)
                     .padding(.horizontal, 16)
                     .accessibilityIdentifier("similar-preview")
                 keepToggle
@@ -493,17 +494,20 @@ struct SimilarPickerView: View {
             }
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    Text("\(keeping.count) of \(group.photos.count) kept").font(.headline)
+                    Text("\(keeping.count) of \(group.photos.count) kept").font(.fjord(.bodyEmphasis))
                 }
+                .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                         .accessibilityIdentifier("similar-cancel")
                 }
+                .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .confirmationAction) {
                     Button(Duplicates.resolveTitle(keep: keeping.count, delete: deleting.count)) { finish() }
                         .disabled(keeping.isEmpty || busy)
                         .accessibilityIdentifier("similar-resolve")
                 }
+                .sharedBackgroundVisibility(.hidden)
             }
         }
     }
@@ -513,12 +517,11 @@ struct SimilarPickerView: View {
         return Button {
             if kept { keeping.remove(focused) } else { keeping.insert(focused) }
         } label: {
-            Label(kept ? "Selected to Keep" : "Keep This Photo", systemImage: kept ? "checkmark.circle.fill" : "circle")
-                .font(.subheadline.weight(.semibold))
+            Label(kept ? "Selected to Keep" : "Keep This Photo", fjordIcon: kept ? "checkmark.circle.fill" : "circle")
+                .font(.fjord(.captionEmphasis))
                 .padding(.horizontal, 16)
                 .frame(minWidth: 44, minHeight: 44)
-                .background(kept ? Color.accentColor : Color.secondary.opacity(0.18), in: .capsule)
-                .foregroundStyle(kept ? .white : .primary)
+                .fjordChoice(kept)
         }
         .accessibilityIdentifier("similar-toggle-keep")
     }
@@ -533,15 +536,11 @@ struct SimilarPickerView: View {
                     } label: {
                         GroupPicture(asset: app.asset(photo.id), pixels: 180)
                             .frame(width: 64, height: 64)
-                            .clipShape(.rect(cornerRadius: 8))
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 8)
-                                    .strokeBorder(photo.id == focused ? Color.accentColor : .clear, lineWidth: 2.5)
-                            }
+                            .fjordClip(.artwork)
+                            .fjordRing(photo.id == focused)
                             .overlay(alignment: .bottomTrailing) {
                                 if kept {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .foregroundStyle(.white, Color.accentColor)
+                                    FjordCheck(true)
                                         .padding(4)
                                 }
                             }

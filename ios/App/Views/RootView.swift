@@ -1,4 +1,5 @@
 import HaldenKit
+import HaldenUI
 import LockedCameraCapture
 import SwiftUI
 
@@ -10,6 +11,10 @@ struct RootView: View {
 
     @Environment(AppModel.self) private var model
     @State private var screen = Screen.camera
+    @State private var tabBar = TabBarState()
+
+    /// Between the tab bar and the bottom safe area, and between it and what lies above.
+    private static let barGap: CGFloat = 2
 
     var body: some View {
         Group {
@@ -17,12 +22,22 @@ struct RootView: View {
                 OnboardingView()
             } else {
                 TabView(selection: $screen) {
-                    Tab("Camera", systemImage: "camera", value: .camera) { CameraView() }
-                    Tab("Photos", systemImage: "photo.on.rectangle", value: .photos) { PhotosView() }
-                    Tab("Settings", systemImage: "gear", value: .settings) { SettingsView() }
-                    // The round search button beside the tab bar.
-                    Tab("Search", systemImage: "magnifyingglass", value: .search, role: .search) { SearchView() }
+                    Tab(value: Screen.camera) { CameraView().toolbar(.hidden, for: .tabBar) }
+                    Tab(value: Screen.photos) { page { PhotosView() } }
+                    Tab(value: Screen.settings) { page { SettingsView() } }
+                    Tab(value: Screen.search) { page { SearchView() } }
                 }
+                .environment(tabBar)
+                // The camera brings its own, slimmer one.
+                .overlay(alignment: .bottom) {
+                    if screen != .camera && !tabBar.isHidden {
+                        HaldenTabBar(selected: screen) { screen = $0 }
+                            .padding(.bottom, Self.barGap)
+                            .transition(.opacity)
+                    }
+                }
+                .animation(FjordMotion.quick, value: tabBar.isHidden)
+                .ignoresSafeArea(.keyboard, edges: .bottom)
             }
         }
         .onChange(of: model.cameraRequests) { screen = .camera }
@@ -38,5 +53,14 @@ struct RootView: View {
             model.openCameraForAction(mode: mode, front: front, delay: delay)
         }
         .onContinueUserActivity(NSUserActivityTypeLockedCameraCapture) { _ in model.showCamera() }
+    }
+
+    /// A tab without the system's bar, and with room for ours at the end of what scrolls.
+    private func page(@ViewBuilder _ content: () -> some View) -> some View {
+        content()
+            .toolbar(.hidden, for: .tabBar)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Color.clear.frame(height: tabBar.isHidden ? 0 : HaldenTabBar.height + 2 * Self.barGap)
+            }
     }
 }

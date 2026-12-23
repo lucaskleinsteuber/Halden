@@ -1,6 +1,7 @@
 import AVFoundation
 import AVKit
 import HaldenKit
+import HaldenUI
 import SwiftUI
 
 #if canImport(Cinematic)
@@ -40,26 +41,26 @@ struct CinematicEditorView: View {
                 videoStage
                     .frame(maxWidth: .infinity)
                     .aspectRatio(16.0 / 9.0, contentMode: .fit)
-                    .clipShape(.rect(cornerRadius: 12))
+                    .fjordClip(.artwork)
                     .padding(.horizontal)
 
                 if let statusNote {
                     Text(statusNote)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .font(.fjord(.small))
+                        .foregroundStyle(.fjord(.textMuted))
                         .padding(.horizontal)
                 }
 
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        Label("Depth of field", systemImage: "f.cursive")
-                            .font(.subheadline.weight(.semibold))
+                        Label("Depth of field", fjordIcon: "f.cursive")
+                            .font(.fjord(.captionEmphasis))
                         Spacer()
                         Text(CinematicRules.formatAperture(aperture))
-                            .font(.subheadline.bold().monospacedDigit())
-                            .foregroundStyle(.yellow)
+                            .font(.fjord(.captionEmphasis))
+                            .foregroundStyle(.fjord(.accentText))
                     }
-                    Slider(
+                    FjordSlider(
                         value: Binding(
                             get: { aperture },
                             set: { value in
@@ -70,7 +71,6 @@ struct CinematicEditorView: View {
                             }),
                         in: CinematicRules.apertureRange
                     )
-                    .tint(.yellow)
                     .accessibilityLabel("Cinematic depth f-stop")
                     .accessibilityIdentifier("cinematic-editor-aperture")
                 }
@@ -79,13 +79,13 @@ struct CinematicEditorView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Text("Timeline")
-                            .font(.subheadline.weight(.semibold))
+                            .font(.fjord(.captionEmphasis))
                         Spacer()
                         Text(formatTime(currentTimeMs))
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .font(.fjord(.small))
+                            .foregroundStyle(.fjord(.textMuted))
                     }
-                    Slider(
+                    FjordSlider(
                         value: Binding(
                             get: { Double(currentTimeMs) },
                             set: { value in
@@ -103,7 +103,7 @@ struct CinematicEditorView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Text("Focus shifts (\(focusPoints.count))")
-                            .font(.subheadline.weight(.semibold))
+                            .font(.fjord(.captionEmphasis))
                         Spacer()
                         if !focusPoints.isEmpty {
                             Button("Clear all") {
@@ -112,14 +112,14 @@ struct CinematicEditorView: View {
                                     script?.removeAllUserDecisions()
                                 #endif
                             }
-                            .font(.caption.weight(.semibold))
+                            .font(.fjord(.smallEmphasis))
                             .accessibilityIdentifier("cinematic-editor-clear")
                         }
                     }
                     if focusPoints.isEmpty {
                         Text("Tap anywhere on the video frame to shift focus at the current time.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .font(.fjord(.small))
+                            .foregroundStyle(.fjord(.textMuted))
                     } else {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
@@ -128,13 +128,13 @@ struct CinematicEditorView: View {
                                         currentTimeMs = pt.timeMs
                                         player?.seek(to: CMTime(value: pt.timeMs, timescale: 1000))
                                     } label: {
-                                        Label(formatTime(pt.timeMs), systemImage: "scope")
-                                            .font(.caption.monospacedDigit())
+                                        Label(formatTime(pt.timeMs), fjordIcon: "scope")
+                                            .font(.fjord(.small))
                                             .padding(.horizontal, 10)
                                             .frame(minHeight: 36)
-                                            .background(.secondary.opacity(0.16), in: .capsule)
+                                            .background(.fjord(.field), in: .capsule)
                                     }
-                                    .buttonStyle(.plain)
+                                    .buttonStyle(.fjordPlain)
                                 }
                             }
                         }
@@ -145,6 +145,7 @@ struct CinematicEditorView: View {
                 Spacer()
             }
             .padding(.top)
+            .fjordPage()
             .navigationTitle("Cinematic Focus")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -152,11 +153,13 @@ struct CinematicEditorView: View {
                     Button("Cancel") { dismiss() }
                         .accessibilityIdentifier("cinematic-editor-cancel")
                 }
+                .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { save() }
                         .disabled(saving)
                         .accessibilityIdentifier("cinematic-editor-save")
                 }
+                .sharedBackgroundVisibility(.hidden)
             }
             .task { await loadAsset() }
         }
@@ -169,8 +172,8 @@ struct CinematicEditorView: View {
                     VideoPlayer(player: player)
                 } else {
                     Color.black
-                    Image(systemName: "film")
-                        .font(.largeTitle)
+                    FjordIcon("film")
+                        .font(.fjord(.pageTitle))
                         .foregroundStyle(.white.opacity(0.5))
                 }
                 // Tap overlay to place a Cinematic focus decision at the current timestamp.
@@ -185,7 +188,7 @@ struct CinematicEditorView: View {
 
                 if let active = nearestFocusPoint() {
                     Rectangle()
-                        .strokeBorder(.yellow, lineWidth: 2)
+                        .strokeBorder(.fjord(.accentText), lineWidth: 2)
                         .frame(width: 56, height: 56)
                         .position(x: active.x * geo.size.width, y: active.y * geo.size.height)
                         .allowsHitTesting(false)

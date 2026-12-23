@@ -1,5 +1,6 @@
 import GRDB
 import HaldenKit
+import HaldenUI
 import SwiftUI
 
 /// Everything that hasn't reached the server yet: how far each upload is, what went wrong, and a
@@ -10,7 +11,7 @@ struct UploadsView: View {
     @State private var observation: AnyDatabaseCancellable?
 
     var body: some View {
-        List {
+        FjordForm {
             Section {
                 let summary = app.uploadSummary
                 LabeledContent("This round", value: "\(summary.done) of \(summary.total) uploaded")
@@ -19,31 +20,34 @@ struct UploadsView: View {
                     ProgressView(value: Double(summary.bytesSent), total: Double(summary.bytesTotal))
                 }
                 if let reason = app.uploadsWaitBecause {
-                    Label(reason, systemImage: "pause.circle").foregroundStyle(.orange)
+                    Label(reason, fjordIcon: "pause.circle").foregroundStyle(.fjord(.warningText))
                         .accessibilityIdentifier("uploads-wait")
                 } else if !app.reachable && !items.isEmpty {
-                    Label("The server can't be reached right now.", systemImage: "wifi.exclamationmark")
-                        .foregroundStyle(.orange)
+                    Label("The server can't be reached right now.", fjordIcon: "wifi.exclamationmark")
+                        .foregroundStyle(.fjord(.warningText))
                 }
             }
             if let backup = app.backup, backup.onlyOneCopy {
                 Section {
                     Label(
                         "Only one copy on the server: if its disk breaks, photos only there are gone.",
-                        systemImage: "exclamationmark.triangle.fill"
+                        fjordIcon: "exclamationmark.triangle.fill"
                     )
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.fjord(.warningText))
                 }
             }
-            Section(items.isEmpty ? "Everything is on the server" : "Waiting") {
+            Section {
                 ForEach(items, id: \.key) { item in
                     UploadRow(item: item) {
                         try? Uploader.retry(item.assetId, database: app.database)
                         app.refresh()
                     }
                 }
+            } header: {
+                FjordGroupHeading(items.isEmpty ? "Everything is on the server" : "Waiting")
             }
         }
+        .fjordPage()
         .navigationTitle("Uploads")
         .refreshable { app.refresh() }
         .onAppear(perform: watch)
@@ -68,22 +72,23 @@ private struct UploadRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Image(systemName: item.mimeType.hasPrefix("video/") ? "video" : "photo")
+                FjordIcon(item.mimeType.hasPrefix("video/") ? "video" : "photo")
                 Text(
                     item.metadata?.takenAt.map { Date(timeIntervalSince1970: Double($0) / 1000) } ?? .now, style: .date)
                 Spacer()
                 Text(ByteCountFormatter.string(fromByteCount: item.size, countStyle: .file))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.fjord(.textMuted))
             }
             ProgressView(value: Double(item.sent), total: Double(max(item.size, 1)))
-            Text(stateText).font(.footnote).foregroundStyle(item.state == "failed" ? .red : .secondary)
+            Text(stateText).font(.fjord(.small)).foregroundStyle(
+                item.state == "failed" ? .fjord(.dangerText) : .fjord(.textMuted))
             if let error = item.lastError {
-                Text(error).font(.footnote).foregroundStyle(.red).lineLimit(3)
+                Text(error).font(.fjord(.small)).foregroundStyle(.fjord(.dangerText)).lineLimit(3)
             }
             if item.state == "failed" || item.attempts > 0 {
                 Button("Try again", action: retry)
-                    .font(.footnote)
-                    .buttonStyle(.bordered)
+                    .font(.fjord(.small))
+                    .buttonStyle(.fjord(.secondary))
                     .accessibilityIdentifier("retry-\(item.assetId)")
             }
         }

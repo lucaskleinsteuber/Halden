@@ -1,4 +1,5 @@
 import HaldenKit
+import HaldenUI
 import SwiftUI
 
 /// Lets the user inspect every shot in a burst, choose which ones to keep, and move the rest to
@@ -40,14 +41,16 @@ struct BurstPickerView: View {
             .toolbar {
                 ToolbarItem(placement: .principal) {
                     Text("Select Favorites (\(keeping.count)/\(members.count))")
-                        .font(.headline)
+                        .font(.fjord(.bodyEmphasis))
                         .lineLimit(1)
                         .minimumScaleFactor(0.72)
                 }
+                .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                         .accessibilityIdentifier("burst-picker-cancel")
                 }
+                .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") {
                         let trash = Bursts.toTrash(members: members, keeping: keeping)
@@ -57,6 +60,7 @@ struct BurstPickerView: View {
                     .disabled(keeping.isEmpty)
                     .accessibilityIdentifier("burst-picker-done")
                 }
+                .sharedBackgroundVisibility(.hidden)
             }
             .task(id: focusedId) {
                 guard let asset = focused else { return }
@@ -76,7 +80,7 @@ struct BurstPickerView: View {
 
     private var preview: some View {
         ZStack {
-            Color.secondary.opacity(0.12)
+            Rectangle().fill(.fjord(.field))
             if let previewImage {
                 Image(uiImage: previewImage)
                     .resizable()
@@ -86,7 +90,7 @@ struct BurstPickerView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipShape(.rect(cornerRadius: 12))
+        .fjordClip(.artwork)
         .padding(.horizontal, 16)
         .accessibilityIdentifier("burst-picker-preview")
     }
@@ -101,13 +105,12 @@ struct BurstPickerView: View {
         } label: {
             Label(
                 isFocusedKept ? "Selected to Keep" : "Keep This Photo",
-                systemImage: isFocusedKept ? "checkmark.circle.fill" : "circle"
+                fjordIcon: isFocusedKept ? "checkmark.circle.fill" : "circle"
             )
-            .font(.subheadline.weight(.semibold))
+            .font(.fjord(.captionEmphasis))
             .padding(.horizontal, 16)
             .frame(minWidth: 44, minHeight: 44)
-            .background(isFocusedKept ? Color.accentColor : Color.secondary.opacity(0.18), in: .capsule)
-            .foregroundStyle(isFocusedKept ? .white : .primary)
+            .fjordChoice(isFocusedKept)
         }
         .accessibilityIdentifier("burst-toggle-keep")
     }
@@ -126,18 +129,14 @@ struct BurstPickerView: View {
                                 if let thumb = thumbnails[item.id] {
                                     Image(uiImage: thumb).resizable().scaledToFill()
                                 } else {
-                                    Color.secondary.opacity(0.25)
+                                    Rectangle().fill(.fjord(.field))
                                 }
                             }
                             .frame(width: 64, height: 64)
-                            .clipShape(.rect(cornerRadius: 8))
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 8)
-                                    .strokeBorder(isCurrent ? Color.accentColor : Color.clear, lineWidth: 2.5)
-                            }
+                            .fjordClip(.artwork)
+                            .fjordRing(isCurrent)
                             if isSelected {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .foregroundStyle(.white, Color.accentColor)
+                                FjordCheck(true)
                                     .padding(4)
                             }
                         }

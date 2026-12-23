@@ -1,10 +1,13 @@
 import ActivityKit
 import AppIntents
+import HaldenUI
 import SwiftUI
 import WidgetKit
 
 @main
 struct HaldenWidgets: WidgetBundle {
+    init() { FjordFonts.register() }
+
     var body: some Widget {
         UploadLiveActivity()
         HaldenCameraControl()
@@ -17,28 +20,30 @@ struct UploadLiveActivity: Widget {
         ActivityConfiguration(for: UploadActivityAttributes.self) { context in
             UploadProgressView(state: context.state, server: context.attributes.serverName)
                 .padding()
+                .activityBackgroundTint(Color.fjord(.window))
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Image(systemName: "arrow.up.circle.fill").font(.title2)
+                    FjordIcon("arrow.up.circle.fill").font(.fjord(.section))
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    Text("\(context.state.done) of \(context.state.total)").monospacedDigit()
+                    Text("\(context.state.done) of \(context.state.total)").font(.fjord(.caption).monospacedDigit())
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(alignment: .leading) {
                         ProgressView(value: Double(context.state.done), total: Double(max(context.state.total, 1)))
+                            .tint(Color.fjord(.accentText))
                         if let waiting = context.state.waiting {
-                            Text(waiting).font(.caption).foregroundStyle(.secondary)
+                            Text(waiting).font(.fjord(.small)).foregroundStyle(.fjord(.textMuted))
                         }
                     }
                 }
             } compactLeading: {
-                Image(systemName: "arrow.up.circle.fill")
+                FjordIcon("arrow.up.circle.fill")
             } compactTrailing: {
-                Text("\(context.state.done)/\(context.state.total)").monospacedDigit()
+                Text("\(context.state.done)/\(context.state.total)").font(.fjord(.small).monospacedDigit())
             } minimal: {
-                Image(systemName: "arrow.up.circle.fill")
+                FjordIcon("arrow.up.circle.fill")
             }
         }
     }
@@ -51,15 +56,16 @@ struct UploadProgressView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Image(systemName: state.done == state.total ? "checkmark.circle.fill" : "arrow.up.circle.fill")
+                FjordIcon(state.done == state.total ? "checkmark.circle.fill" : "arrow.up.circle.fill")
                 Text(state.done == state.total ? "All uploaded to \(server)" : "Uploading to \(server)")
-                    .font(.headline)
+                    .font(.fjord(.bodyEmphasis))
                 Spacer()
-                Text("\(state.done) of \(state.total)").monospacedDigit()
+                Text("\(state.done) of \(state.total)").font(.fjord(.caption).monospacedDigit())
             }
             ProgressView(value: Double(state.done), total: Double(max(state.total, 1)))
+                .tint(Color.fjord(.accentText))
             if let waiting = state.waiting {
-                Text(waiting).font(.caption).foregroundStyle(.secondary)
+                Text(waiting).font(.fjord(.small)).foregroundStyle(.fjord(.textMuted))
             }
         }
     }

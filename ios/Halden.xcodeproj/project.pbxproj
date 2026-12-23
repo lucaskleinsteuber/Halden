@@ -35,6 +35,7 @@
 		442C9FD29309011799EB92F9 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80A08A19CFB7DE203B87EE2F /* SettingsView.swift */; };
 		4801728014D39FCD4EFF6A2F /* ScannerOverlays.swift in Sources */ = {isa = PBXBuildFile; fileRef = A69BEE38CE200F5262571FEE /* ScannerOverlays.swift */; };
 		49FC6542BD2AE2DE9BB10B29 /* HaldenUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 330BB49007FE4A8212AE2A53 /* HaldenUITests.swift */; };
+		4A3AFC21D1C3D3EA6E2A8B4B /* TabBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBC966AC74BF23D162E401EF /* TabBar.swift */; };
 		50145FC01E105358F97B8727 /* CameraOverlays.swift in Sources */ = {isa = PBXBuildFile; fileRef = C28FB173C2F96F1F196C8295 /* CameraOverlays.swift */; };
 		51C75A4A2FFC3A6FD5E5C868 /* SharedLinksView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37372CD04EF8CBD01FB101B4 /* SharedLinksView.swift */; };
 		557879C6FC95341D3AE1D213 /* RetouchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67B0944126C4C16E7A100E2A /* RetouchView.swift */; };
@@ -265,6 +266,7 @@
 		DA8660C88F0141F53D2DF344 /* StylePadView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StylePadView.swift; sourceTree = "<group>"; };
 		DBEEA719E7976B95C7A812F2 /* CameraModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraModel.swift; sourceTree = "<group>"; };
 		E8A20212A95EF5AD6281DE29 /* PeopleReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeopleReader.swift; sourceTree = "<group>"; };
+		EBC966AC74BF23D162E401EF /* TabBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabBar.swift; sourceTree = "<group>"; };
 		EC66D3547031D67063F9441E /* TrashView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrashView.swift; sourceTree = "<group>"; };
 		F2814C4677CBFBC928CCEDFC /* BurstPickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BurstPickerView.swift; sourceTree = "<group>"; };
 		F3B360B4ABEBAD5E54337C81 /* SharedIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedIntents.swift; sourceTree = "<group>"; };
@@ -403,6 +405,7 @@
 				80A08A19CFB7DE203B87EE2F /* SettingsView.swift */,
 				37372CD04EF8CBD01FB101B4 /* SharedLinksView.swift */,
 				532104EC85F41EC2AD8621D1 /* SlowMotionEditor.swift */,
+				EBC966AC74BF23D162E401EF /* TabBar.swift */,
 				EC66D3547031D67063F9441E /* TrashView.swift */,
 				371EA27A9FA82A61CA687680 /* UploadsView.swift */,
 				9B4EC6EBA149179462421878 /* Viewer.swift */,
@@ -816,6 +819,7 @@
 				5DC6FC1AA6B6262A8DC98DE8 /* StandInCamera.swift in Sources */,
 				C6AFB2293034193EB3EE4E0D /* StylePadView.swift in Sources */,
 				B8268996CA50309562B70FD8 /* SubjectCutOut.swift in Sources */,
+				4A3AFC21D1C3D3EA6E2A8B4B /* TabBar.swift in Sources */,
 				5BD4530575592932E6C7140D /* TimeLapseRecorder.swift in Sources */,
 				D5399A90556FBEC26C5A5648 /* TrashView.swift in Sources */,
 				B26514E18BDCEA39A54F586F /* TripFinder.swift in Sources */,

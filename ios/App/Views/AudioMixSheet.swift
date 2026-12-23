@@ -1,6 +1,7 @@
 import AVFoundation
 import AVKit
 import HaldenKit
+import HaldenUI
 import SwiftUI
 
 #if canImport(Cinematic)
@@ -51,20 +52,20 @@ struct AudioMixSheet: View {
                         VideoPlayer(player: player)
                     } else {
                         Color.black
-                        Image(systemName: "waveform")
-                            .font(.largeTitle)
+                        FjordIcon("waveform")
+                            .font(.fjord(.pageTitle))
                             .foregroundStyle(.white.opacity(0.6))
                     }
                 }
                 .frame(maxWidth: .infinity)
                 .aspectRatio(16.0 / 9.0, contentMode: .fit)
-                .clipShape(.rect(cornerRadius: 12))
+                .fjordClip(.artwork)
                 .padding(.horizontal)
 
                 if let statusNote {
                     Text(statusNote)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .font(.fjord(.small))
+                        .foregroundStyle(.fjord(.textMuted))
                         .padding(.horizontal)
                 }
 
@@ -77,27 +78,24 @@ struct AudioMixSheet: View {
                                 applyPreviewMix()
                             } label: {
                                 HStack(spacing: 8) {
-                                    Image(systemName: option.symbol)
-                                        .font(.body.weight(.semibold))
+                                    FjordIcon(option.symbol)
+                                        .font(.fjord(.bodyEmphasis))
                                     Text(option.title)
-                                        .font(.subheadline.weight(.semibold))
+                                        .font(.fjord(.captionEmphasis))
                                         .lineLimit(1)
                                 }
                                 .frame(maxWidth: .infinity, minHeight: 48)
                                 .padding(.horizontal, 10)
-                                .foregroundStyle(selected ? .black : .primary)
-                                .background(
-                                    selected ? Color.yellow : Color.secondary.opacity(0.14),
-                                    in: .rect(cornerRadius: 12))
+                                .fjordChoice(selected)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.fjordPlain)
                             .accessibilityIdentifier("audio-mix-\(option.rawValue)")
                         }
                     }
 
                     Text(style.detail)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .font(.fjord(.small))
+                        .foregroundStyle(.fjord(.textMuted))
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(.horizontal)
@@ -106,13 +104,13 @@ struct AudioMixSheet: View {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
                             Text("Mix intensity")
-                                .font(.subheadline.weight(.semibold))
+                                .font(.fjord(.captionEmphasis))
                             Spacer()
                             Text("\(Int((intensity * 100).rounded()))%")
-                                .font(.subheadline.bold().monospacedDigit())
-                                .foregroundStyle(.yellow)
+                                .font(.fjord(.captionEmphasis))
+                                .foregroundStyle(.fjord(.accentText))
                         }
-                        Slider(
+                        FjordSlider(
                             value: Binding(
                                 get: { intensity },
                                 set: { value in
@@ -121,7 +119,6 @@ struct AudioMixSheet: View {
                                 }),
                             in: 0...1
                         )
-                        .tint(.yellow)
                         .accessibilityLabel("Audio Mix intensity")
                         .accessibilityIdentifier("audio-mix-intensity")
                     }
@@ -131,6 +128,7 @@ struct AudioMixSheet: View {
                 Spacer()
             }
             .padding(.top)
+            .fjordPage()
             .navigationTitle("Audio Mix")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -138,10 +136,12 @@ struct AudioMixSheet: View {
                     Button("Cancel") { dismiss() }
                         .accessibilityIdentifier("audio-mix-cancel")
                 }
+                .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { save() }
                         .accessibilityIdentifier("audio-mix-save")
                 }
+                .sharedBackgroundVisibility(.hidden)
             }
             .task { await loadAudio() }
         }

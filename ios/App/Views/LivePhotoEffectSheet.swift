@@ -1,4 +1,5 @@
 import HaldenKit
+import HaldenUI
 import SwiftUI
 import UIKit
 
@@ -33,13 +34,14 @@ struct LivePhotoEffectSheet: View {
                     keyPhotoSection
                     if let problem {
                         Text(problem)
-                            .font(.footnote)
-                            .foregroundStyle(.red)
+                            .font(.fjord(.small))
+                            .foregroundStyle(.fjord(.dangerText))
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
                 .padding()
             }
+            .fjordPage()
             .navigationTitle("Live Photo")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -48,6 +50,7 @@ struct LivePhotoEffectSheet: View {
                         .disabled(busy)
                         .accessibilityIdentifier("live-effect-cancel")
                 }
+                .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .confirmationAction) {
                     Button {
                         apply()
@@ -55,12 +58,13 @@ struct LivePhotoEffectSheet: View {
                         if busy {
                             ProgressView()
                         } else {
-                            Text("Apply").bold()
+                            Text("Apply")
                         }
                     }
                     .disabled(busy)
                     .accessibilityIdentifier("live-effect-apply")
                 }
+                .sharedBackgroundVisibility(.hidden)
             }
             .task { await loadMedia() }
         }
@@ -68,39 +72,28 @@ struct LivePhotoEffectSheet: View {
 
     private var previewCard: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 14)
-                .fill(Color(.secondarySystemBackground))
+            Rectangle()
+                .fill(.fjord(.field))
+                .fjordClip(.artwork)
                 .frame(height: 220)
             if let previewImage {
                 Image(uiImage: previewImage)
                     .resizable()
                     .scaledToFit()
                     .frame(maxHeight: 220)
-                    .clipShape(.rect(cornerRadius: 14))
+                    .fjordClip(.artwork)
             } else {
-                Image(systemName: selectedEffect.symbol)
-                    .font(.system(size: 40))
-                    .foregroundStyle(.secondary)
+                FjordIcon(selectedEffect.symbol)
+                    .font(.fjord(.pageTitle))
+                    .foregroundStyle(.fjord(.textMuted))
             }
-            VStack {
-                HStack {
-                    Label(selectedEffect.title.uppercased(), systemImage: selectedEffect.symbol)
-                        .font(.caption.bold())
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(.ultraThinMaterial, in: .capsule)
-                    Spacer()
-                }
-                Spacer()
-            }
-            .padding(10)
         }
     }
 
     private var effectSelector: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Effect")
-                .font(.headline)
+                .font(.fjord(.bodyEmphasis))
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
                 ForEach(LivePhotoEffect.allCases) { effect in
                     let active = selectedEffect == effect
@@ -108,20 +101,17 @@ struct LivePhotoEffectSheet: View {
                         selectedEffect = effect
                     } label: {
                         HStack(spacing: 6) {
-                            Image(systemName: effect.symbol)
-                                .font(.body.weight(.semibold))
+                            FjordIcon(effect.symbol)
+                                .font(.fjord(.bodyEmphasis))
                             Text(effect.title)
-                                .font(.subheadline.weight(.semibold))
+                                .font(.fjord(.captionEmphasis))
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.65)
                             Spacer(minLength: 0)
                         }
                         .padding(.horizontal, 10)
                         .frame(maxWidth: .infinity, minHeight: 48)
-                        .foregroundStyle(active ? .black : .primary)
-                        .background(
-                            active ? Color.yellow : Color(.secondarySystemBackground),
-                            in: .rect(cornerRadius: 12))
+                        .fjordChoice(active)
                     }
                     .accessibilityAddTraits(active ? .isSelected : [])
                     .accessibilityIdentifier("live-effect-\(effect.rawValue)")
@@ -134,11 +124,11 @@ struct LivePhotoEffectSheet: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("Key Photo")
-                    .font(.headline)
+                    .font(.fjord(.bodyEmphasis))
                 Spacer()
                 Text(String(format: "%.2f s", keyFrameMs / 1000.0))
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .font(.fjord(.small))
+                    .foregroundStyle(.fjord(.textMuted))
             }
             if !scrubberImages.isEmpty {
                 HStack(spacing: 2) {
@@ -150,9 +140,9 @@ struct LivePhotoEffectSheet: View {
                             .clipped()
                     }
                 }
-                .clipShape(.rect(cornerRadius: 8))
+                .fjordClip(.artwork)
             }
-            Slider(
+            FjordSlider(
                 value: Binding(
                     get: { keyFrameMs },
                     set: { newValue in
@@ -168,8 +158,8 @@ struct LivePhotoEffectSheet: View {
                     ? "Move the slider to choose a different frame as the key photo. The original Live Photo stays untouched."
                     : "The effect is rendered on this iPhone and synced non-destructively; you can revert to Live at any time."
             )
-            .font(.footnote)
-            .foregroundStyle(.secondary)
+            .font(.fjord(.small))
+            .foregroundStyle(.fjord(.textMuted))
         }
     }
 

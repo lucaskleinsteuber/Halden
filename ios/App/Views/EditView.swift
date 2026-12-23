@@ -1,6 +1,7 @@
 import AVFoundation
 import CoreImage
 import HaldenKit
+import HaldenUI
 import SwiftUI
 
 /// Editing a photo or video: light, colour, turning, straightening and cropping (videos: light,
@@ -14,6 +15,15 @@ struct EditView: View {
         case shape = "Crop"
         case trim = "Trim"
         var id: String { rawValue }
+        var icon: String {
+            switch self {
+            case .light: "light"
+            case .colour: "palette"
+            case .looks: "filters"
+            case .shape: "crop"
+            case .trim: "film"
+            }
+        }
     }
 
     @Environment(AppModel.self) private var app
@@ -43,23 +53,19 @@ struct EditView: View {
             VStack(spacing: 12) {
                 picture
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                Picker("Tool", selection: $tool) {
-                    ForEach(tools) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal)
-                .accessibilityIdentifier("edit-tool")
                 controls
                     .frame(height: 220)
+                toolBar
             }
-            .background(Color.black)
+            .background(.fjord(.window))
+            .fjordPage()
             .navigationTitle("Edit")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }.accessibilityIdentifier("edit-cancel")
                 }
+                .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") {
                         app.setEdit(asset.id, recipe.isEmpty ? nil : recipe.fitted)
@@ -67,17 +73,20 @@ struct EditView: View {
                     }
                     .accessibilityIdentifier("save-edit")
                 }
+                .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .bottomBar) {
                     Button("Original") { recipe = EditRecipe() }
                         .disabled(recipe.isEmpty)
                         .accessibilityIdentifier("edit-original")
                 }
+                .sharedBackgroundVisibility(.hidden)
                 ToolbarSpacer(.flexible, placement: .bottomBar)
                 ToolbarItem(placement: .bottomBar) {
-                    Button("Auto", systemImage: "wand.and.stars") { automatic() }
+                    Button("Auto", fjordIcon: "wand.and.stars") { automatic() }
                         .disabled(base == nil)
                         .accessibilityIdentifier("edit-auto")
                 }
+                .sharedBackgroundVisibility(.hidden)
             }
             .task { await load() }
             .task(id: rendering) { await render() }
@@ -87,6 +96,31 @@ struct EditView: View {
                 Text(problem ?? "")
             }
         }
+    }
+
+    /// The kinds of changes, as icons with their names.
+    private var toolBar: some View {
+        HStack(spacing: 0) {
+            ForEach(tools) { item in
+                Button {
+                    tool = item
+                } label: {
+                    VStack(spacing: 3) {
+                        FjordIcon(item.icon, size: 22)
+                        Text(item.rawValue).font(.fjord(tool == item ? .smallEmphasis : .small))
+                    }
+                    .foregroundStyle(tool == item ? .fjord(.accentText) : .fjord(.textMuted))
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                }
+                .buttonStyle(.fjordPlain)
+                .accessibilityLabel(item.rawValue)
+                .accessibilityAddTraits(tool == item ? .isSelected : [])
+            }
+        }
+        .overlay(alignment: .top) { Rectangle().fill(.fjord(.line)).frame(height: 1) }
+        .padding(.horizontal, 12)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("edit-tool")
     }
 
     /// While cropping, the whole picture with the crop on it; otherwise the result.
@@ -120,7 +154,7 @@ struct EditView: View {
             .accessibilityLabel("The edited picture")
             .accessibilityIdentifier("edit-picture")
         } else {
-            ProgressView().tint(.white)
+            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
@@ -156,13 +190,13 @@ struct EditView: View {
                     slider("Tint", \.tint)
                 case .looks:
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Photographic Style").font(.footnote.weight(.semibold))
+                        Text("Photographic Style").font(.fjord(.smallEmphasis))
                         StylePadView(
                             style: Binding(
                                 get: { recipe.style },
                                 set: { recipe.style = $0 }),
                             compact: false)
-                        Text("Filter").font(.footnote.weight(.semibold))
+                        Text("Filter").font(.fjord(.smallEmphasis))
                         FilterStripView(
                             filter: Binding(
                                 get: { recipe.filter },
@@ -173,8 +207,8 @@ struct EditView: View {
                             sample: filterSample, style: recipe.style, pictures: true)
                         if recipe.filter != nil {
                             HStack {
-                                Text("Strength").font(.footnote)
-                                Slider(
+                                Text("Strength").font(.fjord(.small))
+                                FjordSlider(
                                     value: Binding(
                                         get: { recipe.filterIntensity ?? 1 },
                                         set: { recipe.filterIntensity = PhotoFilter.clampedIntensity($0) }),
@@ -187,7 +221,7 @@ struct EditView: View {
                     }
                 case .shape:
                     HStack {
-                        Button("Turn", systemImage: "rotate.right") {
+                        Button("Turn", fjordIcon: "rotate.right") {
                             recipe.quarterTurns = (recipe.quarterTurns + 1) % 4
                         }
                         .accessibilityIdentifier("edit-turn")
@@ -206,39 +240,38 @@ struct EditView: View {
                 }
             }
             .padding(.horizontal, 20)
-            .padding(.bottom, 56)
+            .padding(.bottom, 12)
         }
-        .foregroundStyle(.white)
-        .tint(.yellow)
+        .foregroundStyle(.fjord(.text))
     }
 
     @ViewBuilder private var portraitEditControls: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Portrait Depth").font(.footnote.weight(.semibold))
+                Text("Portrait Depth").font(.fjord(.smallEmphasis))
                 Spacer()
                 if let aperture = recipe.portraitAperture {
                     Text(PortraitMath.formatAperture(aperture))
-                        .font(.footnote.bold().monospacedDigit())
-                        .foregroundStyle(.yellow)
+                        .font(.fjord(.smallEmphasis))
+                        .foregroundStyle(.fjord(.accentText))
                     Button("Off") {
                         recipe.portraitAperture = nil
                         recipe.portraitLighting = nil
                     }
-                    .font(.caption.bold())
+                    .font(.fjord(.smallEmphasis))
                     .frame(minWidth: 44, minHeight: 44)
                     .accessibilityIdentifier("edit-portrait-off")
                 } else {
                     Button("Enable") {
                         recipe.portraitAperture = PortraitMath.defaultAperture
                     }
-                    .font(.caption.bold())
+                    .font(.fjord(.smallEmphasis))
                     .frame(minWidth: 44, minHeight: 44)
                     .accessibilityIdentifier("edit-portrait-enable")
                 }
             }
             if recipe.portraitAperture != nil || depthMap != nil {
-                Slider(
+                FjordSlider(
                     value: Binding(
                         get: { recipe.portraitAperture ?? PortraitMath.defaultAperture },
                         set: { recipe.portraitAperture = PortraitMath.clampedAperture($0) }),
@@ -253,12 +286,11 @@ struct EditView: View {
                             Button {
                                 recipe.portraitLighting = light == .natural ? nil : light
                             } label: {
-                                Label(light.title, systemImage: light.symbol)
-                                    .font(.caption.bold())
-                                    .foregroundStyle(selected ? .black : .white)
+                                Label(light.title, fjordIcon: light.symbol)
+                                    .font(.fjord(.smallEmphasis))
                                     .padding(.horizontal, 10)
                                     .frame(minWidth: 44, minHeight: 44)
-                                    .background(selected ? Color.yellow : Color.white.opacity(0.14), in: .capsule)
+                                    .fjordChoice(selected)
                             }
                             .accessibilityIdentifier("edit-portrait-light-\(light.rawValue)")
                         }
@@ -297,15 +329,15 @@ struct EditView: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
-                Text(title).font(.footnote)
+                Text(title).font(.fjord(.caption))
                 Spacer()
                 Text(
                     recipe[keyPath: keyPath].formatted(.number.precision(.fractionLength(range.upperBound > 1 ? 1 : 2)))
                 )
-                .font(.footnote.monospacedDigit())
-                .foregroundStyle(recipe[keyPath: keyPath] == 0 ? .secondary : Color.yellow)
+                .font(.fjord(.caption))
+                .foregroundStyle(recipe[keyPath: keyPath] == 0 ? .fjord(.textMuted) : .fjord(.accentText))
             }
-            Slider(value: $recipe[dynamicMember: keyPath], in: range)
+            FjordSlider(value: $recipe[dynamicMember: keyPath], in: range, origin: 0)
                 .accessibilityIdentifier("edit-\(title.lowercased())")
                 .onTapGesture(count: 2) { recipe[keyPath: keyPath] = 0 }
         }
@@ -319,10 +351,10 @@ struct EditView: View {
             get: { Double(recipe.trimEndMs ?? durationMs) },
             set: { recipe.trimEndMs = $0 >= Double(durationMs) ? nil : Int64($0) })
         VStack(alignment: .leading, spacing: 2) {
-            Text("Start: \(SlowMotionEditor.seconds(recipe.trimStartMs ?? 0))").font(.footnote)
-            Slider(value: start, in: 0...Double(durationMs)).accessibilityIdentifier("trim-start")
-            Text("End: \(SlowMotionEditor.seconds(recipe.trimEndMs ?? durationMs))").font(.footnote)
-            Slider(value: end, in: 0...Double(durationMs)).accessibilityIdentifier("trim-end")
+            Text("Start: \(SlowMotionEditor.seconds(recipe.trimStartMs ?? 0))").font(.fjord(.small))
+            FjordSlider(value: start, in: 0...Double(durationMs)).accessibilityIdentifier("trim-start")
+            Text("End: \(SlowMotionEditor.seconds(recipe.trimEndMs ?? durationMs))").font(.fjord(.small))
+            FjordSlider(value: end, in: 0...Double(durationMs)).accessibilityIdentifier("trim-end")
         }
     }
 

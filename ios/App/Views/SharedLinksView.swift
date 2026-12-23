@@ -1,4 +1,5 @@
 import HaldenKit
+import HaldenUI
 import SwiftUI
 
 /// Making a link to photos or an album: how long it works, a password if wanted, originals or
@@ -18,7 +19,7 @@ struct NewLinkView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            FjordForm {
                 if let made {
                     madeSection(made)
                 } else {
@@ -36,27 +37,32 @@ struct NewLinkView: View {
                             Explained("Originals too", "Full size, with where they were taken.")
                         }
                     } footer: {
-                        Text(
-                            "Anybody with the link sees \(albumId == nil ? "\(assetIds.count == 1 ? "this photo" : "these \(assetIds.count) photos")" : "this album, as it is when opened") as a web page, without the place unless originals are allowed. You can withdraw it any time (Settings › Shared links)."
-                        )
+                        FjordNote {
+                            Text(
+                                "Anybody with the link sees \(albumId == nil ? "\(assetIds.count == 1 ? "this photo" : "these \(assetIds.count) photos")" : "this album, as it is when opened") as a web page, without the place unless originals are allowed. You can withdraw it any time (Settings › Shared links)."
+                            )
+                        }
                     }
                     if let problem {
-                        Section { Text(problem).foregroundStyle(.red) }
+                        Section { Text(problem).foregroundStyle(.fjord(.dangerText)) }
                     }
                 }
             }
+            .fjordPage()
             .navigationTitle(made == nil ? "Share a link" : "Link")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(made == nil ? "Cancel" : "Done") { dismiss() }
                 }
+                .sharedBackgroundVisibility(.hidden)
                 if made == nil {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Make link") { make() }
                             .disabled(working)
                             .accessibilityIdentifier("make-link")
                     }
+                    .sharedBackgroundVisibility(.hidden)
                 }
             }
         }
@@ -66,19 +72,21 @@ struct NewLinkView: View {
         if let url = link.url.flatMap(URL.init(string:)) {
             Section {
                 Text(url.absoluteString)
-                    .font(.callout.monospaced())
+                    .font(.fjord(.mono))
                     .textSelection(.enabled)
                     .accessibilityIdentifier("link-url")
-                ShareLink(item: url) { Label("Send the link", systemImage: "square.and.arrow.up") }
-                Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.url = url }
+                ShareLink(item: url) { Label("Send the link", fjordIcon: "square.and.arrow.up") }
+                Button("Copy", fjordIcon: "doc.on.doc") { UIPasteboard.general.url = url }
             } footer: {
-                Text(link.hasPassword ? "Send the password some other way." : "")
+                FjordNote {
+                    Text(link.hasPassword ? "Send the password some other way." : "")
+                }
             }
         } else {
             Section {
                 Label(
                     "The link is made, but your server can't be reached from the internet yet. Once it can (see SHARING in Halden's documentation: Tailscale Funnel is the easiest way), the link shows up in Settings › Shared links.",
-                    systemImage: "network.slash"
+                    fjordIcon: "network.slash"
                 )
                 .accessibilityIdentifier("link-not-reachable")
             }
@@ -110,24 +118,24 @@ struct SharedLinksView: View {
     @State private var problem: String?
 
     var body: some View {
-        List {
+        FjordForm {
             if let links {
                 if !links.reachable {
                     Section {
                         Label(
                             "Your server can't be reached from the internet yet, so nobody can open these links. Set it up with Tailscale Funnel, a Cloudflare Tunnel or Caddy (SHARING in Halden's documentation), then turn on share.enabled and share.public_url.",
-                            systemImage: "network.slash"
+                            fjordIcon: "network.slash"
                         )
-                        .font(.footnote)
+                        .font(.fjord(.small))
                     }
                 }
                 Section {
                     ForEach(links.shares) { link in
                         VStack(alignment: .leading, spacing: 3) {
                             Text(link.title ?? (link.albumId != nil ? "An album" : "\(link.assetIds.count) photos"))
-                            Text(describe(link)).font(.caption).foregroundStyle(.secondary)
+                            Text(describe(link)).font(.fjord(.small)).foregroundStyle(.fjord(.textMuted))
                             if let url = link.url {
-                                Text(url).font(.caption.monospaced()).textSelection(.enabled)
+                                Text(url).font(.fjord(.mono)).textSelection(.enabled)
                             }
                         }
                         .swipeActions {
@@ -136,14 +144,17 @@ struct SharedLinksView: View {
                         .accessibilityIdentifier("shared-link")
                     }
                 } footer: {
-                    if links.shares.isEmpty { Text("No open links. Share one from a photo or an album.") }
+                    FjordNote {
+                        if links.shares.isEmpty { Text("No open links. Share one from a photo or an album.") }
+                    }
                 }
             } else if let problem {
-                Text(problem).foregroundStyle(.secondary)
+                Text(problem).foregroundStyle(.fjord(.textMuted))
             } else {
                 ProgressView()
             }
         }
+        .fjordPage()
         .navigationTitle("Shared links")
         .task { await load() }
         .refreshable { await load() }

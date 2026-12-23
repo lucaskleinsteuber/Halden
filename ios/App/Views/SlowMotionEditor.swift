@@ -1,4 +1,5 @@
 import HaldenKit
+import HaldenUI
 import SwiftUI
 
 /// Where a slow-motion video is slow, and how slow. Only how it plays changes; the video stays
@@ -14,14 +15,14 @@ struct SlowMotionEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            FjordForm {
                 if let slow {
                     Section {
                         LabeledContent("Slow from", value: Self.seconds(slow.slowFromMs))
-                        Slider(value: milliseconds(\.slowFromMs), in: 0...Double(durationMs))
+                        FjordSlider(value: milliseconds(\.slowFromMs), in: 0...Double(durationMs))
                             .accessibilityIdentifier("slow-from")
                         LabeledContent("Slow until", value: Self.seconds(slow.slowToMs))
-                        Slider(value: milliseconds(\.slowToMs), in: 0...Double(durationMs))
+                        FjordSlider(value: milliseconds(\.slowToMs), in: 0...Double(durationMs))
                             .accessibilityIdentifier("slow-to")
                         Picker("How slow", selection: rate) {
                             Text("½").tag(0.5)
@@ -31,9 +32,11 @@ struct SlowMotionEditor: View {
                         .pickerStyle(.segmented)
                         .accessibilityIdentifier("slow-rate")
                     } footer: {
-                        Text(
-                            "Plays for \(Self.seconds(slow.playedMs(of: durationMs))). The video itself stays as it was recorded."
-                        )
+                        FjordNote {
+                            Text(
+                                "Plays for \(Self.seconds(slow.playedMs(of: durationMs))). The video itself stays as it was recorded."
+                            )
+                        }
                     }
                     Section {
                         Button("As recorded") { self.slow = standard }
@@ -43,12 +46,14 @@ struct SlowMotionEditor: View {
                     ProgressView()
                 }
             }
+            .fjordPage()
             .navigationTitle("Slow motion")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                 }
+                .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         if let slow {
@@ -60,6 +65,7 @@ struct SlowMotionEditor: View {
                     .disabled(slow == nil)
                     .accessibilityIdentifier("save-slow-motion")
                 }
+                .sharedBackgroundVisibility(.hidden)
             }
             .task {
                 let standard = await app.standardSlowMotion(for: asset)

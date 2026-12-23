@@ -1,4 +1,5 @@
 import HaldenKit
+import HaldenUI
 import SwiftUI
 
 /// Looking after the server, for owners: everything `halden` does in the terminal except
@@ -10,8 +11,8 @@ struct AdminView: View {
 
     var body: some View {
         Loaded(load: { try await $0.serverStatus() }) { status, _ in
-            List {
-                Section("Server") {
+            FjordForm {
+                Section {
                     LabeledContent("Name", value: status.name).accessibilityIdentifier("admin-name")
                     LabeledContent("Version", value: status.version)
                     LabeledContent("Running since", value: TakenAt.text(status.startedAt, offset: nil))
@@ -21,15 +22,19 @@ struct AdminView: View {
                     }
                     if status.inDocker { LabeledContent("Runs in", value: "Docker") }
                     if let problem = status.configProblem {
-                        Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                        Label(problem, fjordIcon: "exclamationmark.triangle").foregroundStyle(.fjord(.warningText))
                     }
+                } header: {
+                    FjordGroupHeading("Server")
                 }
-                Section("Disks") {
+                Section {
                     disk("Library", status.libraryDisk)
                     disk("Database", status.dataDisk)
                     disk("Mirror", status.mirrorDisk)
+                } header: {
+                    FjordGroupHeading("Disks")
                 }
-                Section("Photos") {
+                Section {
                     ForEach(status.accounts, id: \.userId) { account in
                         LabeledContent(
                             account.username,
@@ -39,6 +44,8 @@ struct AdminView: View {
                     }
                     LabeledContent("Uploads running", value: String(status.uploadsInProgress))
                     LabeledContent("Jobs", value: "\(status.jobs.waiting) waiting, \(status.jobs.failed) failed")
+                } header: {
+                    FjordGroupHeading("Photos")
                 }
                 Section {
                     NavigationLink("Check everything (doctor)") { DoctorView() }.accessibilityIdentifier("admin-doctor")
@@ -53,6 +60,7 @@ struct AdminView: View {
                 if let note { Section { Text(note) } }
             }
         }
+        .fjordPage()
         .navigationTitle("Server")
         .confirmationDialog("Restart the server?", isPresented: $confirmRestart, titleVisibility: .visible) {
             Button("Restart", role: .destructive) {
@@ -77,7 +85,7 @@ struct AdminView: View {
                     Text(
                         "\(ByteCountFormatter.string(fromByteCount: disk.freeBytes, countStyle: .file)) free of \(ByteCountFormatter.string(fromByteCount: disk.totalBytes, countStyle: .file))"
                     )
-                    Text(disk.path).font(.caption2).foregroundStyle(.secondary)
+                    Text(disk.path).font(.fjord(.small)).foregroundStyle(.fjord(.textMuted))
                 }
             }
         }
@@ -89,15 +97,16 @@ struct DoctorView: View {
         Loaded(load: { try await $0.doctor() }) { report, _ in
             List(report.checks) { check in
                 VStack(alignment: .leading, spacing: 4) {
-                    Label(check.title, systemImage: Self.symbol(check.level))
+                    Label(check.title, fjordIcon: Self.symbol(check.level))
                         .foregroundStyle(
                             check.level == "ok" ? Color.primary : check.level == "warning" ? .orange : .red)
-                    Text(check.detail).font(.footnote)
-                    if let fix = check.fix { Text(fix).font(.footnote).foregroundStyle(.secondary) }
+                    Text(check.detail).font(.fjord(.small))
+                    if let fix = check.fix { Text(fix).font(.fjord(.small)).foregroundStyle(.fjord(.textMuted)) }
                 }
                 .accessibilityIdentifier("check-\(check.id)")
             }
         }
+        .fjordPage()
         .navigationTitle("Doctor")
     }
 
@@ -120,21 +129,25 @@ struct ServerSettingsView: View {
     @State private var saving = false
 
     var body: some View {
-        Form {
+        FjordForm {
             if let config {
                 if !config.canChange {
-                    Text("This server wasn't started from a settings file it may change.").foregroundStyle(.orange)
+                    Text("This server wasn't started from a settings file it may change.").foregroundStyle(
+                        .fjord(.warningText))
                 }
                 ForEach(groups(config), id: \.0) { group, settings in
-                    Section(group) {
+                    Section {
                         ForEach(settings) { setting in row(setting) }
+                    } header: {
+                        FjordGroupHeading(group)
                     }
                 }
-                if let problem { Section { Text(problem).foregroundStyle(.red) } }
+                if let problem { Section { Text(problem).foregroundStyle(.fjord(.dangerText)) } }
             } else {
                 ProgressView()
             }
         }
+        .fjordPage()
         .navigationTitle("Settings")
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
@@ -150,6 +163,7 @@ struct ServerSettingsView: View {
                 .disabled(changes.isEmpty || saving)
                 .accessibilityIdentifier("save-settings")
             }
+            .sharedBackgroundVisibility(.hidden)
         }
         .askingForPassword($askPassword, because: "Some of these changes need your password.") { save(password: $0) }
         .task { await load() }
@@ -174,7 +188,7 @@ struct ServerSettingsView: View {
         VStack(alignment: .leading, spacing: 4) {
             if setting.access == "terminal" {
                 LabeledContent(name, value: setting.value?.text ?? "")
-                Text("Only in the terminal: halden config set \(setting.name) …").font(.caption2).foregroundStyle(
+                Text("Only in the terminal: halden config set \(setting.name) …").font(.fjord(.small)).foregroundStyle(
                     .secondary)
             } else if setting.kind == "bool" {
                 Toggle(
@@ -192,7 +206,7 @@ struct ServerSettingsView: View {
                         .accessibilityIdentifier("setting-\(setting.name)")
                 }
             }
-            if let about = setting.about { Text(about).font(.caption2).foregroundStyle(.secondary) }
+            if let about = setting.about { Text(about).font(.fjord(.small)).foregroundStyle(.fjord(.textMuted)) }
         }
     }
 
@@ -243,7 +257,7 @@ struct BackupsView: View {
 
     var body: some View {
         Loaded(load: { try await $0.databaseBackups() }) { backups, reload in
-            List {
+            FjordForm {
                 Section {
                     Button("Back up the database now") {
                         Task {
@@ -255,9 +269,11 @@ struct BackupsView: View {
                             }
                         }
                     }
-                    if let problem { Text(problem).foregroundStyle(.red) }
+                    if let problem { Text(problem).foregroundStyle(.fjord(.dangerText)) }
                 } footer: {
-                    Text("The server backs up its database every night by itself and copies it to the mirror.")
+                    FjordNote {
+                        Text("The server backs up its database every night by itself and copies it to the mirror.")
+                    }
                 }
                 ForEach(backups) { backup in
                     LabeledContent(
@@ -266,6 +282,7 @@ struct BackupsView: View {
                 }
             }
         }
+        .fjordPage()
         .navigationTitle("Database backups")
     }
 }
@@ -278,14 +295,14 @@ struct MirrorView: View {
 
     var body: some View {
         Loaded(load: { try await $0.mirror() }) { mirror, reload in
-            Form {
+            FjordForm {
                 Section {
                     LabeledContent("Mirror", value: mirror.path ?? "none")
                     if let backup = mirror.backup {
                         LabeledContent("State", value: backup.mirror)
                         if backup.mirrorOnSameDisk {
                             Text("The mirror is on the same disk as the library: it protects against nothing.")
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(.fjord(.warningText))
                         }
                     }
                 }
@@ -298,9 +315,11 @@ struct MirrorView: View {
                         Button("Stop mirroring", role: .destructive) { asking = "stop" }
                     }
                 } footer: {
-                    Text("Every photo is copied there too. The folder must exist and be outside the library.")
+                    FjordNote {
+                        Text("Every photo is copied there too. The folder must exist and be outside the library.")
+                    }
                 }
-                if let problem { Section { Text(problem).foregroundStyle(.red) } }
+                if let problem { Section { Text(problem).foregroundStyle(.fjord(.dangerText)) } }
             }
             .askingForPassword(
                 Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }),
@@ -323,6 +342,7 @@ struct MirrorView: View {
                 }
             }
         }
+        .fjordPage()
         .navigationTitle("Mirror")
     }
 }
@@ -332,7 +352,7 @@ struct JobsView: View {
 
     var body: some View {
         Loaded(load: { try await $0.jobs() }) { jobs, reload in
-            List {
+            FjordForm {
                 if jobs.isEmpty {
                     Text("No job failed.")
                 } else {
@@ -345,12 +365,15 @@ struct JobsView: View {
                 }
                 ForEach(jobs) { job in
                     VStack(alignment: .leading) {
-                        Text("\(job.kind) · \(job.attempts) tries").font(.headline)
-                        if let error = job.lastError { Text(error).font(.caption).foregroundStyle(.red) }
+                        Text("\(job.kind) · \(job.attempts) tries").font(.fjord(.bodyEmphasis))
+                        if let error = job.lastError {
+                            Text(error).font(.fjord(.small)).foregroundStyle(.fjord(.dangerText))
+                        }
                     }
                 }
             }
         }
+        .fjordPage()
         .navigationTitle("Failed jobs")
     }
 }
@@ -366,13 +389,13 @@ struct UpdateView: View {
     @State private var problem: String?
 
     var body: some View {
-        Form {
+        FjordForm {
             if let status {
                 Section {
                     LabeledContent("Running", value: status.running)
                     LabeledContent("Newest", value: status.latest ?? "not known yet")
                     LabeledContent("State", value: status.state)
-                    if let message = status.message { Text(message).font(.footnote) }
+                    if let message = status.message { Text(message).font(.fjord(.small)) }
                     if let checked = status.checkedAt {
                         LabeledContent("Checked", value: TakenAt.text(checked, offset: nil))
                     }
@@ -387,13 +410,15 @@ struct UpdateView: View {
                         .accessibilityIdentifier("update-beta")
                         if let test = status.testVersion, !beta {
                             Text("Test version \(test) is available. Turn on test versions to get it.")
-                                .font(.footnote)
+                                .font(.fjord(.small))
                                 .accessibilityIdentifier("update-test-version")
                         }
                     } footer: {
-                        Text(
-                            "Test versions (pre-releases) come first and may have rough edges. While Halden is 0.x, every version is one."
-                        )
+                        FjordNote {
+                            Text(
+                                "Test versions (pre-releases) come first and may have rough edges. While Halden is 0.x, every version is one."
+                            )
+                        }
                     }
                 }
                 Section {
@@ -402,15 +427,16 @@ struct UpdateView: View {
                         if status.canInstall {
                             Button("Install \(status.latest ?? "")") { askPassword = true }
                         } else if let hint = status.installHint {
-                            Text(hint).font(.footnote).textSelection(.enabled)
+                            Text(hint).font(.fjord(.small)).textSelection(.enabled)
                         }
                     }
                 }
             } else {
                 ProgressView()
             }
-            if let problem { Section { Text(problem).foregroundStyle(.red) } }
+            if let problem { Section { Text(problem).foregroundStyle(.fjord(.dangerText)) } }
         }
+        .fjordPage()
         .navigationTitle("Update")
         .task { run { try await $0.updateStatus() } }
         .askingForPassword($askPassword, because: "Installing an update needs your password.") { password in
@@ -467,15 +493,15 @@ struct AccountsView: View {
 
     var body: some View {
         Loaded(load: { try await $0.accounts() }) { accounts, reload in
-            List {
-                if let problem { Text(problem).foregroundStyle(.red) }
+            FjordForm {
+                if let problem { Text(problem).foregroundStyle(.fjord(.dangerText)) }
                 ForEach(accounts) { account in
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(account.displayName).font(.headline)
+                        Text(account.displayName).font(.fjord(.bodyEmphasis))
                         Text(
                             "\(account.username) · \(account.role)\(account.disabled ? " · disabled" : "") · \(account.devices ?? 0) devices"
                         )
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.fjord(.small)).foregroundStyle(.fjord(.textMuted))
                     }
                     .accessibilityIdentifier("account-\(account.username)")
                     .swipeActions {
@@ -505,8 +531,9 @@ struct AccountsView: View {
             }
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
-                    Button("Add", systemImage: "plus") { adding = true }.accessibilityIdentifier("add-account")
+                    Button("Add", fjordIcon: "plus") { adding = true }.accessibilityIdentifier("add-account")
                 }
+                .sharedBackgroundVisibility(.hidden)
             }
             .sheet(isPresented: $adding) {
                 NewAccountView { username, name, owner, password in
@@ -519,6 +546,7 @@ struct AccountsView: View {
                 }
             }
         }
+        .fjordPage()
         .navigationTitle("Accounts")
         .askingForPassword(
             Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }), because: "This needs your password."
@@ -539,7 +567,7 @@ struct AccountsView: View {
                 if let image = QRCode.image(shared.code.url) {
                     Image(uiImage: image).interpolation(.none).resizable().scaledToFit().frame(maxWidth: 260)
                 }
-                Text(shared.code.code).font(.system(.title2, design: .monospaced))
+                Text(shared.code.code).font(.fjord(.mono))
             }
             .padding()
         }
@@ -565,7 +593,7 @@ struct NewAccountView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            FjordForm {
                 TextField("Username", text: $username)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -575,9 +603,11 @@ struct NewAccountView: View {
                     .accessibilityIdentifier("new-password")
                 Toggle("Owner (may look after the server)", isOn: $owner)
             }
+            .fjordPage()
             .navigationTitle("New account")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                    .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Add") {
                         dismiss()
@@ -586,6 +616,7 @@ struct NewAccountView: View {
                     .disabled(username.count < 2 || (!password.isEmpty && password.count < 8))
                     .accessibilityIdentifier("create-account")
                 }
+                .sharedBackgroundVisibility(.hidden)
             }
         }
     }

@@ -1,4 +1,5 @@
 import HaldenKit
+import HaldenUI
 import SwiftUI
 
 /// Retouching a photo: removing the background on this iPhone and choosing between the original
@@ -44,7 +45,7 @@ struct RetouchView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 if running {
                     ProgressView {
-                        Text("Working…").font(.footnote)
+                        Text("Working…").font(.fjord(.small))
                     }
                     .accessibilityIdentifier("retouch-progress")
                 }
@@ -57,7 +58,8 @@ struct RetouchView: View {
                 controls
                     .frame(height: 180)
             }
-            .background(Color.black)
+            .background(.fjord(.window))
+            .fjordPage()
             .navigationTitle("Retouch")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.visible, for: .navigationBar)
@@ -65,6 +67,7 @@ struct RetouchView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }.accessibilityIdentifier("retouch-done")
                 }
+                .sharedBackgroundVisibility(.hidden)
             }
             .task(id: shownKey) { await load() }
         }
@@ -95,7 +98,7 @@ struct RetouchView: View {
                 .scaledToFit()
                 .padding(12)
         } else {
-            ProgressView().tint(.white)
+            ProgressView()
         }
     }
 
@@ -119,28 +122,28 @@ struct RetouchView: View {
                 guard let asset else { return }
                 app.removeBackgroundHere(asset, backdrop.backdrop)
             } label: {
-                Label("Remove Background", systemImage: "person.and.background.dotted")
+                Label("Remove Background", fjordIcon: "person.and.background.dotted")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.fjord(.primary))
             .disabled(running)
             .accessibilityIdentifier("remove-background")
             Text("On this iPhone. The original stays; this becomes a version.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+                .font(.fjord(.small))
+                .foregroundStyle(.fjord(.textMuted))
         }
         .padding(.horizontal)
     }
 
     private var versionList: some View {
-        List {
+        FjordForm {
             Button {
                 app.showVersion(assetId, nil)
             } label: {
                 HStack {
                     Text("Original")
                     Spacer()
-                    if asset?.versionId == nil { Image(systemName: "checkmark") }
+                    if asset?.versionId == nil { FjordIcon("checkmark") }
                 }
             }
             .accessibilityIdentifier("version-original")
@@ -151,10 +154,10 @@ struct RetouchView: View {
                     HStack {
                         VStack(alignment: .leading) {
                             Text(version.title)
-                            Text(version.model).font(.caption).foregroundStyle(.secondary)
+                            Text(version.model).font(.fjord(.small)).foregroundStyle(.fjord(.textMuted))
                         }
                         Spacer()
-                        if asset?.versionId == version.id { Image(systemName: "checkmark") }
+                        if asset?.versionId == version.id { FjordIcon("checkmark") }
                     }
                 }
                 .swipeActions {

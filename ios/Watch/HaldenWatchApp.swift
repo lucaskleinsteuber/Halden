@@ -1,3 +1,4 @@
+import HaldenUI
 import SwiftUI
 
 @main
@@ -7,6 +8,7 @@ struct HaldenWatchApp: App {
     var body: some Scene {
         WindowGroup {
             WatchCameraView(model: session)
+                .fjordRoot(FjordAppearance())
         }
     }
 }

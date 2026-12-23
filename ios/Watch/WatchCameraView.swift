@@ -1,3 +1,4 @@
+import HaldenUI
 import HaldenWatchProtocol
 import SwiftUI
 
@@ -31,25 +32,25 @@ struct WatchCameraView: View {
             } else {
                 Color.black.ignoresSafeArea()
                     .overlay {
-                        ProgressView().tint(.yellow)
+                        ProgressView()
                     }
             }
 
             if let count = model.state.countdown {
                 Text("\(count)")
-                    .font(.system(size: 54, weight: .bold, design: .rounded))
-                    .foregroundStyle(.yellow)
+                    .font(.fjordFixed(54, emphasized: true).monospacedDigit())
+                    .foregroundStyle(.fjord(.accentText))
                     .accessibilityIdentifier("watch-countdown")
             }
 
             VStack {
                 HStack {
                     Text(WatchCrownZoom.label(for: model.state.zoom))
-                        .font(.caption2.bold().monospacedDigit())
-                        .foregroundStyle(.yellow)
+                        .font(.fjord(.smallEmphasis).monospacedDigit())
+                        .foregroundStyle(.fjord(.accentText))
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
-                        .background(.black.opacity(0.6), in: .capsule)
+                        .fjordFill(.window, .control)
                         .accessibilityIdentifier("watch-zoom")
                     Spacer()
                     if let thumb = model.lastPhotoImage {
@@ -60,9 +61,9 @@ struct WatchCameraView: View {
                                 .resizable()
                                 .scaledToFill()
                                 .frame(width: 28, height: 28)
-                                .clipShape(.rect(cornerRadius: 6))
+                                .fjordClip(.artwork)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.fjordPlain)
                         .accessibilityLabel("Last photo")
                         .accessibilityIdentifier("watch-last-thumb")
                     }
@@ -77,12 +78,12 @@ struct WatchCameraView: View {
                         model.send(.timer3s)
                     } label: {
                         Text("3s")
-                            .font(.caption.bold())
-                            .foregroundStyle(.white)
+                            .font(.fjord(.smallEmphasis))
+                            .foregroundStyle(.fjord(.text))
                             .frame(width: 38, height: 38)
-                            .background(.black.opacity(0.65), in: .circle)
+                            .background(.fjord(.window), in: .circle)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.fjordPlain)
                     .accessibilityLabel("3 second timer")
                     .accessibilityIdentifier("watch-timer-3s")
 
@@ -92,26 +93,26 @@ struct WatchCameraView: View {
                         ZStack {
                             Circle().strokeBorder(.white, lineWidth: 3).frame(width: 52, height: 52)
                             if model.state.isRecording {
-                                RoundedRectangle(cornerRadius: 5).fill(.red).frame(width: 22, height: 22)
+                                RoundedRectangle(cornerRadius: 5).fill(.fjord(.record)).frame(width: 22, height: 22)
                             } else {
                                 Circle().fill(.white).frame(width: 42, height: 42)
                             }
                         }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.fjordPlain)
                     .accessibilityLabel(model.state.isRecording ? "Stop recording" : "Take photo")
                     .accessibilityIdentifier("watch-shutter")
 
                     Button {
                         model.send(.flipCamera)
                     } label: {
-                        Image(systemName: "arrow.triangle.2.circlepath")
-                            .font(.caption.bold())
-                            .foregroundStyle(model.state.isFront ? .yellow : .white)
+                        FjordIcon("arrow.triangle.2.circlepath")
+                            .font(.fjord(.smallEmphasis))
+                            .foregroundStyle(model.state.isFront ? .fjord(.accentText) : .fjord(.text))
                             .frame(width: 38, height: 38)
-                            .background(.black.opacity(0.65), in: .circle)
+                            .background(.fjord(.window), in: .circle)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.fjordPlain)
                     .accessibilityLabel("Flip camera")
                     .accessibilityIdentifier("watch-flip")
                 }
@@ -137,13 +138,13 @@ struct WatchCameraView: View {
 
     private var waitingForiPhone: some View {
         VStack(spacing: 8) {
-            Image(systemName: "camera.viewfinder")
-                .font(.title2)
-                .foregroundStyle(.yellow)
+            FjordIcon("camera.viewfinder")
+                .font(.fjord(.section))
+                .foregroundStyle(.fjord(.accentText))
             Text("Open Halden on your iPhone")
-                .font(.footnote)
+                .font(.fjord(.small))
                 .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.fjord(.textMuted))
         }
         .padding()
         .accessibilityIdentifier("watch-waiting")
@@ -155,7 +156,7 @@ struct WatchCameraView: View {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFit()
-                    .clipShape(.rect(cornerRadius: 10))
+                    .fjordClip(.artwork)
                     .accessibilityIdentifier("watch-last-photo")
             }
             Button("Done") {

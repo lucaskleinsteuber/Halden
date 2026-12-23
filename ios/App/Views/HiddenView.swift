@@ -1,4 +1,5 @@
 import HaldenKit
+import HaldenUI
 import LocalAuthentication
 import SwiftUI
 
@@ -20,12 +21,12 @@ struct HiddenView: View {
         Group {
             if locked {
                 ContentUnavailableView {
-                    Label("Hidden is locked", systemImage: "lock.fill")
+                    Label("Hidden is locked", fjordIcon: "lock.fill")
                 } description: {
                     Text(failure ?? "Use Face ID or your passcode to see the hidden photos.")
                 } actions: {
                     Button("View Album") { Task { await unlock() } }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.fjord(.primary))
                         .accessibilityIdentifier("unlock-hidden")
                 }
             } else {
@@ -43,21 +44,23 @@ struct HiddenView: View {
                 .ignoresSafeArea(edges: .bottom)
                 .overlay {
                     if photos.isEmpty {
-                        ContentUnavailableView(
-                            "No hidden photos", systemImage: "eye.slash",
-                            description: Text("Hidden photos stay out of the library, albums and the map."))
+                        FjordEmpty(
+                            "No hidden photos", icon: "eye.slash",
+                            explanation: "Hidden photos stay out of the library, albums and the map.")
                     }
                 }
             }
         }
+        .fjordPage()
         .navigationTitle("Hidden")
-        .toolbar(selection == nil ? .automatic : .hidden, for: .tabBar)
+        .tabBarHidden(selection != nil)
         .toolbar {
             if !locked {
                 ToolbarItem(placement: .primaryAction) {
                     Button(selection == nil ? "Select" : "Done") { selection = selection == nil ? [] : nil }
                         .accessibilityIdentifier("select-hidden")
                 }
+                .sharedBackgroundVisibility(.hidden)
             }
             if let selection {
                 ToolbarItem(placement: .bottomBar) {
@@ -68,6 +71,7 @@ struct HiddenView: View {
                     .disabled(selection.isEmpty)
                     .accessibilityIdentifier("unhide")
                 }
+                .sharedBackgroundVisibility(.hidden)
             }
         }
         .task(id: "\(app.libraryVersion) \(locked)") {

@@ -201,8 +201,8 @@ public struct FjordSlider<Value: BinaryFloatingPoint>: View where Value.Stride: 
     @Environment(\.isEnabled) private var enabled
 
     public init(
-        _ label: String, value: Binding<Value>, in range: ClosedRange<Value>, step: Value? = nil,
-        origin: Value? = nil, onEditing: @escaping (Bool) -> Void = { _ in }
+        _ label: String = "", value: Binding<Value>, in range: ClosedRange<Value>, step: Value? = nil,
+        origin: Value? = nil, onEditingChanged onEditing: @escaping (Bool) -> Void = { _ in }
     ) {
         self.label = label
         _value = value
@@ -285,7 +285,9 @@ public struct FjordRow: View {
     let value: String?
     let leadsOn: Bool
 
-    public init(_ title: String, icon: String? = nil, detail: String? = nil, value: String? = nil, leadsOn: Bool = false) {
+    public init(
+        _ title: String, icon: String? = nil, detail: String? = nil, value: String? = nil, leadsOn: Bool = false
+    ) {
         (self.icon, self.title, self.detail, self.value, self.leadsOn) = (icon, title, detail, value, leadsOn)
     }
 
@@ -367,5 +369,198 @@ private struct FjordPanel: ViewModifier {
         content
             .background(.fjord(.window), in: shape)
             .overlay { shape.strokeBorder(.fjord(.line), lineWidth: 1).allowsHitTesting(false) }
+    }
+}
+
+// MARK: - Pages
+
+/// A page of settings or details: flat rows on the window, 1 px lines, no boxes.
+public struct FjordForm<Content: View>: View {
+    let content: Content
+    public init(@ViewBuilder content: () -> Content) { self.content = content() }
+
+    public var body: some View {
+        List {
+            Group { content }.fjordListRows()
+        }
+        #if os(iOS)
+            .listStyle(.grouped)
+        #else
+            .listStyle(.plain)
+        #endif
+        .scrollContentBackground(.hidden)
+        .background(.fjord(.window))
+        .toggleStyle(.fjord)
+    }
+}
+
+/// The name of a group of settings, quieter than the settings themselves.
+public struct FjordGroupHeading: View {
+    let title: String
+    public init(_ title: String) { self.title = title }
+    public var body: some View {
+        Text(title)
+            .font(.fjord(.captionEmphasis))
+            .foregroundStyle(.fjord(.textMuted))
+            .textCase(nil)
+    }
+}
+
+/// The explanation below a group of settings.
+public struct FjordNote<Content: View>: View {
+    let content: Content
+    public init(@ViewBuilder content: () -> Content) { self.content = content() }
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 4) { content }
+            .font(.fjord(.caption))
+            .foregroundStyle(.fjord(.textMuted))
+    }
+}
+
+/// A page with nothing on it: what is missing, what to do, and at most one button.
+public struct FjordEmpty<Actions: View>: View {
+    let title: String
+    let icon: String
+    let explanation: String?
+    let actions: Actions
+
+    public init(_ title: String, icon: String, explanation: String? = nil, @ViewBuilder actions: () -> Actions) {
+        (self.title, self.icon, self.explanation) = (title, icon, explanation)
+        self.actions = actions()
+    }
+
+    public var body: some View {
+        VStack(spacing: 8) {
+            FjordIcon(icon, size: 36).foregroundStyle(.fjord(.textMuted)).padding(.bottom, 4)
+            Text(title).font(.fjord(.section)).foregroundStyle(.fjord(.text))
+            if let explanation {
+                Text(explanation).font(.fjord(.caption)).foregroundStyle(.fjord(.textMuted))
+            }
+            actions.padding(.top, 8)
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: 320)
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .contain)
+    }
+}
+
+extension FjordEmpty where Actions == EmptyView {
+    public init(_ title: String, icon: String, explanation: String? = nil) {
+        self.init(title, icon: icon, explanation: explanation) { EmptyView() }
+    }
+}
+
+extension Button where Label == SwiftUI.Label<Text, FjordIcon> {
+    /// A button with a Halden icon. In menus use `systemImage:`, the system draws those.
+    public init(_ title: String, fjordIcon: String, role: ButtonRole? = nil, action: @escaping @MainActor () -> Void) {
+        self.init(role: role, action: action) { SwiftUI.Label(title, fjordIcon: fjordIcon) }
+    }
+}
+
+/// The mark on a photo that can be chosen: a ring, or a check on the accent when it is chosen.
+public struct FjordCheck: View {
+    let chosen: Bool
+    public init(_ chosen: Bool) { self.chosen = chosen }
+    public var body: some View {
+        ZStack {
+            if chosen {
+                Circle().fill(.fjord(.accent))
+                FjordIcon("check", size: 14).foregroundStyle(.fjord(.onAccent))
+            } else {
+                Circle().fill(.fjord(.scrim)).opacity(0.35)
+            }
+            Circle().strokeBorder(.white, lineWidth: 1.5)
+        }
+        .frame(width: 24, height: 24)
+        .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Shapes that follow the Corners setting
+
+public enum FjordShapeRole: Sendable { case panel, artwork, control }
+
+extension FjordCorners {
+    public func radius(_ role: FjordShapeRole) -> CGFloat {
+        switch role {
+        case .panel: panel
+        case .artwork: artwork
+        case .control: control
+        }
+    }
+}
+
+private struct FjordClip: ViewModifier {
+    let role: FjordShapeRole
+    @Environment(\.fjordCorners) private var corners
+    func body(content: Content) -> some View { content.clipShape(.rect(cornerRadius: corners.radius(role))) }
+}
+
+private struct FjordFill: ViewModifier {
+    let token: FjordToken
+    let role: FjordShapeRole
+    @Environment(\.fjordCorners) private var corners
+    func body(content: Content) -> some View {
+        content.background(.fjord(token), in: .rect(cornerRadius: corners.radius(role)))
+    }
+}
+
+private struct FjordRing: ViewModifier {
+    let shown: Bool
+    let role: FjordShapeRole
+    @Environment(\.fjordCorners) private var corners
+    func body(content: Content) -> some View {
+        content.overlay {
+            if shown {
+                RoundedRectangle(cornerRadius: corners.radius(role))
+                    .strokeBorder(.fjord(.accentText), lineWidth: 2.5)
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+}
+
+private struct FjordChoice: ViewModifier {
+    let chosen: Bool
+    @Environment(\.fjordCorners) private var corners
+    func body(content: Content) -> some View {
+        content
+            .foregroundStyle(chosen ? .fjord(.onAccent) : .fjord(.text))
+            .background(chosen ? .fjord(.accent) : .fjord(.field), in: .rect(cornerRadius: corners.control))
+            .contentShape(.rect)
+    }
+}
+
+extension View {
+    /// Cuts a view to the corners its kind has.
+    public func fjordClip(_ role: FjordShapeRole) -> some View { modifier(FjordClip(role: role)) }
+
+    /// A surface behind a view, with the corners its kind has.
+    public func fjordFill(_ token: FjordToken, _ role: FjordShapeRole) -> some View {
+        modifier(FjordFill(token: token, role: role))
+    }
+
+    /// The outline around the picture that is looked at or chosen.
+    public func fjordRing(_ shown: Bool, _ role: FjordShapeRole = .artwork) -> some View {
+        modifier(FjordRing(shown: shown, role: role))
+    }
+
+    /// One of several things to choose from: filled with the accent when it is the chosen one.
+    public func fjordChoice(_ chosen: Bool) -> some View { modifier(FjordChoice(chosen: chosen)) }
+}
+
+extension View {
+    /// A screen of the app: the window's colour behind it and behind its bars, also in a sheet.
+    public func fjordPage() -> some View {
+        #if os(iOS)
+            containerBackground(.fjord(.window), for: .navigation)
+                .presentationBackground(.fjord(.window))
+                .toolbarBackground(.fjord(.window), for: .navigationBar, .bottomBar)
+                .toolbarBackgroundVisibility(.visible, for: .navigationBar)
+        #else
+            background(.fjord(.window))
+        #endif
     }
 }
