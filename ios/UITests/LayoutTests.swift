@@ -39,6 +39,10 @@ final class LayoutTests: XCTestCase {
             app.launchArguments += ["-ui-testing-device", profile]
         }
         if let textSize { app.launchArguments += ["-UIPreferredContentSizeCategoryName", textSize] }
+        // HALDEN_THEME=light looks at the light theme.
+        if let theme = ProcessInfo.processInfo.environment["HALDEN_THEME"], !theme.isEmpty {
+            app.launchArguments += ["-appearance.theme", theme]
+        }
         app.launch()
         let prefix = textSize == nil ? "" : "big-text-"
         let shot = { (name: String) in self.check(app, prefix + name) }
@@ -333,6 +337,10 @@ final class LayoutTests: XCTestCase {
             "-ui-testing-signed-in", "-ui-testing-library", "5", "-ui-testing-qr", "-ui-testing-text",
         ]
         if let textSize { app.launchArguments += ["-UIPreferredContentSizeCategoryName", textSize] }
+        // HALDEN_THEME=light looks at the light theme.
+        if let theme = ProcessInfo.processInfo.environment["HALDEN_THEME"], !theme.isEmpty {
+            app.launchArguments += ["-appearance.theme", theme]
+        }
         app.launch()
         XCTAssertTrue(app.buttons["qr-action-pill"].waitForExistence(timeout: 30))
         settle()

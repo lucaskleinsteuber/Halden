@@ -4,6 +4,7 @@
 # iPhone and, as an iPhone 15 (its size and what its camera can do), on an iPhone 16 simulator,
 # each also with big text, and keeps a screenshot of every screen in
 # Local/screens/<date>/<device>/ to look at. Needs no server. Extra arguments go to xcodebuild.
+# TEST_RUNNER_HALDEN_THEME=light looks at the light theme.
 set -euo pipefail
 cd "$(dirname "$0")"
 out=${SCREENS:-$PWD/../Local/screens/$(date +%d.%m.%Y)}

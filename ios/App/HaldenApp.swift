@@ -12,7 +12,6 @@ struct HaldenApp: App {
             RootView()
                 .environment(delegate.model)
                 .environment(look)
-                .fjordRoot(look.appearance)
                 .onChange(of: look.appearance, initial: true) { _, now in FjordBars.apply(now) }
                 .onChange(of: phase) { _, now in
                     switch now {

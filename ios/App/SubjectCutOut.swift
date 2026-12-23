@@ -25,10 +25,12 @@ enum SubjectCutOut {
 
     static func make(from url: URL, backdrop: Backdrop) throws -> Made {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-            let cgImage = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
+            let cgImage = CGImageSourceCreateImageAtIndex(
+                source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
         else { throw Failure.noPicture }
         let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
-        let orientation = (properties?[kCGImagePropertyOrientation] as? UInt32)
+        let orientation =
+            (properties?[kCGImagePropertyOrientation] as? UInt32)
             .flatMap(CGImagePropertyOrientation.init(rawValue:)) ?? .up
         let image = CIImage(cgImage: cgImage).oriented(orientation)
 
@@ -44,8 +46,10 @@ enum SubjectCutOut {
         case .transparent:
             below = CIImage.empty()
         case .color(let red, let green, let blue):
-            below = CIImage(color: CIColor(red: CGFloat(red) / 255, green: CGFloat(green) / 255, blue: CGFloat(blue) / 255))
-                .cropped(to: image.extent)
+            below = CIImage(
+                color: CIColor(red: CGFloat(red) / 255, green: CGFloat(green) / 255, blue: CGFloat(blue) / 255)
+            )
+            .cropped(to: image.extent)
         case .blurred:
             below = image.clampedToExtent().applyingGaussianBlur(sigma: 30).cropped(to: image.extent)
         }
@@ -66,7 +70,9 @@ enum SubjectCutOut {
         guard
             let data = context.jpegRepresentation(
                 of: output, colorSpace: space,
-                options: [CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String): 0.92])
+                options: [
+                    CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String): 0.92
+                ])
         else { throw Failure.noPicture }
         return Made(data: data, mimeType: "image/jpeg")
     }

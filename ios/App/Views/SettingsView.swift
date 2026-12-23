@@ -26,7 +26,7 @@ struct SettingsView: View {
                             UploadsView()
                         } label: {
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(connection.name).font(.fjord(.bodyEmphasis))
+                                Text(connection.name).font(.fjord(.bodyEmphasis)).foregroundStyle(.fjord(.text))
                                 Text(statusLine).font(.fjord(.small)).foregroundStyle(.fjord(.textMuted))
                             }
                         }

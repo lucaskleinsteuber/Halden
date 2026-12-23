@@ -137,12 +137,13 @@ extension EnvironmentValues {
 
 extension View {
     /// Theme, accent, corners, font and tint for everything inside: once at the root of a window.
-    public func fjordRoot(_ appearance: FjordAppearance) -> some View {
+    /// `dark`: dark whatever the theme, with the status bar (while the camera is shown).
+    public func fjordRoot(_ appearance: FjordAppearance, dark: Bool = false) -> some View {
         FjordFonts.register()
         return environment(\.fjordAppearance, appearance)
             .font(.fjord(.body))
             .tint(Color.fjord(.accentText, accent: appearance.accent))
-            .preferredColorScheme(appearance.theme.colorScheme)
+            .preferredColorScheme(dark ? .dark : appearance.theme.colorScheme)
     }
 }
 

@@ -10,6 +10,7 @@ struct RootView: View {
     }
 
     @Environment(AppModel.self) private var model
+    @Environment(FjordAppearanceStore.self) private var look
     @State private var screen = Screen.camera
     @State private var tabBar = TabBarState()
 
@@ -53,6 +54,7 @@ struct RootView: View {
             model.openCameraForAction(mode: mode, front: front, delay: delay)
         }
         .onContinueUserActivity(NSUserActivityTypeLockedCameraCapture) { _ in model.showCamera() }
+        .fjordRoot(look.appearance, dark: model.connection != nil && screen == .camera)
     }
 
     /// A tab without the system's bar, and with room for ours at the end of what scrolls.

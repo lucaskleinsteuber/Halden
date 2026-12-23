@@ -66,7 +66,8 @@ extension UITestWorld {
 
         init() {
             func id(_ index: Int) -> String { String(format: "00000000-0000-4000-8000-%012d", index) }
-            func photo(_ index: Int, origin: String = "copy", width: Int = 1600, takes: [String] = []) -> DuplicatePhoto {
+            func photo(_ index: Int, origin: String = "copy", width: Int = 1600, takes: [String] = []) -> DuplicatePhoto
+            {
                 DuplicatePhoto(
                     id: id(index), width: width, height: width * 3 / 4, bytes: Int64(width) * 900,
                     format: origin == "camera" ? "heic" : "jpeg", origin: origin, takes: takes)
