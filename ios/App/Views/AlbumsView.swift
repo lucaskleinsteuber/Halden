@@ -1,4 +1,5 @@
 import HaldenKit
+import HaldenUI
 import SwiftUI
 
 /// The albums: folders and the own albums with their cover and size, then the kinds of photos
@@ -56,25 +57,13 @@ struct AlbumsView: View {
     var body: some View {
         ScrollView {
             LazyVGrid(columns: columns, alignment: .leading, spacing: 18) {
-                if isTop {
-                    // First, as in Apple Photos.
-                    Button {
-                        go(.favorites)
-                    } label: {
-                        AlbumCard(
-                            title: "Favourites", count: app.favorites.count, cover: app.favorites.first,
-                            placeholder: "heart")
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("favorites-album")
-                }
                 ForEach(contents.folders) { folder in
                     Button {
                         go(.folder(folder.id))
                     } label: {
                         FolderCard(folder: folder)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.fjordPlain)
                     .contextMenu {
                         Button("Rename", systemImage: "pencil") {
                             newName = folder.name
@@ -93,7 +82,7 @@ struct AlbumsView: View {
                     } label: {
                         AlbumCard(title: summary.album.name, count: summary.count, cover: summary.cover)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.fjordPlain)
                     .contextMenu {
                         Button("Move to folder…", systemImage: "folder") {
                             moving = Moving(item: .album(summary.id), name: summary.album.name)
@@ -102,16 +91,18 @@ struct AlbumsView: View {
                     .accessibilityIdentifier("album-\(summary.album.name)")
                 }
             }
-            .padding(.horizontal)
+            .padding(.horizontal, 20)
+            .padding(.top, 12)
             if contents.folders.isEmpty && contents.albums.isEmpty {
                 Text(
                     isTop
                         ? "No albums yet. Make one with +, or choose photos and add them to one."
                         : "Nothing in this folder yet. Move albums here, or make one with +."
                 )
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .padding()
+                .font(.fjord(.small))
+                .foregroundStyle(.fjord(.textMuted))
+                .padding(.horizontal, 20)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityIdentifier("no-albums")
             }
             if isTop {
@@ -120,18 +111,20 @@ struct AlbumsView: View {
                 UtilitiesSection(go: go)
                 if !app.trips.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Trips").font(.title3.bold())
+                        FjordHeading("Trips")
                         Text("Found in your photos: days far from home. Keep one to make it an album.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .font(.fjord(.small))
+                            .foregroundStyle(.fjord(.textMuted))
                         ForEach(app.trips) { trip in
                             TripRow(trip: trip)
                         }
                     }
-                    .padding()
+                    .padding(.horizontal, 20)
+                    .padding(.top, 24)
                 }
             }
         }
+        .contentMargins(.bottom, 24, for: .scrollContent)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
@@ -146,11 +139,12 @@ struct AlbumsView: View {
                     }
                     .accessibilityIdentifier("new-folder")
                 } label: {
-                    Image(systemName: "plus")
+                    FjordIcon("plus")
                 }
                 .accessibilityLabel("New")
                 .accessibilityIdentifier("new-menu")
             }
+            .sharedBackgroundVisibility(.hidden)
         }
         .task(id: app.libraryVersion) { if isTop { app.findTrips() } }
         .task { if isTop { await app.loadPeople() } }
@@ -200,18 +194,17 @@ struct FolderCard: View {
     var body: some View {
         let inside = app.contents(ofFolder: folder.id)
         VStack(alignment: .leading, spacing: 4) {
-            Color.secondary.opacity(0.15)
-                .aspectRatio(1, contentMode: .fit)
+            Rectangle().fill(.fjord(.field))
+                .aspectRatio(4 / 3, contentMode: .fit)
                 .overlay {
-                    Image(systemName: "folder.fill")
-                        .font(.system(size: 44))
-                        .foregroundStyle(.tint)
+                    FjordIcon("folder.fill", size: 40)
+                        .foregroundStyle(.fjord(.accentText))
                 }
-                .clipShape(.rect(cornerRadius: 10))
-            Text(folder.name).font(.subheadline.weight(.medium)).lineLimit(1)
+                .fjordClip(.artwork)
+            Text(folder.name).font(.fjord(.captionEmphasis)).lineLimit(1)
             Text(Self.describe(folders: inside.folders.count, albums: inside.albums.count))
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(.fjord(.small))
+                .foregroundStyle(.fjord(.textMuted))
         }
         .accessibilityElement(children: .combine)
     }
@@ -224,31 +217,30 @@ struct FolderCard: View {
     }
 }
 
-/// "Media Types": every kind of photo that has at least one.
+/// Favourites, then every kind of photo that has at least one.
 struct MediaKindsSection: View {
     @Environment(AppModel.self) private var app
     let go: (PhotosView.Route) -> Void
     @State private var counts: [(MediaKind, Int)] = []
 
     var body: some View {
-        if !counts.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
-                Text("Media Types").font(.title3.bold()).padding(.bottom, 8)
-                ForEach(counts, id: \.0) { kind, count in
-                    Button {
-                        go(.mediaKind(kind))
-                    } label: {
-                        UtilityRow(title: kind.title, symbol: kind.symbol, count: count)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("kind-\(kind.rawValue)")
-                }
+        RowGroup("Kinds") {
+            Button {
+                go(.favorites)
+            } label: {
+                UtilityRow(title: "Favourites", symbol: "heart", count: app.favorites.count)
             }
-            .padding()
-            .task(id: app.libraryVersion) { await count() }
-        } else {
-            Color.clear.frame(height: 0).task(id: app.libraryVersion) { await count() }
+            .accessibilityIdentifier("favorites-album")
+            ForEach(counts, id: \.0) { kind, count in
+                Button {
+                    go(.mediaKind(kind))
+                } label: {
+                    UtilityRow(title: kind.title, symbol: kind.symbol, count: count)
+                }
+                .accessibilityIdentifier("kind-\(kind.rawValue)")
+            }
         }
+        .task(id: app.libraryVersion) { await count() }
     }
 
     /// Every kind looks at every photo: not on the main thread.
@@ -261,14 +253,13 @@ struct MediaKindsSection: View {
     }
 }
 
-/// Hidden and Recently Deleted.
+/// Hidden, duplicates and Recently Deleted.
 struct UtilitiesSection: View {
     @Environment(AppModel.self) private var app
     let go: (PhotosView.Route) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("Utilities").font(.title3.bold()).padding(.bottom, 8)
+        RowGroup("Tidy up") {
             Button {
                 go(.hidden)
             } label: {
@@ -276,7 +267,6 @@ struct UtilitiesSection: View {
                     title: "Hidden", symbol: "eye.slash", count: nil,
                     trailing: app.settings.lockHidden ? "lock.fill" : nil)
             }
-            .buttonStyle(.plain)
             .accessibilityIdentifier("hidden-album")
             // Only when the server found some.
             if let summary = app.duplicateSummary, summary.enabled {
@@ -287,7 +277,6 @@ struct UtilitiesSection: View {
                         UtilityRow(
                             title: "Duplicates", symbol: "square.on.square", count: summary.duplicatePhotos)
                     }
-                    .buttonStyle(.plain)
                     .accessibilityIdentifier("duplicates-album")
                 }
                 if summary.similarGroups > 0 {
@@ -298,7 +287,6 @@ struct UtilitiesSection: View {
                             title: "Similar Photos", symbol: "square.stack.3d.down.right",
                             count: summary.similarPhotos)
                     }
-                    .buttonStyle(.plain)
                     .accessibilityIdentifier("similar-album")
                 }
             }
@@ -307,14 +295,33 @@ struct UtilitiesSection: View {
             } label: {
                 UtilityRow(title: "Recently Deleted", symbol: "trash", count: nil)
             }
-            .buttonStyle(.plain)
             .accessibilityIdentifier("recently-deleted")
         }
-        .padding()
     }
 }
 
-/// One row of "Media Types" or "Utilities".
+/// A heading with rows under it, each on a line.
+struct RowGroup<Rows: View>: View {
+    let title: String
+    let rows: Rows
+
+    init(_ title: String, @ViewBuilder rows: () -> Rows) {
+        self.title = title
+        self.rows = rows()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            FjordHeading(title).padding(.bottom, 8)
+            Rectangle().fill(.fjord(.line)).frame(height: 1)
+            rows.buttonStyle(.fjordPlain)
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 24)
+    }
+}
+
+/// One row of "Kinds" or "Tidy up".
 struct UtilityRow: View {
     let title: String
     let symbol: String
@@ -322,21 +329,16 @@ struct UtilityRow: View {
     var trailing: String? = nil
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: symbol)
-                .frame(width: 28)
-                .foregroundStyle(.tint)
-            Text(title)
-            Spacer()
-            if let count {
-                Text("\(count)").foregroundStyle(.secondary)
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                FjordRow(title, icon: symbol, value: count?.formatted())
+                if let trailing { FjordIcon(trailing, size: 16) }
+                FjordIcon("chevron.right", size: 16)
             }
-            if let trailing {
-                Image(systemName: trailing).font(.caption).foregroundStyle(.secondary)
-            }
-            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+            .foregroundStyle(.fjord(.textMuted))
+            .padding(.vertical, 4)
+            Rectangle().fill(.fjord(.line)).frame(height: 1)
         }
-        .padding(.vertical, 10)
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
     }
@@ -356,8 +358,8 @@ struct FolderPicker: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                Button("Top level", systemImage: "rectangle.stack") { move(to: nil) }
+            FjordForm {
+                Button("Top level", fjordIcon: "rectangle.stack") { move(to: nil) }
                     .accessibilityIdentifier("move-top")
                 ForEach(targets) { folder in
                     Button {
@@ -365,15 +367,17 @@ struct FolderPicker: View {
                     } label: {
                         Label(
                             HaldenDatabase.path(of: folder, in: app.folders).map(\.name).joined(separator: " › "),
-                            systemImage: "folder")
+                            fjordIcon: "folder")
                     }
                     .accessibilityIdentifier("move-to-\(folder.name)")
                 }
             }
+            .fjordPage()
             .navigationTitle("Move \(moving.name)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                    .sharedBackgroundVisibility(.hidden)
             }
         }
     }
@@ -402,9 +406,10 @@ struct MediaKindView: View {
         .ignoresSafeArea(edges: .bottom)
         .overlay {
             if photos.isEmpty {
-                ContentUnavailableView(kind.title, systemImage: kind.symbol, description: Text("Nothing here yet."))
+                FjordEmpty(kind.title, icon: kind.symbol, explanation: "Nothing here yet.")
             }
         }
+        .fjordPage()
         .navigationTitle(kind.title)
         .task(id: app.libraryVersion) {
             let (library, kind) = (app.library, kind)
@@ -433,18 +438,19 @@ struct AlbumCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Color.secondary.opacity(0.15)
-                .aspectRatio(1, contentMode: .fit)
+            Rectangle().fill(.fjord(.field))
+                .aspectRatio(4 / 3, contentMode: .fit)
                 .overlay {
                     if let picture {
                         Image(decorative: picture, scale: 1).resizable().scaledToFill()
                     } else {
-                        Image(systemName: placeholder).foregroundStyle(.secondary)
+                        FjordIcon(placeholder).foregroundStyle(.fjord(.textMuted))
                     }
                 }
-                .clipShape(.rect(cornerRadius: 10))
-            Text(title).font(.subheadline.weight(.medium)).lineLimit(1)
-            Text("\(count)").font(.caption).foregroundStyle(.secondary)
+                .fjordClip(.artwork)
+            Text(title).font(.fjord(.captionEmphasis)).lineLimit(1)
+            Text(count == 1 ? "1 photo" : "\(count.formatted()) photos")
+                .font(.fjord(.small)).foregroundStyle(.fjord(.textMuted))
         }
         .task(id: cover.map { "\($0.id) \($0.thumbnailSha256 ?? "")" }) {
             guard let cover else {
@@ -465,14 +471,14 @@ struct TripRow: View {
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text(trip.title).font(.subheadline.weight(.medium))
+                Text(trip.title).font(.fjord(.captionEmphasis))
                 Text("\(trip.trip.assetIds.count) photos · \(trip.trip.days) days")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.fjord(.small))
+                    .foregroundStyle(.fjord(.textMuted))
             }
             Spacer()
             Button("Keep") { app.keep(trip) }
-                .buttonStyle(.bordered)
+                .buttonStyle(.fjord(.secondary))
                 .accessibilityIdentifier("keep-trip")
         }
         .accessibilityElement(children: .contain)
@@ -512,18 +518,20 @@ struct AlbumView: View {
         .ignoresSafeArea(edges: .bottom)
         .overlay {
             if photos.isEmpty {
-                ContentUnavailableView(
-                    "No photos in it", systemImage: "photo",
-                    description: Text("Choose photos in the library and add them to this album."))
+                FjordEmpty(
+                    "No photos in it", icon: "photo",
+                    explanation: "Choose photos in the library and add them to this album.")
             }
         }
+        .fjordPage()
         .navigationTitle(album?.name ?? "Album")
-        .toolbar(selection == nil ? .automatic : .hidden, for: .tabBar)
+        .tabBarHidden(selection != nil)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button(selection == nil ? "Select" : "Done") { selection = selection == nil ? [] : nil }
                     .accessibilityIdentifier("select-in-album")
             }
+            .sharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     Button("Rename", systemImage: "pencil") {
@@ -536,28 +544,27 @@ struct AlbumView: View {
                     Button("Delete album", systemImage: "trash", role: .destructive) { confirmDelete = true }
                         .accessibilityIdentifier("delete-album")
                 } label: {
-                    Image(systemName: "ellipsis.circle")
+                    FjordIcon("ellipsis.circle")
                 }
                 .accessibilityLabel("Album")
                 .accessibilityIdentifier("album-menu")
             }
+            .sharedBackgroundVisibility(.hidden)
+        }
+        .actionBar(selection != nil) {
             if let selection {
-                ToolbarItem(placement: .bottomBar) {
-                    Button("Make cover") {
-                        if let first = selection.first { app.setCover(of: id, to: first) }
-                        self.selection = nil
-                    }
-                    .disabled(selection.count != 1)
+                Button("Make cover") {
+                    if let first = selection.first { app.setCover(of: id, to: first) }
+                    self.selection = nil
                 }
-                ToolbarSpacer(.flexible, placement: .bottomBar)
-                ToolbarItem(placement: .bottomBar) {
-                    Button("Take out", role: .destructive) {
-                        app.removeFromAlbum(id, Array(selection))
-                        self.selection = nil
-                    }
-                    .disabled(selection.isEmpty)
-                    .accessibilityIdentifier("take-out")
+                .disabled(selection.count != 1)
+
+                Button("Take out", role: .destructive) {
+                    app.removeFromAlbum(id, Array(selection))
+                    self.selection = nil
                 }
+                .disabled(selection.isEmpty)
+                .accessibilityIdentifier("take-out")
             }
         }
         .alert("Rename album", isPresented: $renaming) {
@@ -594,7 +601,7 @@ struct AlbumPicker: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            FjordForm {
                 // A new album right here (no extra question on top of this sheet).
                 Section {
                     HStack {
@@ -617,10 +624,12 @@ struct AlbumPicker: View {
                     .accessibilityIdentifier("pick-\(summary.album.name)")
                 }
             }
+            .fjordPage()
             .navigationTitle("Add \(assetIds.count) to album")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                    .sharedBackgroundVisibility(.hidden)
             }
         }
     }

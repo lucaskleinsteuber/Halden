@@ -99,7 +99,7 @@ struct SettingsView: View {
                 }
             }
             .fjordPage()
-            .navigationTitle("Settings")
+            .mainTitle("Settings")
         }
     }
 
@@ -205,6 +205,7 @@ struct ServerAccountSettings: View {
             }
             Section {
                 Button("Sign out", role: .destructive) { confirmSignOut = true }
+                    .foregroundStyle(.fjord(.dangerText))
                     .accessibilityIdentifier("sign-out")
             } footer: {
                 FjordNote {
@@ -341,6 +342,7 @@ struct CameraTimingsView: View {
                     CameraTimingLog.shared.clear()
                     refresh += 1
                 }
+                .foregroundStyle(.fjord(.dangerText))
             }
         }
         .fjordPage()
@@ -905,7 +907,12 @@ struct StorageSettings: View {
         .fjordPage()
         .navigationTitle("Storage")
         .task(id: app.libraryVersion) {
-            copies = try? LocalCopies.usage(database: app.database, files: app.files)
+            // Looks at every file here: not on the main thread.
+            let (database, files) = (app.database, app.files)
+            let found = await Task.detached(priority: .userInitiated) {
+                try? LocalCopies.usage(database: database, files: files)
+            }.value
+            if !Task.isCancelled { copies = found }
         }
     }
 }

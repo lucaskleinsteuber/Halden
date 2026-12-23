@@ -103,6 +103,7 @@ struct DevicesView: View {
                                         reload()
                                     }
                                 }
+                                .foregroundStyle(.fjord(.dangerText))
                                 .buttonStyle(.fjord(.secondary))
                             }
                         }

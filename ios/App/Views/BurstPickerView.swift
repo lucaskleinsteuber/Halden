@@ -37,6 +37,7 @@ struct BurstPickerView: View {
                 filmstrip
             }
             .padding(.vertical, 12)
+            .fjordPage()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {

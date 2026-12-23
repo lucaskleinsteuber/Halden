@@ -30,6 +30,12 @@ struct AppearanceSettings: View {
                     Explained("Favourites in the grid", "Shows a small heart on favourite photos and videos.")
                 }
                 .accessibilityIdentifier("show-favorites-in-grid")
+                Toggle(isOn: app.setting(\.showBackedUpInGrid)) {
+                    Explained(
+                        "Check mark when backed up",
+                        "Marks what is safely on your server. An arrow always marks what isn't there yet.")
+                }
+                .accessibilityIdentifier("show-backed-up-in-grid")
                 Toggle(isOn: app.setting(\.cameraButtonNames)) {
                     Explained("Text under camera icons", "Adds a name to every button at the top of the camera.")
                 }

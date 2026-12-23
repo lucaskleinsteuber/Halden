@@ -209,6 +209,7 @@ struct EditView: View {
                             HStack {
                                 Text("Strength").font(.fjord(.small))
                                 FjordSlider(
+                                    "Strength of the filter",
                                     value: Binding(
                                         get: { recipe.filterIntensity ?? 1 },
                                         set: { recipe.filterIntensity = PhotoFilter.clampedIntensity($0) }),
@@ -272,6 +273,7 @@ struct EditView: View {
             }
             if recipe.portraitAperture != nil || depthMap != nil {
                 FjordSlider(
+                    "Aperture",
                     value: Binding(
                         get: { recipe.portraitAperture ?? PortraitMath.defaultAperture },
                         set: { recipe.portraitAperture = PortraitMath.clampedAperture($0) }),
@@ -337,7 +339,7 @@ struct EditView: View {
                 .font(.fjord(.caption))
                 .foregroundStyle(recipe[keyPath: keyPath] == 0 ? .fjord(.textMuted) : .fjord(.accentText))
             }
-            FjordSlider(value: $recipe[dynamicMember: keyPath], in: range, origin: 0)
+            FjordSlider(title, value: $recipe[dynamicMember: keyPath], in: range, origin: 0)
                 .accessibilityIdentifier("edit-\(title.lowercased())")
                 .onTapGesture(count: 2) { recipe[keyPath: keyPath] = 0 }
         }
@@ -352,9 +354,9 @@ struct EditView: View {
             set: { recipe.trimEndMs = $0 >= Double(durationMs) ? nil : Int64($0) })
         VStack(alignment: .leading, spacing: 2) {
             Text("Start: \(SlowMotionEditor.seconds(recipe.trimStartMs ?? 0))").font(.fjord(.small))
-            FjordSlider(value: start, in: 0...Double(durationMs)).accessibilityIdentifier("trim-start")
+            FjordSlider("Start", value: start, in: 0...Double(durationMs)).accessibilityIdentifier("trim-start")
             Text("End: \(SlowMotionEditor.seconds(recipe.trimEndMs ?? durationMs))").font(.fjord(.small))
-            FjordSlider(value: end, in: 0...Double(durationMs)).accessibilityIdentifier("trim-end")
+            FjordSlider("End", value: end, in: 0...Double(durationMs)).accessibilityIdentifier("trim-end")
         }
     }
 

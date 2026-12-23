@@ -1,4 +1,5 @@
 import HaldenKit
+import HaldenUI
 import SwiftUI
 
 /// Every photo, newest first, with a check mark once it is safely on the server.
@@ -55,23 +56,9 @@ struct PhotosView: View {
                     }
                 }
             }
-            .navigationTitle(section.rawValue)
-            .navigationBarTitleDisplayMode(.inline)
-            // Library, Albums, Map: floating above the tab bar, as in Apple's Photos (in the
-            // title bar it had no room beside "Select" on a small iPhone).
-            .safeAreaInset(edge: .bottom) {
-                if selection == nil {
-                    Picker("Show", selection: $section) {
-                        ForEach(Section.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .fixedSize()
-                    .padding(4)
-                    .glassEffect(.regular, in: .capsule)
-                    .padding(.bottom, 6)
-                    .accessibilityIdentifier("photos-section")
-                }
-            }
+            .fjordPage()
+            .mainTitle(title, detail: section == .library && selection == nil ? count : nil)
+            .safeAreaInset(edge: .top, spacing: 0) { header }
             .sheet(item: $addingToAlbum, onDismiss: { selection = nil }) { chosen in
                 AlbumPicker(assetIds: chosen.ids)
             }
@@ -94,6 +81,7 @@ struct PhotosView: View {
                     PhotoView(start: photo, assets: app.snapshot.all.assets(withIds: ids))
                 case .folder(let id):
                     AlbumsView(folderId: id) { route in path.append(route) }
+                        .fjordPage()
                         .navigationTitle(app.folders.first { $0.id == id }?.name ?? "Folder")
                 case .mediaKind(let kind):
                     MediaKindView(kind: kind) { photo, ids in path.append(.photoInGroup(photo, group: ids)) }
@@ -116,6 +104,36 @@ struct PhotosView: View {
         }
     }
 
+    private var title: String {
+        if let selection, section == .library {
+            return selection.isEmpty ? "Choose photos" : "\(selection.count) chosen"
+        }
+        return section.rawValue
+    }
+
+    private var count: String? { app.library.isEmpty ? nil : app.library.count.formatted() }
+
+    /// Library, Albums, Map. While choosing, a line as high takes its place, so nothing moves.
+    private var header: some View {
+        FjordSegmented(Section.allCases, selection: $section, fullWidth: true, title: \.rawValue)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("photos-section")
+            .opacity(selection == nil ? 1 : 0)
+            .accessibilityHidden(selection != nil)
+            .allowsHitTesting(selection == nil)
+            .overlay(alignment: .leading) {
+                if selection != nil {
+                    Text("Tap the photos you want, then choose what to do.")
+                        .font(.fjord(.caption))
+                        .foregroundStyle(.fjord(.textMuted))
+                        .minimumScaleFactor(0.8)
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 8)
+            .background(.fjord(.window))
+    }
+
     private var library: some View {
         LibraryGrid(
             assets: app.gridLibrary, content: app.snapshot.grid, version: app.libraryVersion, uploads: app.uploads,
@@ -132,15 +150,15 @@ struct PhotosView: View {
         .ignoresSafeArea(edges: .bottom)
         .overlay {
             if app.library.isEmpty {
-                ContentUnavailableView(
-                    "No photos yet", systemImage: "photo",
-                    description: Text("Photos you take with Halden show up here.")
+                FjordEmpty(
+                    "No photos yet", icon: "photo",
+                    explanation: "Photos you take with Halden show up here."
                 )
                 .accessibilityIdentifier("empty-library")
             }
         }
         .refreshable { app.refresh() }
-        .toolbar(selection == nil ? .automatic : .hidden, for: .tabBar)
+        .tabBarHidden(selection != nil)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button(selection == nil ? "Select" : "Done") {
@@ -148,6 +166,7 @@ struct PhotosView: View {
                 }
                 .accessibilityIdentifier("select")
             }
+            .sharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     Button("Without place", systemImage: "mappin.slash") { path.append(.withoutPlace) }
@@ -156,90 +175,78 @@ struct PhotosView: View {
                         .accessibilityIdentifier("trash")
                     Button("Uploads", systemImage: "arrow.up.circle") { path.append(.uploads) }
                 } label: {
-                    Image(systemName: "ellipsis.circle")
+                    FjordIcon("ellipsis.circle")
                 }
                 .accessibilityLabel("More")
                 .accessibilityIdentifier("photos-menu")
             }
+            .sharedBackgroundVisibility(.hidden)
+        }
+        .actionBar(selection != nil) {
             if let selection {
-                ToolbarItem(placement: .bottomBar) {
-                    Button {
-                        let removed = app.removeFromPhone(Array(selection))
-                        note =
-                            removed == selection.count
-                            ? "Removed from this iPhone; still on the server."
-                            : "\(removed) of \(selection.count) removed. The others aren't safely on the server yet."
-                        self.selection = []
-                    } label: {
-                        Image(systemName: "iphone.slash")
-                    }
-                    .disabled(app.removableFromPhone(Array(selection)) == 0)
-                    .accessibilityLabel("Remove from this iPhone")
-                    .accessibilityIdentifier("remove-chosen")
+                Button {
+                    let removed = app.removeFromPhone(Array(selection))
+                    note =
+                        removed == selection.count
+                        ? "Removed from this iPhone; still on the server."
+                        : "\(removed) of \(selection.count) removed. The others aren't safely on the server yet."
+                    self.selection = []
+                } label: {
+                    FjordIcon("iphone.slash")
                 }
-                ToolbarSpacer(.flexible, placement: .bottomBar)
-                ToolbarItem(placement: .bottomBar) {
-                    // Like Apple Photos: all become favourites unless all already are.
-                    let allFavorites =
-                        !selection.isEmpty && selection.allSatisfy { app.asset($0)?.favoriteAt != nil }
-                    Button {
-                        app.toggleFavorite(Array(selection))
-                        self.selection = nil
-                    } label: {
-                        Image(systemName: allFavorites ? "heart.slash" : "heart")
-                    }
-                    .disabled(selection.isEmpty)
-                    .accessibilityLabel(allFavorites ? "Unfavorite \(selection.count)" : "Favorite \(selection.count)")
-                    .accessibilityIdentifier("favorite-chosen")
+                .disabled(app.removableFromPhone(Array(selection)) == 0)
+                .accessibilityLabel("Remove from this iPhone")
+                .accessibilityIdentifier("remove-chosen")
+
+                // Like Apple Photos: all become favourites unless all already are.
+                let allFavorites =
+                    !selection.isEmpty && selection.allSatisfy { app.asset($0)?.favoriteAt != nil }
+                Button {
+                    app.toggleFavorite(Array(selection))
+                    self.selection = nil
+                } label: {
+                    FjordIcon(allFavorites ? "heart.slash" : "heart")
                 }
-                ToolbarSpacer(.flexible, placement: .bottomBar)
-                ToolbarItem(placement: .bottomBar) {
-                    Button {
-                        addingToAlbum = ChosenPhotos(ids: Array(selection))
-                    } label: {
-                        Image(systemName: "rectangle.stack.badge.plus")
-                    }
-                    .disabled(selection.isEmpty)
-                    .accessibilityLabel("Add \(selection.count) to album")
-                    .accessibilityIdentifier("add-to-album")
+                .disabled(selection.isEmpty)
+                .accessibilityLabel(allFavorites ? "Unfavorite \(selection.count)" : "Favorite \(selection.count)")
+                .accessibilityIdentifier("favorite-chosen")
+
+                Button {
+                    addingToAlbum = ChosenPhotos(ids: Array(selection))
+                } label: {
+                    FjordIcon("rectangle.stack.badge.plus")
                 }
-            }
-            // A second block: a toolbar builder takes at most ten items before Xcode 27.
-            if let selection {
-                ToolbarSpacer(.flexible, placement: .bottomBar)
-                ToolbarItem(placement: .bottomBar) {
-                    Button {
-                        linking = ChosenPhotos(ids: Array(selection))
-                    } label: {
-                        Image(systemName: "link")
-                    }
-                    .disabled(selection.isEmpty)
-                    .accessibilityLabel("Share a link to \(selection.count)")
-                    .accessibilityIdentifier("link-chosen")
+                .disabled(selection.isEmpty)
+                .accessibilityLabel("Add \(selection.count) to album")
+                .accessibilityIdentifier("add-to-album")
+
+                Button {
+                    linking = ChosenPhotos(ids: Array(selection))
+                } label: {
+                    FjordIcon("link")
                 }
-                ToolbarSpacer(.flexible, placement: .bottomBar)
-                ToolbarItem(placement: .bottomBar) {
-                    Button {
-                        app.hide(Array(selection))
-                        self.selection = nil
-                    } label: {
-                        Image(systemName: "eye.slash")
-                    }
-                    .disabled(selection.isEmpty)
-                    .accessibilityLabel("Hide \(selection.count)")
-                    .accessibilityIdentifier("hide-chosen")
+                .disabled(selection.isEmpty)
+                .accessibilityLabel("Share a link to \(selection.count)")
+                .accessibilityIdentifier("link-chosen")
+
+                Button {
+                    app.hide(Array(selection))
+                    self.selection = nil
+                } label: {
+                    FjordIcon("eye.slash")
                 }
-                ToolbarSpacer(.flexible, placement: .bottomBar)
-                ToolbarItem(placement: .bottomBar) {
-                    Button(role: .destructive) {
-                        confirmDelete = true
-                    } label: {
-                        Image(systemName: "trash")
-                    }
-                    .disabled(selection.isEmpty)
-                    .accessibilityLabel("Delete \(selection.count) everywhere")
-                    .accessibilityIdentifier("delete-chosen")
+                .disabled(selection.isEmpty)
+                .accessibilityLabel("Hide \(selection.count)")
+                .accessibilityIdentifier("hide-chosen")
+
+                Button(role: .destructive) {
+                    confirmDelete = true
+                } label: {
+                    FjordIcon("trash")
                 }
+                .disabled(selection.isEmpty)
+                .accessibilityLabel("Delete \(selection.count) everywhere")
+                .accessibilityIdentifier("delete-chosen")
             }
         }
         .confirmationDialog(

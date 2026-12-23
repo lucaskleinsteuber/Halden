@@ -96,5 +96,15 @@ extension Font {
             ])
             return UIFontMetrics(forTextStyle: style).scaledFont(for: UIFont(descriptor: descriptor, size: role.size))
         }
+
+        /// A size that doesn't grow with Dynamic Type, for marks on a picture. Never below 13.
+        public static func fjordFixed(_ size: CGFloat, emphasized: Bool = false) -> UIFont {
+            FjordFonts.register()
+            let weight: UIFont.Weight = emphasized ? .medium : .regular
+            let descriptor = UIFontDescriptor(fontAttributes: [
+                .family: FjordFonts.family, .traits: [UIFontDescriptor.TraitKey.weight: weight],
+            ])
+            return UIFont(descriptor: descriptor, size: max(13, size))
+        }
     }
 #endif

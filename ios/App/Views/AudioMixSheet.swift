@@ -111,6 +111,7 @@ struct AudioMixSheet: View {
                                 .foregroundStyle(.fjord(.accentText))
                         }
                         FjordSlider(
+                            "Strength of the audio mix",
                             value: Binding(
                                 get: { intensity },
                                 set: { value in

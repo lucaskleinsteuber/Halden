@@ -422,7 +422,7 @@ public enum FjordIconSet {
         "display": "computer",
         "doc.badge.arrow.up": "doc",
         "doc.badge.ellipsis": "doc",
-        "doc.badge.gearshape": "raw",
+        "doc.badge.gearshape": "doc",
         "doc.on.doc": "copy",
         "doc.text": "docText",
         "doc.text.magnifyingglass": "search",

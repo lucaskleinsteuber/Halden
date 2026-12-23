@@ -19,10 +19,10 @@ struct SlowMotionEditor: View {
                 if let slow {
                     Section {
                         LabeledContent("Slow from", value: Self.seconds(slow.slowFromMs))
-                        FjordSlider(value: milliseconds(\.slowFromMs), in: 0...Double(durationMs))
+                        FjordSlider("Slow from", value: milliseconds(\.slowFromMs), in: 0...Double(durationMs))
                             .accessibilityIdentifier("slow-from")
                         LabeledContent("Slow until", value: Self.seconds(slow.slowToMs))
-                        FjordSlider(value: milliseconds(\.slowToMs), in: 0...Double(durationMs))
+                        FjordSlider("Slow until", value: milliseconds(\.slowToMs), in: 0...Double(durationMs))
                             .accessibilityIdentifier("slow-to")
                         Picker("How slow", selection: rate) {
                             Text("½").tag(0.5)

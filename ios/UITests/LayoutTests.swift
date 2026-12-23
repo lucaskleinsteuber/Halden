@@ -175,7 +175,7 @@ final class LayoutTests: XCTestCase {
         settle()
         shot("library-choosing")
         app.buttons["select"].tap()
-        let sections = app.segmentedControls["photos-section"]
+        let sections = app.descendants(matching: .any)["photos-section"]
         sections.buttons["Albums"].tap()
         settle()
         shot("albums")
@@ -250,8 +250,20 @@ final class LayoutTests: XCTestCase {
         }
         app.navigationBars.buttons.firstMatch.tap()
 
-        // Settings and each page in it.
+        // Search before typing, and with a mark and its results.
         let tabs = Tabs(app)
+        tabs.buttons["Search"].tap()
+        XCTAssertTrue(app.textFields["search-field"].waitForExistence(timeout: 10))
+        settle()
+        shot("search")
+        if app.buttons["search-kind-video"].waitForExistence(timeout: 5) {
+            app.buttons["search-kind-video"].tap()
+            settle()
+            shot("search-results")
+            app.buttons["token-kind-video"].tap()
+        }
+
+        // Settings and each page in it.
         tabs.buttons["Settings"].tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
         settle()

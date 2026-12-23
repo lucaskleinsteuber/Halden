@@ -38,15 +38,16 @@ the design comes after that. What works today is described below.
   Photos and videos come out upright however the phone is held. The camera is set up when the
   app starts, all on a queue of its own, so its picture is there at once and the screen never
   waits for it.
-- **Camera screen**: laid out like Apple's camera. Instead of the system tab bar (83 points) the
-  camera has its own slim one (`CameraTabBar`: three symbols, 44 points, fades out while
-  recording), which leaves room between the modes, the shutter and the bar. On top up to four
+- **Camera screen**: laid out like Apple's camera, in Halden's own design (`docs/DESIGN.md`) and
+  always dark. The app's tab bar (`HaldenTabBar`) is slimmer here (symbols only, 44 points, fades
+  out while recording), which leaves room between the modes, the shutter and the bar. On top up to four
   customizable controls (default: flash/light, manual controls, self-timer 3/5/10 s, Live Photo),
   with the chevron for the control drawer always in the middle; for videos the format sits just
   below the top bar. The drawer (also opened by swiping up over the modes) takes the modes' place
   while open, and the details of a control (a slider, the styles, the filters) lie over the
   picture above the lens buttons, so nothing jumps. It offers only what this iPhone can do and
-  nothing that is in the top bar already: Night, style, filter, EV (−2…+2), aspect ratio
+  nothing that is in the top bar already. One panel is open at a time; a tap on the picture
+  closes it: Night, style, filter, EV (−2…+2), aspect ratio
   (4:3, 16:9, 1:1), timer, photo resolution (only the sizes the camera really has) and Bayer RAW
   (12 MP on the 1× lens, without Live Photo) in photo mode, and Action (where a format supports
   it), 1080p/4K, 24/25 (PAL)/30/60 fps, HDR and auto low-light FPS in video mode. Hints (night,
@@ -100,7 +101,7 @@ the design comes after that. What works today is described below.
     (`AVVideoCodecType.proRes422`, `AVCaptureColorSpace.appleLog`), **External USB-C SSD**
     direct capture (`AVExternalStorageDeviceDiscoverySession` with `USB-C` badge), **Spatial
     Video** mode (`isSpatialVideoCaptureEnabled`, MV-HEVC, server `captureMode = "spatial"`),
-    **Macro Control** yellow flower toggle + Preserve Settings, iPhone 16+ **Camera Control**
+    **Macro Control** flower toggle + Preserve Settings, iPhone 16+ **Camera Control**
     sliders (`AVCaptureSystemZoomSlider`, `AVCaptureSystemExposureBiasSlider`,
     `AVCaptureIndexPicker` for Photographic Styles), and **Spatial 3D Audio**
     (`firstOrderAmbisonics`) with post-capture **Audio Mix** (`CNAssetSpatialAudioInfo.audioMix`,
@@ -246,10 +247,11 @@ the design comes after that. What works today is described below.
   uploads count them as one. Full screen shows "LIVE" and plays it while held
   (`PHLivePhotoView`, the video fetched from the server when it isn't on this iPhone). Saved to
   Apple Photos as a Live Photo; shared with both files. The lock-screen camera takes them too.
-- **Manual settings** (the slider button on top): ISO in thirds of a stop, shutter speed in the
+- **Manual settings** ("Manual" among the controls, or the button on top; the value is turned on
+  a scale, `CameraRuler`): ISO in thirds of a stop, shutter speed in the
   usual steps, white balance (kelvin and tint), focus and exposure compensation (`ManualSettings`,
-  `ManualLimits`). Each value shows what the camera does now (white when automatic, yellow when
-  set) and can be given back with "Auto"; set by hand, it stays while tapping to focus and when
+  `ManualLimits`). Each value shows what the camera does now (plain when automatic, in
+  the accent when set) and can be given back with "Auto"; set by hand, it stays while tapping to focus and when
   changing lenses or modes. What can be set comes from the camera in use (in video modes the
   shutter can't be open longer than a frame). While the focus is turned, the picture is shown
   bigger. Closing the camera brings back automatic, unless Settings › Camera › Keep manual
@@ -278,9 +280,11 @@ the design comes after that. What works today is described below.
   main thread), then into the library and the upload queue. The shutter never waits.
 - **Simulator and UI tests**: the simulator has no camera; there, and in the UI tests, a
   stand-in camera behaves like the real one and delivers made-up photos and short videos.
-- **Library, Albums, Map**: the Photos tab switches between them with a switcher that floats
-  above the tab bar, as in Apple's Photos; "Select" and the menu (without place, trash,
-  uploads) are top right.
+- **Library, Albums, Map**: the Photos tab switches between them under its title, which also says
+  how many photos there are; "Select" and the menu (without place, trash, uploads) are top right.
+  While choosing, what can be done with the photos stands in a bar at the bottom (`ActionBar`).
+- **Search**: a field of its own (`SearchField`): people, places, years and kinds become marks
+  below it that a tap takes away; what the words could mean is offered while typing.
 - **Albums** (Photos › Albums): made, renamed, sorted, given a cover and deleted (the photos
   stay); photos go in from the library ("Add to album" for the chosen ones or one full screen)
   and come out in the album. All of it shows at once and reaches the server when it can (an
@@ -335,6 +339,9 @@ the design comes after that. What works today is described below.
   then one page per topic: server and account, uploads, camera, place, Apple Photos, storage on
   this iPhone, formats, trash, and for owners the server. Every setting says in a line what it
   does.
+- **Appearance** (Settings › Appearance): dark (standard), light or like the iPhone, one of six
+  accent colours, how round corners are, hearts and backup check marks in the grid, names under
+  the buttons at the top of the camera.
 - **Uploads screen** (Settings, the server at the top): every upload not finished yet with its
   progress and error, "Try again", why uploads wait right now, and "12 of 40" for the current
   round.
@@ -382,8 +389,11 @@ the design comes after that. What works today is described below.
   redrawn, and pictures are asked for before they scroll in. `ImagePipeline` decodes and scales
   each thumbnail to the cell's size off the main thread and keeps decoded pictures in memory
   (96 MB); thumbnails come from a cache on disk, from the local file, or from the server, where
-  all cells asking within 15 ms go out as one request. A check mark means: safely on the
-  server; a ring shows an upload going.
+  all cells asking within 15 ms go out as one request. At most four are decoded at once, visible
+  ones first, and pictures that scrolled past are dropped. An arrow marks what isn't on the server
+  yet, a ring an upload going; a check mark for what is safely there can be switched on. What the
+  screens need from the library (`LibrarySnapshot`: order, bursts, favourites) is worked out away
+  from the main thread and passed on at most about four times a second.
 - **Full screen**: swipe between photos, pinch or double-tap to zoom. The thumbnail is there at
   once, the preview (2048 px) fades in over it at the same size, the original follows when
   zoomed in; what isn't on the iPhone comes from the server once and stays in the cache by its

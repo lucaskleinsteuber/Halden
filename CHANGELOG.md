@@ -6,10 +6,13 @@ The server and the iPhone app have version numbers of their own (semantic versio
 from 0.1.0 on 25.11.2026; a heading names the versions released that day. Everything before is
 part of the first versions.
 
-## 23.12.2026 – unreleased
+## 23.12.2026 – App 0.6.0
 
 ### Added
 
+- App: Settings › Appearance: theme (dark, light or like the iPhone), six accent colours, how round
+  corners are, a check mark in the grid on what is backed up, and names under the buttons at the
+  top of the camera.
 - App: "Keep camera ready" (Settings › Camera: Off, 5, 10 or 30 seconds, 10 by default). The
   camera keeps running for that long after you leave it, so it is there at once on the way back.
   It stops at once when the app leaves the foreground or you sign out, on the Lock Screen and in
@@ -18,6 +21,17 @@ part of the first versions.
 
 ### Changed
 
+- App: a design of its own instead of the system's look, on every screen, in the widget and on the
+  Watch: slate and fjord blue, Schibsted Grotesk, line icons, flat rows, no glass, no capital
+  labels (`docs/DESIGN.md`). A new app icon.
+- App: camera controls: one panel at a time, a tap on the picture closes it, manual values are
+  among the controls and turn on a scale, blue instead of yellow.
+- App: Library, Albums and Map are switched under the title, which says how many photos there are.
+  Favourites now lead "Kinds" in Albums. Search has a field of its own whose marks go with a tap.
+- App: the grid marks what isn't on the server yet; the check mark on everything else is off by
+  default (Settings › Appearance).
+- App: every page in Settings says in a line what it is for.
+- App: the build for the iPhone is optimised (Release); before, it was a slow debug build.
 - App: the camera starts the picture first and the rest a moment later (iOS 26 deferred start).
   Camera targets are now 200 ms (open, mode change, turning around, thumbnail).
 - App: the camera screen only redraws the parts that change.

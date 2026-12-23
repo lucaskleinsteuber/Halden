@@ -61,6 +61,7 @@ struct CinematicEditorView: View {
                             .foregroundStyle(.fjord(.accentText))
                     }
                     FjordSlider(
+                        "Aperture",
                         value: Binding(
                             get: { aperture },
                             set: { value in
@@ -86,6 +87,7 @@ struct CinematicEditorView: View {
                             .foregroundStyle(.fjord(.textMuted))
                     }
                     FjordSlider(
+                        "Position in the video",
                         value: Binding(
                             get: { Double(currentTimeMs) },
                             set: { value in

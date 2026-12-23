@@ -85,6 +85,7 @@ struct ModelsView: View {
                         .fjord(.accentText))
                     if !model.builtin {
                         Button("Remove", role: .destructive) { act { try await $0.removeModel(model.id) } }
+                            .foregroundStyle(.fjord(.dangerText))
                             .font(.fjord(.small))
                     }
                 } else if let progress = model.progress, progress.error == nil {
@@ -92,7 +93,7 @@ struct ModelsView: View {
                         .frame(width: 90)
                 } else {
                     Text(Self.fit(model.fit)).font(.fjord(.small)).foregroundStyle(
-                        model.fit == "tooBig" ? .red : .secondary)
+                        model.fit == "tooBig" ? .fjord(.dangerText) : .fjord(.textMuted))
                     Button("Install") { act { try await $0.installModel(model.id) } }
                         .font(.fjord(.small))
                         .disabled(model.fit == "tooBig")

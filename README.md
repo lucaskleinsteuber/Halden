@@ -9,16 +9,16 @@ full quality, without you having to think about it. No cloud, no subscription, n
 > **Status:** early development, no release yet. The server is complete for a first version:
 > accounts, pairing, resumable uploads, sync, file delivery, corrections, the trash, format
 > conversions, backups, a mirror to a second disk, settings from the app, `halden doctor`,
-> Bonjour, signed updates and Docker. The iPhone app is a working skeleton (connect, take a
-> photo, upload, see it backed up) without its design yet. Nothing here is ready for your only
-> copy of your photos yet.
+> Bonjour, signed updates and Docker. The iPhone app takes photos and videos, backs them
+> up, and shows, searches and edits the library. Nothing here is ready for your only copy of your
+> photos yet.
 
 ## How it fits together
 
 | Part | Built with | State |
 |---|---|---|
 | Server | Rust (Axum, Tokio, rustls, SQLite) for Linux | complete for a first version |
-| iPhone app | Swift, SwiftUI, AVFoundation, GRDB | skeleton: pairing, camera, uploads, grid ([docs/IOS_APP.md](docs/IOS_APP.md)) |
+| iPhone app | Swift, SwiftUI, AVFoundation, GRDB | camera, library, albums, map, search, editing ([docs/IOS_APP.md](docs/IOS_APP.md)) |
 | Mac app | Swift | later |
 
 ### People, search and cut-outs

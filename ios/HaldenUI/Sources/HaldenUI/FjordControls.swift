@@ -138,10 +138,15 @@ public struct FjordSegmented<Value: Hashable>: View {
     let options: [Value]
     @Binding var selection: Value
     let title: (Value) -> String
+    let fullWidth: Bool
     @Environment(\.fjordCorners) private var corners
 
-    public init(_ options: [Value], selection: Binding<Value>, title: @escaping (Value) -> String) {
+    /// `fullWidth`: as wide as there is room, in equal parts.
+    public init(
+        _ options: [Value], selection: Binding<Value>, fullWidth: Bool = false, title: @escaping (Value) -> String
+    ) {
         self.options = options
+        self.fullWidth = fullWidth
         _selection = selection
         self.title = title
     }
@@ -149,7 +154,7 @@ public struct FjordSegmented<Value: Hashable>: View {
     public var body: some View {
         let track = RoundedRectangle(cornerRadius: corners.control == 0 ? 0 : corners.control + 2)
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 0) { segments(expand: false) }
+            HStack(spacing: 0) { segments(expand: fullWidth) }
             VStack(spacing: 0) { segments(expand: true) }
         }
         .padding(2)
@@ -200,8 +205,9 @@ public struct FjordSlider<Value: BinaryFloatingPoint>: View where Value.Stride: 
     @State private var editing = false
     @Environment(\.isEnabled) private var enabled
 
+    /// `label`: what VoiceOver calls it. Without one the slider would not exist for VoiceOver.
     public init(
-        _ label: String = "", value: Binding<Value>, in range: ClosedRange<Value>, step: Value? = nil,
+        _ label: String, value: Binding<Value>, in range: ClosedRange<Value>, step: Value? = nil,
         origin: Value? = nil, onEditingChanged onEditing: @escaping (Bool) -> Void = { _ in }
     ) {
         self.label = label
@@ -559,6 +565,7 @@ extension View {
                 .presentationBackground(.fjord(.window))
                 .toolbarBackground(.fjord(.window), for: .navigationBar, .bottomBar)
                 .toolbarBackgroundVisibility(.visible, for: .navigationBar)
+                .modifier(FjordBackButton())
         #else
             background(.fjord(.window))
         #endif

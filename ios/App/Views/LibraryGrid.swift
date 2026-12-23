@@ -1,4 +1,5 @@
 import HaldenKit
+import HaldenUI
 import SwiftUI
 import UIKit
 
@@ -23,6 +24,8 @@ struct LibraryGrid: UIViewControllerRepresentable {
     /// A line over the picture (search: the text that matched), by asset ID.
     var captions: [String: String] = [:]
     let open: (String) -> Void
+    @Environment(AppModel.self) private var app
+    @Environment(\.fjordAppearance) private var look
 
     func makeUIViewController(context: Context) -> GridController {
         GridController(pipeline: pipeline, open: open)
@@ -33,7 +36,8 @@ struct LibraryGrid: UIViewControllerRepresentable {
         controller.show(
             assets: assets, content: content, version: version, uploads: uploads, selection: selection,
             burstCounts: burstCounts,
-            showFavorites: showFavorites, captions: captions)
+            showFavorites: showFavorites, showBackedUp: app.settings.showBackedUpInGrid, captions: captions,
+            accent: look.accent)
     }
 }
 
@@ -50,6 +54,8 @@ final class GridController: UIViewController, UICollectionViewDelegate, UICollec
     private var selection: Set<String>?
     private var burstCounts: [String: Int] = [:]
     private var showFavorites = true
+    private var showBackedUp = false
+    private var accent = FjordAccent.fjordBlue.rgb
     private var captions: [String: String] = [:]
     private var shownVersion = -1
     /// Whether the data source has its section yet.
@@ -67,7 +73,7 @@ final class GridController: UIViewController, UICollectionViewDelegate, UICollec
         super.viewDidLoad()
         collectionView = UICollectionView(frame: view.bounds, collectionViewLayout: Self.layout())
         collectionView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        collectionView.backgroundColor = .systemBackground
+        collectionView.backgroundColor = .fjord(.window)
         collectionView.delegate = self
         collectionView.prefetchDataSource = self
         collectionView.accessibilityIdentifier = "library-grid"
@@ -112,7 +118,8 @@ final class GridController: UIViewController, UICollectionViewDelegate, UICollec
         assets list: [LocalAsset], content prepared: GridContent? = nil, version: Int,
         uploads newUploads: [String: Double], selection newSelection: Set<String>?,
         burstCounts newBurstCounts: [String: Int] = [:], showFavorites newShowFavorites: Bool = true,
-        captions newCaptions: [String: String] = [:]
+        showBackedUp newShowBackedUp: Bool = false, captions newCaptions: [String: String] = [:],
+        accent newAccent: FjordRGB = FjordAccent.fjordBlue.rgb
     ) {
         guard dataSource != nil else { return }
         var reorder = false
@@ -132,6 +139,8 @@ final class GridController: UIViewController, UICollectionViewDelegate, UICollec
         selection = newSelection
         burstCounts = newBurstCounts
         showFavorites = newShowFavorites
+        showBackedUp = newShowBackedUp
+        accent = newAccent
         captions = newCaptions
         // The cells on screen first, while the data source still says which photo each shows.
         for path in collectionView.indexPathsForVisibleItems {
@@ -149,7 +158,8 @@ final class GridController: UIViewController, UICollectionViewDelegate, UICollec
     private func state(of asset: LocalAsset) -> GridCell.State {
         GridCell.State(
             asset: asset, upload: uploads[asset.id], selected: selection.map { $0.contains(asset.id) },
-            burstCount: burstCounts[asset.id] ?? 1, showFavorite: showFavorites, caption: captions[asset.id])
+            burstCount: burstCounts[asset.id] ?? 1, showFavorite: showFavorites, showBackedUp: showBackedUp,
+            caption: captions[asset.id], accent: accent)
     }
 
     /// Configures a cell again if what it shows has changed since.
@@ -218,12 +228,37 @@ final class GridCell: UICollectionViewCell {
         var selected: Bool?
         var burstCount: Int
         var showFavorite: Bool
+        var showBackedUp: Bool
         var caption: String?
+        var accent: FjordRGB
     }
 
+    /// The icons, drawn once for all cells.
+    private enum Icon {
+        static let heart = UIImage.fjord("heart.fill", size: 16)
+        static let waiting = UIImage.fjord("arrow.up", size: 14)
+        static let check = UIImage.fjord("check", size: 14)
+        static let live = corner("livephoto")
+        static let slow = corner("slowmo")
+        static let timeLapse = corner("timelapse")
+        static let burst = corner("square.stack.fill")
+
+        /// White, to stand in a line of text.
+        private static func corner(_ name: String) -> UIImage? {
+            UIImage.fjord(name, size: 14)?.withTintColor(.white, renderingMode: .alwaysOriginal)
+        }
+    }
+    /// Dark enough for white on any picture.
+    private static let shade = UIColor.fjord(.scrim).withAlphaComponent(0.6)
+    private static let font = UIFont.fjordFixed(13, emphasized: true)
+
     private let imageView = UIImageView()
+    /// Top right: on its way to the server, not there yet, or (if wanted) safely there.
     private let badge = UIImageView()
     private let progress = ProgressRing()
+    /// Bottom right.
+    private let heart = UIImageView()
+    /// Bottom left: the length of a video or the Live Photo mark.
     private let duration = UILabel()
     private let burstBadge = UILabel()
     private let check = UIImageView()
@@ -239,28 +274,45 @@ final class GridCell: UICollectionViewCell {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        contentView.backgroundColor = .secondarySystemFill
+        contentView.backgroundColor = .fjord(.field)
         imageView.contentMode = .scaleAspectFill
         imageView.clipsToBounds = true
-        duration.font = .monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
+        for round in [badge, progress, check] as [UIView] {
+            round.backgroundColor = Self.shade
+            round.layer.cornerRadius = 11
+            round.contentMode = .center
+            round.tintColor = .white
+        }
+        check.layer.borderColor = UIColor.white.cgColor
+        check.layer.borderWidth = 1.5
+        heart.image = Icon.heart
+        heart.tintColor = .white
+        for bright in [heart, duration] as [UIView] {
+            bright.layer.shadowColor = UIColor.black.cgColor
+            bright.layer.shadowOpacity = 0.7
+            bright.layer.shadowRadius = 1.5
+            bright.layer.shadowOffset = .zero
+            // Drawn once, not again for every frame while scrolling.
+            bright.layer.shouldRasterize = true
+            bright.layer.rasterizationScale = traitCollection.displayScale
+        }
+        duration.font = Self.font
         duration.textColor = .white
-        duration.shadowColor = .black.withAlphaComponent(0.6)
-        duration.shadowOffset = CGSize(width: 0, height: 1)
-        burstBadge.font = .monospacedDigitSystemFont(ofSize: 10, weight: .bold)
+        burstBadge.font = Self.font
         burstBadge.textColor = .white
-        burstBadge.backgroundColor = UIColor.black.withAlphaComponent(0.55)
-        burstBadge.layer.cornerRadius = 7
+        burstBadge.backgroundColor = Self.shade
+        burstBadge.layer.cornerRadius = 4
         burstBadge.layer.masksToBounds = true
         burstBadge.isHidden = true
-        captionBack.backgroundColor = UIColor.black.withAlphaComponent(0.55)
+        captionBack.backgroundColor = Self.shade
         captionBack.isHidden = true
-        caption.font = .systemFont(ofSize: 10, weight: .semibold)
+        caption.font = .fjordFixed(13)
         caption.textColor = .white
         caption.numberOfLines = 2
         caption.lineBreakMode = .byTruncatingTail
         caption.translatesAutoresizingMaskIntoConstraints = false
         captionBack.addSubview(caption)
-        for view in [imageView, badge, progress, duration, burstBadge, captionBack, check] as [UIView] {
+        for view in [imageView, badge, progress, heart, duration, burstBadge, captionBack, check] as [UIView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             contentView.addSubview(view)
         }
@@ -269,14 +321,18 @@ final class GridCell: UICollectionViewCell {
             imageView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
             imageView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
             imageView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
-            badge.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -4),
-            badge.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -4),
-            badge.widthAnchor.constraint(equalToConstant: 16),
-            badge.heightAnchor.constraint(equalToConstant: 16),
-            progress.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -4),
-            progress.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -4),
-            progress.widthAnchor.constraint(equalToConstant: 16),
-            progress.heightAnchor.constraint(equalToConstant: 16),
+            badge.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -5),
+            badge.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 5),
+            badge.widthAnchor.constraint(equalToConstant: 22),
+            badge.heightAnchor.constraint(equalToConstant: 22),
+            progress.trailingAnchor.constraint(equalTo: badge.trailingAnchor),
+            progress.topAnchor.constraint(equalTo: badge.topAnchor),
+            progress.widthAnchor.constraint(equalToConstant: 22),
+            progress.heightAnchor.constraint(equalToConstant: 22),
+            heart.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -5),
+            heart.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -5),
+            heart.widthAnchor.constraint(equalToConstant: 16),
+            heart.heightAnchor.constraint(equalToConstant: 16),
             duration.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 5),
             duration.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -3),
             burstBadge.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 4),
@@ -315,68 +371,51 @@ final class GridCell: UICollectionViewCell {
         caption.text = text
         captionBack.isHidden = text == nil
         check.isHidden = selected == nil
-        check.image = UIImage(systemName: selected == true ? "checkmark.circle.fill" : "circle")?
-            .withConfiguration(
-                UIImage.SymbolConfiguration(paletteColors: selected == true ? [.white, .systemBlue] : [.white]))
-        imageView.alpha = selected == true ? 0.75 : 1
+        check.image = selected == true ? Icon.check : nil
+        check.tintColor = FjordPalette.onAccent(for: state.accent).uiColor
+        check.backgroundColor = selected == true ? state.accent.uiColor : Self.shade
+        imageView.alpha = selected == true ? 0.6 : 1
         accessibilityTraits = selected == true ? [.button, .selected] : [.button]
         accessibilityIdentifier = "photo-\(asset.id)"
-        let state: String
+        // The corner at the top right is for the check while choosing.
+        let cornerFree = selected == nil && text == nil
+        let backedUp: String
         if asset.backedUp {
-            badge.image = UIImage(systemName: "checkmark.circle.fill")?
-                .withConfiguration(UIImage.SymbolConfiguration(paletteColors: [.white, .systemGreen]))
-            badge.isHidden = false
+            badge.image = Icon.check
+            badge.isHidden = !(state.showBackedUp && cornerFree)
             progress.isHidden = true
-            state = "backed up"
+            backedUp = "backed up"
         } else if let upload {
             badge.isHidden = true
-            progress.isHidden = false
+            progress.isHidden = !cornerFree
             progress.value = upload
-            state = "uploading"
+            backedUp = "uploading"
         } else {
-            badge.image = UIImage(systemName: "icloud.slash")?
-                .withConfiguration(UIImage.SymbolConfiguration(paletteColors: [.white]))
-            badge.isHidden = false
+            badge.image = Icon.waiting
+            badge.isHidden = !cornerFree
             progress.isHidden = true
-            state = "not backed up yet"
-        }
-        // Bottom left: a heart for favourites, then the length or the Live Photo mark.
-        let corner = NSMutableAttributedString()
-        func symbol(_ name: String) -> NSAttributedString? {
-            UIImage(systemName: name).map {
-                NSAttributedString(
-                    attachment: NSTextAttachment(image: $0.withTintColor(.white, renderingMode: .alwaysOriginal)))
-            }
+            backedUp = "not backed up yet"
         }
         let isFavorite = showFavorite && asset.favoriteAt != nil
-        if isFavorite, let heart = symbol("heart.fill") { corner.append(heart) }
+        heart.isHidden = !isFavorite
+        let corner = NSMutableAttributedString()
         if asset.isVideo, let ms = asset.durationMs {
-            if corner.length > 0 { corner.append(NSAttributedString(string: " ")) }
-            if let name = asset.isSlowMotion ? "slowmo" : asset.isTimeLapse ? "timelapse" : nil,
-                let mark = symbol(name)
-            {
-                corner.append(mark)
+            if let mark = asset.isSlowMotion ? Icon.slow : asset.isTimeLapse ? Icon.timeLapse : nil {
+                corner.append(Self.inline(mark))
                 corner.append(NSAttributedString(string: " "))
             }
             corner.append(
                 NSAttributedString(string: Duration.milliseconds(ms).formatted(.time(pattern: .minuteSecond))))
-        } else if asset.isLivePhoto, let live = symbol("livephoto") {
-            if corner.length > 0 { corner.append(NSAttributedString(string: " ")) }
-            corner.append(live)
+        } else if asset.isLivePhoto, let live = Icon.live {
+            corner.append(Self.inline(live))
         }
         duration.attributedText = corner
         duration.isHidden = corner.length == 0
-        if burstCount > 1,
-            let symbol = UIImage(
-                systemName: "square.stack.fill",
-                withConfiguration: UIImage.SymbolConfiguration(pointSize: 9, weight: .bold))
-        {
-            let text = NSMutableAttributedString(string: " ")
-            text.append(
-                NSAttributedString(
-                    attachment: NSTextAttachment(image: symbol.withTintColor(.white, renderingMode: .alwaysOriginal))))
-            text.append(NSAttributedString(string: " \(burstCount) "))
-            burstBadge.attributedText = text
+        if burstCount > 1, let mark = Icon.burst {
+            let label = NSMutableAttributedString(string: " ")
+            label.append(Self.inline(mark))
+            label.append(NSAttributedString(string: " \(burstCount) "))
+            burstBadge.attributedText = label
             burstBadge.isHidden = false
         } else {
             burstBadge.isHidden = true
@@ -386,8 +425,15 @@ final class GridCell: UICollectionViewCell {
             ? "Burst of \(burstCount) photos"
             : asset.isSlowMotion
                 ? "Slow-motion video" : asset.isTimeLapse ? "Time-lapse" : asset.isVideo ? "Video" : "Photo"
-        let label = isFavorite ? "\(kind), favorite, \(state)" : "\(kind), \(state)"
+        let label = isFavorite ? "\(kind), favorite, \(backedUp)" : "\(kind), \(backedUp)"
         accessibilityLabel = text.map { "\(label), text: \($0)" } ?? label
+    }
+
+    /// An icon standing on the line of the text beside it.
+    private static func inline(_ icon: UIImage) -> NSAttributedString {
+        let attachment = NSTextAttachment(image: icon)
+        attachment.bounds = CGRect(x: 0, y: -2.5, width: icon.size.width, height: icon.size.height)
+        return NSAttributedString(attachment: attachment)
     }
 
     func setImage(_ image: UIImage?, for id: String) {
@@ -409,7 +455,7 @@ final class ProgressRing: UIView {
         super.init(frame: frame)
         for layer in [track, bar] {
             layer.fillColor = UIColor.clear.cgColor
-            layer.lineWidth = 2.5
+            layer.lineWidth = 2
             self.layer.addSublayer(layer)
         }
         track.strokeColor = UIColor.white.withAlphaComponent(0.4).cgColor
@@ -423,7 +469,7 @@ final class ProgressRing: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         let path = UIBezierPath(
-            arcCenter: CGPoint(x: bounds.midX, y: bounds.midY), radius: bounds.width / 2 - 1.5,
+            arcCenter: CGPoint(x: bounds.midX, y: bounds.midY), radius: bounds.width / 2 - 4,
             startAngle: -.pi / 2, endAngle: 1.5 * .pi, clockwise: true)
         track.path = path.cgPath
         bar.path = path.cgPath

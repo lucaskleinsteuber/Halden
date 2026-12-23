@@ -1,4 +1,5 @@
 import HaldenKit
+import HaldenUI
 import SwiftUI
 
 /// The search tab: plain English words ("dog on the beach"), text in photos ("invoice") and marks
@@ -50,33 +51,18 @@ struct SearchView: View {
     var body: some View {
         NavigationStack(path: $path) {
             content
-                .navigationTitle("Search")
+                .fjordPage()
+                .mainTitle("Search")
                 .navigationDestination(for: Route.self) { route in
                     switch route {
                     case .photo(let id): PhotoView(start: id, assets: results)
                     }
                 }
-                // Always shown: it is what this tab is for.
-                .searchable(
-                    text: $text, tokens: $tokens, placement: .navigationBarDrawer(displayMode: .always),
-                    prompt: Text("Photos, people, places, text")
-                ) { token in
-                    Label(token.title, systemImage: token.symbol)
-                }
-                .searchSuggestions {
-                    ForEach(suggestions) { suggestion in
-                        Button {
-                            tokens.append(suggestion.token)
-                            text = suggestion.remainingText
-                        } label: {
-                            Label(suggestion.token.title, systemImage: suggestion.token.symbol)
-                        }
-                        .accessibilityIdentifier("suggest-\(suggestion.id)")
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    SearchField(text: $text, tokens: $tokens, suggestions: suggestions) {
+                        remember()
+                        submits += 1
                     }
-                }
-                .onSubmit(of: .search) {
-                    remember()
-                    submits += 1
                 }
         }
         .task(id: Request(query: query, submits: submits)) { await run(query) }
@@ -89,17 +75,17 @@ struct SearchView: View {
         } else {
             switch phase {
             case .offline:
-                ContentUnavailableView(
-                    "Search needs your server", systemImage: "wifi.slash",
-                    description: Text(
+                FjordEmpty(
+                    "Search needs your server", icon: "wifi.slash",
+                    explanation:
                         "Words and people are searched on your server. Dates, places, kinds and Favourites work without it."
-                    )
+
                 )
                 .accessibilityIdentifier("search-offline")
             case .failed(let message):
-                ContentUnavailableView(
-                    "Search didn't work", systemImage: "exclamationmark.magnifyingglass",
-                    description: Text(message))
+                FjordEmpty(
+                    "Search didn't work", icon: "exclamationmark.magnifyingglass",
+                    explanation: message)
             case .idle, .searching, .done:
                 found
             }
@@ -111,8 +97,12 @@ struct SearchView: View {
         if results.isEmpty, phase == .searching || phase == .idle {
             ProgressView().controlSize(.large)
         } else if results.isEmpty {
-            ContentUnavailableView.search(text: text.isEmpty ? tokens.map(\.title).joined(separator: " ") : text)
-                .accessibilityIdentifier("search-nothing")
+            FjordEmpty(
+                "Nothing found", icon: "search",
+                explanation:
+                    "No photo or video for “\(RecentSearch(text: text, tokens: tokens).title)”. Try other words."
+            )
+            .accessibilityIdentifier("search-nothing")
         } else {
             LibraryGrid(
                 assets: results, version: version, uploads: app.uploads, pipeline: app.pipeline,
@@ -137,12 +127,12 @@ struct SearchView: View {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(lines, id: \.self) { Text($0) }
             }
-            .font(.footnote)
-            .foregroundStyle(.secondary)
+            .font(.fjord(.small))
+            .foregroundStyle(.fjord(.textMuted))
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal)
             .padding(.vertical, 6)
-            .background(.bar)
+            .background(.fjord(.window))
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("search-notes")
         }
@@ -150,22 +140,22 @@ struct SearchView: View {
 
     /// Before typing: recent searches, people, places, kinds of photos.
     private var start: some View {
-        List {
+        FjordForm {
             if let line = status?.progressLine {
                 Section {
-                    Label(line, systemImage: "hourglass")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    Label(line, fjordIcon: "hourglass")
+                        .font(.fjord(.small))
+                        .foregroundStyle(.fjord(.textMuted))
                         .accessibilityIdentifier("search-progress")
                 }
             } else if status?.enabled == false {
                 Section {
                     Label(
                         "Your server searches text and titles only. A search model finds photos by what they show (Settings › Faces and Search).",
-                        systemImage: "text.magnifyingglass"
+                        fjordIcon: "text.magnifyingglass"
                     )
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .font(.fjord(.small))
+                    .foregroundStyle(.fjord(.textMuted))
                 }
             }
             if !recent.isEmpty {
@@ -175,7 +165,7 @@ struct SearchView: View {
                             tokens = search.tokens
                             text = search.text
                         } label: {
-                            Label(search.title, systemImage: "clock.arrow.circlepath")
+                            FjordRow(search.title, icon: "clock.arrow.circlepath")
                         }
                         .accessibilityIdentifier("recent-search")
                     }
@@ -185,20 +175,20 @@ struct SearchView: View {
                     }
                 } header: {
                     HStack {
-                        Text("Recent")
+                        FjordHeading("Recent")
                         Spacer()
                         Button("Clear") {
                             app.forgetSearch(nil)
                             recent = []
                         }
-                        .font(.footnote)
+                        .font(.fjord(.caption))
                         .accessibilityIdentifier("clear-recent-searches")
                     }
                 }
             }
             let named = app.people.filter { !$0.hidden && $0.name != nil }
             if !named.isEmpty {
-                Section("People") {
+                Section {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 14) {
                             ForEach(named.prefix(12)) { person in
@@ -207,36 +197,34 @@ struct SearchView: View {
                                 } label: {
                                     PersonBadge(person: person, size: 60)
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.fjordPlain)
                                 .accessibilityIdentifier("search-person-\(person.title)")
                             }
                         }
                         .padding(.vertical, 4)
                     }
+                } header: {
+                    FjordHeading("People")
                 }
             }
-            if !places.isEmpty {
-                Section("Places") {
-                    ForEach(places.prefix(8), id: \.name) { place in
-                        add(.place(place))
-                    }
+            Section {
+                FjordFlow {
+                    ForEach(places.prefix(8), id: \.name) { place in add(.place(place)) }
+                    add(.favorites)
+                    ForEach(kinds, id: \.self) { kind in add(.kind(kind)) }
                 }
-            }
-            Section("Media Types") {
-                add(.favorites)
-                ForEach(kinds, id: \.self) { kind in add(.kind(kind)) }
+                .padding(.vertical, 4)
+                .listRowSeparator(.hidden)
+            } header: {
+                FjordHeading(places.isEmpty ? "Kinds" : "Places and kinds")
             }
         }
         .accessibilityIdentifier("search-start")
     }
 
     private func add(_ token: SearchToken) -> some View {
-        Button {
-            tokens.append(token)
-        } label: {
-            Label(token.title, systemImage: token.symbol)
-        }
-        .accessibilityIdentifier("search-\(token.id)")
+        SearchChip(token: token) { tokens.append(token) }
+            .accessibilityIdentifier("search-\(token.id)")
     }
 
     private func remember() {

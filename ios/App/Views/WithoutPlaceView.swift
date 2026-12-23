@@ -1,4 +1,5 @@
 import HaldenKit
+import HaldenUI
 import MapKit
 import SwiftUI
 
@@ -30,31 +31,31 @@ struct WithoutPlaceView: View {
         }
         .overlay {
             if assets.isEmpty {
-                ContentUnavailableView(
-                    "Every photo has a place", systemImage: "mappin.and.ellipse",
-                    description: Text("Photos without a place show up here."))
+                FjordEmpty(
+                    "Every photo has a place", icon: "mappin.and.ellipse",
+                    explanation: "Photos without a place show up here.")
             }
         }
+        .fjordPage()
         .navigationTitle("Without place")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.hidden, for: .tabBar)
+        .tabBarHidden()
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button(selected.count == assets.count && !assets.isEmpty ? "Select none" : "Select all") {
                     selected = selected.count == assets.count ? [] : Set(assets.map(\.id))
                 }
             }
-            ToolbarItem(placement: .bottomBar) {
-                Button("Use suggestions (\(suggestedCount))") { useSuggestions() }
-                    .disabled(suggestedCount == 0)
-                    .accessibilityIdentifier("use-suggestions")
-            }
-            ToolbarSpacer(.flexible, placement: .bottomBar)
-            ToolbarItem(placement: .bottomBar) {
-                Button("Choose place…") { choosing = true }
-                    .disabled(selected.isEmpty)
-                    .accessibilityIdentifier("choose-place")
-            }
+            .sharedBackgroundVisibility(.hidden)
+        }
+        .actionBar {
+            Button("Use suggestions (\(suggestedCount))") { useSuggestions() }
+                .disabled(suggestedCount == 0)
+                .accessibilityIdentifier("use-suggestions")
+
+            Button("Choose place…") { choosing = true }
+                .disabled(selected.isEmpty)
+                .accessibilityIdentifier("choose-place")
         }
         .task(id: app.libraryVersion) {
             let library = app.library
@@ -74,10 +75,12 @@ struct WithoutPlaceView: View {
             NavigationStack {
                 PlacePicker(place: $chosen)
                     .ignoresSafeArea(edges: .bottom)
+                    .fjordPage()
                     .navigationTitle("Where were they taken?")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) { Button("Cancel") { choosing = false } }
+                            .sharedBackgroundVisibility(.hidden)
                         ToolbarItem(placement: .confirmationAction) {
                             Button("Set") {
                                 if let chosen {
@@ -90,6 +93,7 @@ struct WithoutPlaceView: View {
                             }
                             .disabled(chosen == nil)
                         }
+                        .sharedBackgroundVisibility(.hidden)
                     }
             }
         }
@@ -126,20 +130,20 @@ private struct PlaceCell: View {
     @State private var image: UIImage?
 
     var body: some View {
-        Color.secondary.opacity(0.15)
+        Rectangle().fill(.fjord(.field))
             .aspectRatio(1, contentMode: .fit)
             .overlay {
                 if let image { Image(uiImage: image).resizable().scaledToFill() }
             }
             .clipped()
             .overlay(alignment: .bottomTrailing) {
-                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(.white, selected ? .blue : .black.opacity(0.3))
+                FjordCheck(selected)
                     .padding(4)
             }
             .overlay(alignment: .bottomLeading) {
                 if suggested {
-                    Image(systemName: "mappin.circle.fill").foregroundStyle(.white, .orange).padding(4)
+                    FjordIcon("mappin.circle.fill", size: 16).foregroundStyle(.white)
+                        .padding(3).background(.fjord(.scrim).opacity(0.6), in: .circle).padding(4)
                 }
             }
             .accessibilityElement()

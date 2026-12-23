@@ -43,23 +43,17 @@ struct TrashView: View {
         .navigationTitle("Trash")
         .navigationBarTitleDisplayMode(.inline)
         .tabBarHidden()
-        .toolbar {
-            ToolbarItem(placement: .bottomBar) {
-                Button("Restore") {
-                    app.restore(chosen)
-                    selected = []
-                }
+        .actionBar {
+            Button("Restore") {
+                app.restore(chosen)
+                selected = []
+            }
+            .disabled(items.isEmpty)
+            .accessibilityIdentifier("restore")
+
+            Button(selected.isEmpty ? "Delete all" : "Delete", role: .destructive) { confirm = chosen }
                 .disabled(items.isEmpty)
-                .accessibilityIdentifier("restore")
-            }
-            .sharedBackgroundVisibility(.hidden)
-            ToolbarSpacer(.flexible, placement: .bottomBar)
-            ToolbarItem(placement: .bottomBar) {
-                Button(selected.isEmpty ? "Delete all" : "Delete", role: .destructive) { confirm = chosen }
-                    .disabled(items.isEmpty)
-                    .accessibilityIdentifier("delete-for-good")
-            }
-            .sharedBackgroundVisibility(.hidden)
+                .accessibilityIdentifier("delete-for-good")
         }
         .confirmationDialog(
             "Delete \(confirm?.count ?? 0) for good?",

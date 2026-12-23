@@ -136,13 +136,14 @@ struct LivePhotoEffectSheet: View {
                         Image(uiImage: image)
                             .resizable()
                             .scaledToFill()
-                            .frame(maxWidth: .infinity, minHeight: 44, maxHeight: 44)
+                            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 44, maxHeight: 44)
                             .clipped()
                     }
                 }
                 .fjordClip(.artwork)
             }
             FjordSlider(
+                "Key photo frame",
                 value: Binding(
                     get: { keyFrameMs },
                     set: { newValue in

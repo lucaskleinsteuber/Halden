@@ -1,4 +1,5 @@
 import HaldenKit
+import HaldenUI
 import SwiftUI
 
 /// The favourites, newest first. Choosing some takes the heart off.
@@ -23,29 +24,31 @@ struct FavoritesView: View {
         .ignoresSafeArea(edges: .bottom)
         .overlay {
             if app.favorites.isEmpty {
-                ContentUnavailableView(
-                    "No favourites yet", systemImage: "heart",
-                    description: Text("Tap the heart on a photo to find it here."))
+                FjordEmpty(
+                    "No favourites yet", icon: "heart",
+                    explanation: "Tap the heart on a photo to find it here.")
             }
         }
+        .fjordPage()
         .navigationTitle("Favourites")
-        .toolbar(selection == nil ? .automatic : .hidden, for: .tabBar)
+        .tabBarHidden(selection != nil)
         .toolbar {
             if !app.favorites.isEmpty || selection != nil {
                 ToolbarItem(placement: .primaryAction) {
                     Button(selection == nil ? "Select" : "Done") { selection = selection == nil ? [] : nil }
                         .accessibilityIdentifier("select-favorites")
                 }
+                .sharedBackgroundVisibility(.hidden)
             }
+        }
+        .actionBar(selection != nil) {
             if let selection {
-                ToolbarItem(placement: .bottomBar) {
-                    Button("Remove from Favourites") {
-                        app.toggleFavorite(Array(selection))
-                        self.selection = nil
-                    }
-                    .disabled(selection.isEmpty)
-                    .accessibilityIdentifier("unfavorite-chosen")
+                Button("Remove from Favourites") {
+                    app.toggleFavorite(Array(selection))
+                    self.selection = nil
                 }
+                .disabled(selection.isEmpty)
+                .accessibilityIdentifier("unfavorite-chosen")
             }
         }
     }

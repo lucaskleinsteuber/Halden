@@ -67,7 +67,7 @@ final class PerformanceTests: XCTestCase {
         let tabs = Tabs(app)
         XCTAssertTrue(tabs.waitForExistence(timeout: 60))
         tabs.buttons["Photos"].tap()
-        app.segmentedControls["photos-section"].buttons["Map"].tap()
+        app.descendants(matching: .any)["photos-section"].buttons["Map"].tap()
         let map = app.descendants(matching: .any)["photo-map"]
         XCTAssertTrue(
             app.descendants(matching: .any).matching(identifier: "map-group").firstMatch.waitForExistence(timeout: 20))

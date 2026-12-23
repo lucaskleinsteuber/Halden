@@ -1,4 +1,5 @@
 import HaldenKit
+import HaldenUI
 import SwiftUI
 
 /// "People" in the album list: the faces the server found, grouped by who they are.
@@ -10,10 +11,10 @@ struct PeopleSection: View {
         if !app.people.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text("People").font(.title3.bold())
+                    FjordHeading("People")
                     Spacer()
                     Button("See all") { go(.people) }
-                        .font(.subheadline)
+                        .font(.fjord(.caption))
                         .accessibilityIdentifier("all-people")
                 }
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -24,13 +25,14 @@ struct PeopleSection: View {
                             } label: {
                                 PersonBadge(person: person, size: 76)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.fjordPlain)
                             .accessibilityIdentifier("person-\(person.title)")
                         }
                     }
                 }
             }
-            .padding()
+            .padding(.horizontal, 20)
+            .padding(.top, 24)
         }
     }
 }
@@ -45,19 +47,19 @@ struct PersonBadge: View {
     var body: some View {
         VStack(spacing: 4) {
             Circle()
-                .fill(Color.secondary.opacity(0.15))
+                .fill(.fjord(.field))
                 .frame(width: size, height: size)
                 .overlay {
                     if let face {
                         Image(decorative: face, scale: 1).resizable().scaledToFill()
                             .frame(width: size, height: size).clipShape(.circle)
                     } else {
-                        Image(systemName: "person.fill").foregroundStyle(.secondary)
+                        FjordIcon("person.fill").foregroundStyle(.fjord(.textMuted))
                     }
                 }
             Text(person.title)
-                .font(.caption)
-                .foregroundStyle(person.name == nil ? .secondary : .primary)
+                .font(.fjord(.small))
+                .foregroundStyle(person.name == nil ? .fjord(.textMuted) : .fjord(.text))
                 .lineLimit(1)
                 .frame(width: size + 10)
         }
@@ -81,21 +83,22 @@ struct PeopleView: View {
                     } label: {
                         VStack(spacing: 2) {
                             PersonBadge(person: person, size: 88)
-                            Text("\(person.photoCount)").font(.caption2).foregroundStyle(.secondary)
+                            Text("\(person.photoCount)").font(.fjord(.small)).foregroundStyle(.fjord(.textMuted))
                         }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.fjordPlain)
                 }
             }
             .padding()
         }
         .overlay {
             if app.people.isEmpty {
-                ContentUnavailableView(
-                    "No people yet", systemImage: "person.2",
-                    description: Text("The server finds faces in your photos and groups them by person."))
+                FjordEmpty(
+                    "No people yet", icon: "person.2",
+                    explanation: "The server finds faces in your photos and groups them by person.")
             }
         }
+        .fjordPage()
         .navigationTitle("People")
         .refreshable { await app.loadPeople() }
         .task { await app.loadPeople() }
@@ -129,13 +132,15 @@ struct PersonView: View {
             }
         }
         .ignoresSafeArea(edges: .bottom)
+        .fjordPage()
         .navigationTitle(person?.title ?? "Person")
-        .toolbar(selection == nil ? .automatic : .hidden, for: .tabBar)
+        .tabBarHidden(selection != nil)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button(selection == nil ? "Select" : "Done") { selection = selection == nil ? [] : nil }
                     .accessibilityIdentifier("select-in-person")
             }
+            .sharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     Button(person?.name == nil ? "Add name" : "Rename", systemImage: "pencil") {
@@ -149,21 +154,22 @@ struct PersonView: View {
                         dismiss()
                     }
                 } label: {
-                    Image(systemName: "ellipsis.circle")
+                    FjordIcon("ellipsis.circle")
                 }
                 .accessibilityIdentifier("person-menu")
             }
+            .sharedBackgroundVisibility(.hidden)
+        }
+        .actionBar(selection != nil) {
             if let selection {
-                ToolbarItem(placement: .bottomBar) {
-                    Button("Not \(person?.name ?? "this person")") {
-                        app.notThisPerson(id, Array(selection))
-                        photos.removeAll { selection.contains($0.id) }
-                        loaded += 1
-                        self.selection = nil
-                    }
-                    .disabled(selection.isEmpty)
-                    .accessibilityIdentifier("not-this-person")
+                Button("Not \(person?.name ?? "this person")") {
+                    app.notThisPerson(id, Array(selection))
+                    photos.removeAll { selection.contains($0.id) }
+                    loaded += 1
+                    self.selection = nil
                 }
+                .disabled(selection.isEmpty)
+                .accessibilityIdentifier("not-this-person")
             }
         }
         .alert("Name", isPresented: $naming) {
@@ -173,20 +179,26 @@ struct PersonView: View {
         }
         .sheet(isPresented: $merging) {
             NavigationStack {
-                List(app.people.filter { $0.id != id }) { other in
-                    Button {
-                        app.mergePeople(into: id, from: [other.id])
-                        merging = false
-                    } label: {
-                        HStack {
-                            PersonBadge(person: other, size: 40)
-                            Text("\(other.photoCount) photos").foregroundStyle(.secondary)
+                FjordForm {
+                    ForEach(app.people.filter { $0.id != id }) { other in
+                        Button {
+                            app.mergePeople(into: id, from: [other.id])
+                            merging = false
+                        } label: {
+                            HStack {
+                                PersonBadge(person: other, size: 40)
+                                Text("\(other.photoCount) photos").foregroundStyle(.fjord(.textMuted))
+                            }
                         }
                     }
                 }
+                .fjordPage()
                 .navigationTitle("Same person as…")
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { merging = false } } }
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { merging = false } }
+                        .sharedBackgroundVisibility(.hidden)
+                }
             }
         }
         .task(id: person?.photoCount) {

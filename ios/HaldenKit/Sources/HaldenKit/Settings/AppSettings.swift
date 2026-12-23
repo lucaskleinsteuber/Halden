@@ -185,6 +185,9 @@ public struct AppSettings: Codable, Sendable, Equatable {
     public var syncFavoritesWithPhotos = true
     /// A small heart on favourites in the grid.
     public var showFavoritesInGrid = true
+    /// A check mark in the grid on photos that are safely on the server. What isn't there yet is
+    /// always marked.
+    public var showBackedUpInGrid = false
     /// The names under the buttons at the top of the camera.
     public var cameraButtonNames = false
 
@@ -211,7 +214,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         case locationAccuracyLimit, inaccurateLocation
         case locateScreenshots, screenshotPlaceMaxMinutes, locateScreenRecordings
         case importFromPhotos, saveToPhotos, syncDeletionsWithPhotos, syncFavoritesWithPhotos
-        case showFavoritesInGrid, cameraButtonNames
+        case showFavoritesInGrid, showBackedUpInGrid, cameraButtonNames
     }
 
     public init(from decoder: Decoder) throws {
@@ -301,6 +304,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         read(.syncDeletionsWithPhotos, into: &settings.syncDeletionsWithPhotos)
         read(.syncFavoritesWithPhotos, into: &settings.syncFavoritesWithPhotos)
         read(.showFavoritesInGrid, into: &settings.showFavoritesInGrid)
+        read(.showBackedUpInGrid, into: &settings.showBackedUpInGrid)
         read(.cameraButtonNames, into: &settings.cameraButtonNames)
         self = settings
     }

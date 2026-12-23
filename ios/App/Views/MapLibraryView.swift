@@ -1,4 +1,5 @@
 import HaldenKit
+import HaldenUI
 import MapKit
 import SwiftUI
 
@@ -18,12 +19,11 @@ struct MapLibraryView: View {
             .overlay(alignment: .bottom) {
                 let missing = app.library.count - points.count
                 if missing > 0 {
-                    Button("\(missing) without a place", systemImage: "mappin.slash", action: withoutPlace)
-                        .font(.footnote)
-                        .buttonStyle(.bordered)
-                        .controlSize(.large)
-                        .background(.regularMaterial, in: .capsule)
-                        .padding(.bottom, 150)
+                    Button("\(missing) without a place", fjordIcon: "mappin.slash", action: { withoutPlace() })
+                        .buttonStyle(.fjord(.secondary))
+                        .fjordFill(.window, .control)
+                        // Clear of Apple's logo and "Legal", which must stay visible.
+                        .padding(.bottom, 40)
                         .accessibilityIdentifier("map-without-place")
                 }
             }
@@ -36,21 +36,18 @@ struct MapLibraryView: View {
 
 /// The map itself (MapKit), with a group's picture and count as its pin.
 struct PhotoMap: UIViewRepresentable {
-    /// The room the library's floating switcher takes above the tab bar.
-    static let switcherHeight: CGFloat = 52
     let points: [MapClusters.Point]
     let pipeline: ImagePipeline
     let assets: (String) -> LocalAsset?
     let open: ([String]) -> Void
+    @Environment(\.fjordAppearance) private var look
+    fileprivate var accent: FjordRGB { look.accent }
 
     func makeUIView(context: Context) -> MKMapView {
         let map = MKMapView()
         map.delegate = context.coordinator
         map.pointOfInterestFilter = .excludingAll
         map.showsCompass = true
-        // Apple's logo and "Legal" must stay visible: above the Library/Albums/Map switcher that
-        // floats over the map's lower edge.
-        map.layoutMargins.bottom = Self.switcherHeight
         map.register(GroupPin.self, forAnnotationViewWithReuseIdentifier: GroupPin.reuse)
         return map
     }
@@ -112,7 +109,7 @@ struct PhotoMap: UIViewRepresentable {
             let pin =
                 mapView.dequeueReusableAnnotationView(withIdentifier: GroupPin.reuse, for: annotation) as? GroupPin
                 ?? GroupPin(annotation: annotation, reuseIdentifier: GroupPin.reuse)
-            pin.show(group.cluster)
+            pin.show(group.cluster, accent: parent.accent)
             if let asset = parent.assets(group.cluster.newest) {
                 let id = group.cluster.id
                 if let cached = parent.pipeline.cached(asset, pixels: 160) {
@@ -166,19 +163,17 @@ struct PhotoMap: UIViewRepresentable {
             imageView.layer.cornerRadius = 10
             imageView.layer.borderColor = UIColor.white.cgColor
             imageView.layer.borderWidth = 2
-            imageView.backgroundColor = .secondarySystemBackground
+            imageView.backgroundColor = .fjord(.field)
             addSubview(imageView)
             dashes.path = UIBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), cornerRadius: 10).cgPath
             dashes.fillColor = nil
-            dashes.strokeColor = UIColor.systemOrange.cgColor
+            dashes.strokeColor = UIColor.fjord(.warningText).cgColor
             dashes.lineWidth = 2
             dashes.lineDashPattern = [5, 3]
             layer.addSublayer(dashes)
-            count.font = .systemFont(ofSize: 11, weight: .bold)
-            count.textColor = .white
-            count.backgroundColor = .systemBlue
+            count.font = .fjordFixed(13, emphasized: true)
             count.textAlignment = .center
-            count.layer.cornerRadius = 9
+            count.layer.cornerRadius = 10
             count.clipsToBounds = true
             addSubview(count)
             layer.shadowColor = UIColor.black.cgColor
@@ -189,12 +184,14 @@ struct PhotoMap: UIViewRepresentable {
 
         required init?(coder: NSCoder) { fatalError("not used") }
 
-        func show(_ cluster: MapClusters.Cluster) {
+        func show(_ cluster: MapClusters.Cluster, accent: FjordRGB) {
+            count.backgroundColor = accent.uiColor
+            count.textColor = FjordPalette.onAccent(for: accent).uiColor
             shownId = cluster.id
             imageView.image = nil
             count.text = cluster.count > 999 ? "\(cluster.count / 1000)k" : "\(cluster.count)"
             let width = max(20, count.intrinsicContentSize.width + 10)
-            count.frame = CGRect(x: bounds.width - width + 6, y: -6, width: width, height: 18)
+            count.frame = CGRect(x: bounds.width - width + 6, y: -6, width: width, height: 20)
             count.isHidden = cluster.count < 2
             dashes.isHidden = !cluster.estimated
             isAccessibilityElement = true
@@ -224,6 +221,7 @@ struct MapGroupView: View {
             openPhoto(id)
         }
         .ignoresSafeArea(edges: .bottom)
+        .fjordPage()
         .navigationTitle("\(ids.count) \(ids.count == 1 ? "photo" : "photos")")
         .task(id: app.libraryVersion) {
             photos = app.snapshot.all.assets(withIds: ids)

@@ -1,6 +1,7 @@
 import AVFoundation
 import AVKit
 import HaldenKit
+import HaldenUI
 import PhotosUI
 import SwiftUI
 import UIKit
@@ -26,7 +27,7 @@ struct ViewerPager: UIViewControllerRepresentable {
             options: [.interPageSpacing: 16])
         pager.dataSource = context.coordinator
         pager.delegate = context.coordinator
-        pager.view.backgroundColor = .systemBackground
+        pager.view.backgroundColor = .fjord(.window)
         pager.view.accessibilityIdentifier = "viewer"
         if let page = context.coordinator.page(for: start) {
             pager.setViewControllers([page], direction: .forward, animated: false)
@@ -161,8 +162,8 @@ final class PageController: UIViewController, UIScrollViewDelegate, PHLivePhotoV
                 self.edited()
             }
         }
-        if asset.isSlowMotion { addBadge(symbol: "slowmo", text: "SLO-MO", label: "Slow motion") }
-        if asset.isTimeLapse { addBadge(symbol: "timelapse", text: "TIME-LAPSE", label: "Time-lapse") }
+        if asset.isSlowMotion { addBadge(symbol: "slowmo", text: "Slow motion", label: "Slow motion") }
+        if asset.isTimeLapse { addBadge(symbol: "timelapse", text: "Time-lapse", label: "Time-lapse") }
         // The thumbnail at once, if it is decoded already.
         if let small = app.pipeline.cached(asset, pixels: 512) ?? app.pipeline.cached(asset, pixels: 300) {
             imageView.image = UIImage(cgImage: small.cgImage)
@@ -292,7 +293,7 @@ final class PageController: UIViewController, UIScrollViewDelegate, PHLivePhotoV
         scroll.addGestureRecognizer(press)
 
         liveBadge = addBadge(
-            symbol: asset.activeLiveEffect.symbol, text: asset.activeLiveEffect.title.uppercased(),
+            symbol: asset.activeLiveEffect.symbol, text: asset.activeLiveEffect.title,
             label: Self.liveBadgeLabel(for: asset.activeLiveEffect), id: "live-badge")
     }
 
@@ -308,14 +309,7 @@ final class PageController: UIViewController, UIScrollViewDelegate, PHLivePhotoV
     private func updateLiveBadge() {
         guard let badge = liveBadge else { return }
         let effect = asset.activeLiveEffect
-        let content = NSMutableAttributedString(
-            attachment: NSTextAttachment(
-                image: UIImage(systemName: effect.symbol)!.withTintColor(.label, renderingMode: .alwaysOriginal)))
-        content.append(
-            NSAttributedString(
-                string: " \(effect.title.uppercased())",
-                attributes: [.font: UIFont.systemFont(ofSize: 12, weight: .semibold)]))
-        badge.attributedText = content
+        badge.attributedText = Self.badgeText(symbol: effect.symbol, text: effect.title)
         badge.accessibilityLabel = Self.liveBadgeLabel(for: effect)
         badge.invalidateIntrinsicContentSize()
     }
@@ -372,18 +366,26 @@ final class PageController: UIViewController, UIScrollViewDelegate, PHLivePhotoV
         }
     }
 
+    private static func badgeText(symbol: String, text: String) -> NSAttributedString {
+        let content = NSMutableAttributedString()
+        if let icon = UIImage.fjord(symbol, size: 16) {
+            let attachment = NSTextAttachment(image: icon)
+            attachment.bounds = CGRect(x: 0, y: -3, width: 16, height: 16)
+            content.append(NSAttributedString(attachment: attachment))
+        }
+        content.append(NSAttributedString(string: " \(text)"))
+        content.addAttributes(
+            [.font: UIFont.fjordFixed(13, emphasized: true), .foregroundColor: UIColor.fjord(.text)],
+            range: NSRange(location: 0, length: content.length))
+        return content
+    }
+
     /// What kind of photo or video this is, top left.
     @discardableResult
     private func addBadge(symbol: String, text: String, label: String, id: String = "kind-badge") -> UILabel {
         let badge = UILabel()
-        let content = NSMutableAttributedString(
-            attachment: NSTextAttachment(
-                image: UIImage(systemName: symbol)!.withTintColor(.label, renderingMode: .alwaysOriginal)))
-        content.append(
-            NSAttributedString(
-                string: " \(text)", attributes: [.font: UIFont.systemFont(ofSize: 12, weight: .semibold)]))
-        badge.attributedText = content
-        badge.backgroundColor = .systemBackground.withAlphaComponent(0.7)
+        badge.attributedText = Self.badgeText(symbol: symbol, text: text)
+        badge.backgroundColor = .fjord(.window).withAlphaComponent(0.75)
         badge.layer.cornerRadius = 6
         badge.clipsToBounds = true
         badge.textAlignment = .center
@@ -394,7 +396,7 @@ final class PageController: UIViewController, UIScrollViewDelegate, PHLivePhotoV
         NSLayoutConstraint.activate([
             badge.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 12),
             badge.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
-            badge.heightAnchor.constraint(equalToConstant: 24),
+            badge.heightAnchor.constraint(equalToConstant: 28),
         ])
         badge.layoutMargins = UIEdgeInsets(top: 0, left: 8, bottom: 0, right: 8)
         badge.widthAnchor.constraint(greaterThanOrEqualToConstant: badge.intrinsicContentSize.width + 16).isActive =

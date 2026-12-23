@@ -848,7 +848,7 @@ final class HaldenUITests: XCTestCase {
         let tabs = Tabs(app)
         XCTAssertTrue(tabs.waitForExistence(timeout: 60))
         tabs.buttons["Photos"].tap()
-        app.segmentedControls["photos-section"].buttons["Map"].tap()
+        app.descendants(matching: .any)["photos-section"].buttons["Map"].tap()
         let group = app.descendants(matching: .any).matching(identifier: "map-group").firstMatch
         XCTAssertTrue(group.waitForExistence(timeout: 20), "groups on the map")
         let withoutPlace = app.buttons["map-without-place"]
@@ -1036,7 +1036,7 @@ final class HaldenUITests: XCTestCase {
         app.buttons["make-album"].tap()
 
         XCTAssertTrue(app.navigationBars["Add 2 to album"].waitForNonExistence(timeout: 15), "the sheet closed")
-        let albums = app.segmentedControls["photos-section"].buttons["Albums"]
+        let albums = app.descendants(matching: .any)["photos-section"].buttons["Albums"]
         expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: albums)
         waitForExpectations(timeout: 5)
         albums.tap()
@@ -1064,7 +1064,7 @@ final class HaldenUITests: XCTestCase {
         app.buttons["delete-album"].tap()
         app.buttons["confirm-delete-album"].firstMatch.tap()
         XCTAssertTrue(app.buttons["album-Harbour 2026"].waitForNonExistence(timeout: 10), "the album is gone")
-        app.segmentedControls["photos-section"].buttons["Library"].tap()
+        app.descendants(matching: .any)["photos-section"].buttons["Library"].tap()
         XCTAssertTrue(grid.cells.element(boundBy: 1).waitForExistence(timeout: 10), "its photos stay")
     }
 
@@ -1348,7 +1348,9 @@ final class HaldenUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["check-database"].waitForExistence(timeout: 10))
         back()
 
-        app.buttons["admin-settings"].tap()
+        let adminSettings = app.buttons["admin-settings"]
+        for _ in 0..<4 where !(adminSettings.waitForExistence(timeout: 2) && adminSettings.isHittable) { app.swipeUp() }
+        adminSettings.tap()
         let trashDays = app.textFields["setting-library.trash_days"]
         for _ in 0..<6 where !trashDays.isHittable { app.swipeUp() }
         // Replace the number: select it all, then type.
@@ -1700,7 +1702,7 @@ final class HaldenUITests: XCTestCase {
         XCTAssertTrue(grid.cells[hiddenId].waitForNonExistence(timeout: 10), "gone from the library")
         if app.buttons["select"].exists == false { app.buttons["Done"].firstMatch.tap() }
 
-        app.segmentedControls["photos-section"].buttons["Albums"].tap()
+        app.descendants(matching: .any)["photos-section"].buttons["Albums"].tap()
         XCTAssertTrue(app.buttons["kind-videos"].waitForExistence(timeout: 10), "videos are a media type")
         XCTAssertTrue(app.buttons["kind-bursts"].exists, "so are bursts")
         app.buttons["hidden-album"].tap()
@@ -1749,7 +1751,7 @@ final class HaldenUITests: XCTestCase {
         let tabs = Tabs(app)
         XCTAssertTrue(tabs.waitForExistence(timeout: 30))
         tabs.buttons["Photos"].tap()
-        app.segmentedControls["photos-section"].buttons["Albums"].tap()
+        app.descendants(matching: .any)["photos-section"].buttons["Albums"].tap()
         let duplicatesRow = app.buttons["duplicates-album"]
         for _ in 0..<6 where !(duplicatesRow.exists && duplicatesRow.isHittable) { app.swipeUp() }
         XCTAssertTrue(duplicatesRow.waitForExistence(timeout: 10), "Duplicates in Utilities")
@@ -1852,7 +1854,7 @@ final class HaldenUITests: XCTestCase {
         if app.buttons["select"].exists == false { app.buttons["Done"].firstMatch.tap() }
 
         // Albums › Favourites, first of all, with all three.
-        app.segmentedControls["photos-section"].buttons["Albums"].tap()
+        app.descendants(matching: .any)["photos-section"].buttons["Albums"].tap()
         let favourites = app.buttons["favorites-album"]
         XCTAssertTrue(favourites.waitForExistence(timeout: 10))
         favourites.tap()
@@ -1884,11 +1886,11 @@ final class HaldenUITests: XCTestCase {
         XCTAssertTrue(grid.cells.element(boundBy: 0).waitForExistence(timeout: 10))
         XCTAssertEqual(grid.cells.count, 3, "the three videos")
 
-        // The mark goes with the delete key; then a year, suggested while typing.
-        let field = app.searchFields.firstMatch
-        field.tap()
-        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3))
+        // The mark goes with a tap on it; then a year, suggested while typing.
+        let field = app.textFields["search-field"]
+        app.buttons["token-kind-video"].tap()
         XCTAssertTrue(videos.waitForExistence(timeout: 5), "back to the start")
+        field.tap()
         field.typeText("2026")
         let year = app.buttons["suggest-year-2026"]
         XCTAssertTrue(year.waitForExistence(timeout: 5))
@@ -1901,8 +1903,8 @@ final class HaldenUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["search-offline"].waitForExistence(timeout: 10))
 
         // The search is remembered on this iPhone, and can be forgotten.
-        field.tap()
-        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 7))
+        app.buttons["clear-search"].tap()
+        app.buttons["token-year-2026"].tap()
         let recent = app.buttons["recent-search"].firstMatch
         XCTAssertTrue(recent.waitForExistence(timeout: 5))
         XCTAssertTrue(recent.label.contains("2026 snow"), recent.label)
@@ -1951,7 +1953,7 @@ final class HaldenUITests: XCTestCase {
         app.navigationBars.buttons["BackButton"].firstMatch.tapWhenHittable()
 
         tabs.buttons["Search"].tap()
-        let field = app.searchFields.firstMatch
+        let field = app.textFields["search-field"]
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.tap()
         field.typeText("dog on the beach\n")
@@ -1964,7 +1966,7 @@ final class HaldenUITests: XCTestCase {
             // Cleared with the field's own button: deleting from where a tap puts the cursor
             // leaves the rest of the old words behind.
             field.tap()
-            let clear = field.buttons.firstMatch
+            let clear = app.buttons["clear-search"]
             if clear.exists { clear.tap() }
             field.typeText("lighthouse\n")
             _ = found.waitForExistence(timeout: 15)

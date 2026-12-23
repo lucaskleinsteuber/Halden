@@ -56,6 +56,7 @@ struct AdminView: View {
                     NavigationLink("Failed jobs (\(status.jobs.failed))") { JobsView() }
                     NavigationLink("Update") { UpdateView() }.accessibilityIdentifier("admin-update")
                     Button("Restart the server", role: .destructive) { confirmRestart = true }
+                        .foregroundStyle(.fjord(.dangerText))
                 }
                 if let note { Section { Text(note) } }
             }
@@ -99,7 +100,8 @@ struct DoctorView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Label(check.title, fjordIcon: Self.symbol(check.level))
                         .foregroundStyle(
-                            check.level == "ok" ? Color.primary : check.level == "warning" ? .orange : .red)
+                            check.level == "ok"
+                                ? .fjord(.text) : check.level == "warning" ? .fjord(.warningText) : .fjord(.dangerText))
                     Text(check.detail).font(.fjord(.small))
                     if let fix = check.fix { Text(fix).font(.fjord(.small)).foregroundStyle(.fjord(.textMuted)) }
                 }
@@ -313,6 +315,7 @@ struct MirrorView: View {
                     Button("Use as mirror") { asking = "set" }.disabled(path.isEmpty)
                     if mirror.path != nil {
                         Button("Stop mirroring", role: .destructive) { asking = "stop" }
+                            .foregroundStyle(.fjord(.dangerText))
                     }
                 } footer: {
                     FjordNote {

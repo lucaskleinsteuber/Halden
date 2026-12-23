@@ -503,7 +503,9 @@ struct PlaceMap: View {
             initialPosition: .region(
                 MKCoordinateRegion(center: coordinate, latitudinalMeters: 800, longitudinalMeters: 800))
         ) {
-            if let accuracy { MapCircle(center: coordinate, radius: accuracy).foregroundStyle(.blue.opacity(0.15)) }
+            if let accuracy {
+                MapCircle(center: coordinate, radius: accuracy).foregroundStyle(.fjord(.accent).opacity(0.25))
+            }
             Annotation("", coordinate: coordinate) {
                 FjordIcon(heading == nil ? "circle.fill" : "location.north.fill")
                     .foregroundStyle(.fjord(.accentText))
@@ -561,6 +563,7 @@ struct CorrectionView: View {
                     PlacePicker(place: $place).frame(height: 260).listRowInsets(EdgeInsets())
                     if place != nil {
                         Button("Remove the place", role: .destructive) { place = nil }
+                            .foregroundStyle(.fjord(.dangerText))
                     }
                 } header: {
                     FjordGroupHeading("Place")

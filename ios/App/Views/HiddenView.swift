@@ -20,11 +20,10 @@ struct HiddenView: View {
     var body: some View {
         Group {
             if locked {
-                ContentUnavailableView {
-                    Label("Hidden is locked", fjordIcon: "lock.fill")
-                } description: {
-                    Text(failure ?? "Use Face ID or your passcode to see the hidden photos.")
-                } actions: {
+                FjordEmpty(
+                    "Hidden is locked", icon: "lock.fill",
+                    explanation: failure ?? "Use Face ID or your passcode to see the hidden photos."
+                ) {
                     Button("View Album") { Task { await unlock() } }
                         .buttonStyle(.fjord(.primary))
                         .accessibilityIdentifier("unlock-hidden")
@@ -62,16 +61,15 @@ struct HiddenView: View {
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
+        }
+        .actionBar(selection != nil) {
             if let selection {
-                ToolbarItem(placement: .bottomBar) {
-                    Button("Unhide") {
-                        app.unhide(Array(selection))
-                        self.selection = nil
-                    }
-                    .disabled(selection.isEmpty)
-                    .accessibilityIdentifier("unhide")
+                Button("Unhide") {
+                    app.unhide(Array(selection))
+                    self.selection = nil
                 }
-                .sharedBackgroundVisibility(.hidden)
+                .disabled(selection.isEmpty)
+                .accessibilityIdentifier("unhide")
             }
         }
         .task(id: "\(app.libraryVersion) \(locked)") {
