@@ -103,10 +103,12 @@ final class MetalPreviewView: UIView {
         isHidden = true
     }
 
-    /// A new camera frame (plus live depth data in Portrait mode), on the frames' queue.
+    /// A new camera frame (plus live depth data in Portrait mode), on the frames' queue. `shown`
+    /// runs once the frame is on screen: when this view draws it, after it is presented; else at
+    /// once (the system layer shows it by itself).
     nonisolated func enqueue(
         pixelBuffer: CVPixelBuffer, depthData: AVDepthData? = nil,
-        orientation: CGImagePropertyOrientation = .up
+        orientation: CGImagePropertyOrientation = .up, shown: (@Sendable () -> Void)? = nil
     ) {
         let (style, filter, intensity, aperture, lighting, extra, observer, draw) = lock.withLock {
             (
@@ -114,7 +116,11 @@ final class MetalPreviewView: UIView {
                 frameObserver, rendering
             )
         }
-        guard draw || observer != nil else { return }
+        // A frame nobody needs ends here, before any picture is made of it.
+        guard draw || observer != nil else {
+            shown?()
+            return
+        }
         var image = CIImage(cvPixelBuffer: pixelBuffer)
         if orientation != .up { image = image.oriented(orientation) }
         if aperture != nil || (lighting != nil && lighting != .natural) {
@@ -124,15 +130,23 @@ final class MetalPreviewView: UIView {
         if let extra { image = extra(image) }
         image = LookRenderer.apply(style: style, filter: filter, filterIntensity: intensity, to: image)
         observer?(image)
-        if draw { render(image) }
+        if draw {
+            render(image, shown: shown)
+        } else {
+            shown?()
+        }
     }
 
-    nonisolated private func render(_ source: CIImage) {
+    nonisolated private func render(_ source: CIImage, shown: (@Sendable () -> Void)?) {
         let target = CGRect(origin: .zero, size: lock.withLock { targetSize })
         guard let ciContext, let commandQueue, let metal, target.width > 0, target.height > 0,
             source.extent.width > 0, source.extent.height > 0,
             let drawable = metal.nextDrawable(), let commandBuffer = commandQueue.makeCommandBuffer()
-        else { return }
+        else {
+            // Nothing to draw into yet: the system layer is still the one showing the picture.
+            shown?()
+            return
+        }
         // Aspect-fill, matching `AVCaptureVideoPreviewLayer.resizeAspectFill`.
         let scale = max(target.width / source.extent.width, target.height / source.extent.height)
         let scaled = source.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
@@ -141,6 +155,14 @@ final class MetalPreviewView: UIView {
         let centered = scaled.transformed(by: CGAffineTransform(translationX: dx, y: dy)).cropped(to: target)
         ciContext.render(
             centered, to: drawable.texture, commandBuffer: commandBuffer, bounds: target, colorSpace: colorSpace)
+        if let shown {
+            #if targetEnvironment(simulator)
+                // The simulator's drawables don't say when they are shown.
+                commandBuffer.addCompletedHandler { _ in shown() }
+            #else
+                drawable.addPresentedHandler { _ in shown() }
+            #endif
+        }
         commandBuffer.present(drawable)
         commandBuffer.commit()
         let reveal: (@MainActor () -> Void)? = lock.withLock {
@@ -209,6 +231,37 @@ final class PreviewContainerView: UIView {
     }
 }
 
+/// Who waits for the first new picture, told by whichever output delivers the frames.
+final class FrameGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var waiters = FirstFrameWaiters<@Sendable () -> Void>()
+    private var sessionClock: CMClock?
+
+    /// The clock the frames' times are on (the session's).
+    var clock: CMClock? {
+        get { lock.withLock { sessionClock } }
+        set { lock.withLock { sessionClock = newValue } }
+    }
+
+    /// `done` is handed out with the first frame captured from now on.
+    func wait(_ done: @escaping @Sendable () -> Void) {
+        let now = CMClockGetTime(CMClockGetHostTimeClock()).seconds
+        lock.withLock { waiters.add(done, since: now) }
+    }
+
+    /// Those this frame is the first for; almost free while nobody waits.
+    func arrived(_ sampleBuffer: CMSampleBuffer) -> [@Sendable () -> Void] {
+        lock.withLock {
+            guard !waiters.isEmpty else { return [] }
+            var time = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+            if let sessionClock {
+                time = CMSyncConvertTime(time, from: sessionClock, to: CMClockGetHostTimeClock())
+            }
+            return waiters.take(frameCapturedAt: time.seconds)
+        }
+    }
+}
+
 /// Receives the preview frames (and synchronized depth in Portrait) on its own queue: draws the
 /// custom viewfinder, hands a frame now and then to Live Text and to the filter buttons, and tells
 /// whoever waits that a new picture arrived (the end of a mode switch).
@@ -218,7 +271,8 @@ final class PreviewFrameRelay: NSObject, AVCaptureVideoDataOutputSampleBufferDel
     let queue = DispatchQueue(label: "halden.preview.frames", qos: .userInteractive)
     private let metalView: MetalPreviewView
     private let lock = NSLock()
-    private var waiters: [@Sendable () -> Void] = []
+    private let frames: FrameGate
+    private var idle = false
     private var sampling = false
     private var lastSample: Double = 0
     private var detectText = false
@@ -228,13 +282,14 @@ final class PreviewFrameRelay: NSObject, AVCaptureVideoDataOutputSampleBufferDel
     /// The small picture for the filter buttons.
     var lookSampled: (@Sendable (CGImage) -> Void)?
 
-    init(metalView: MetalPreviewView) {
+    init(metalView: MetalPreviewView, frames: FrameGate) {
         self.metalView = metalView
+        self.frames = frames
     }
 
-    /// `done` runs when the next frame arrives.
-    func whenNextFrame(_ done: @escaping @Sendable () -> Void) {
-        lock.withLock { waiters.append(done) }
+    /// The camera only stays ready: frames are dropped, except to tell who waits for one.
+    func setIdle(_ on: Bool) {
+        lock.withLock { idle = on }
     }
 
     func setSampling(_ on: Bool) {
@@ -249,7 +304,7 @@ final class PreviewFrameRelay: NSObject, AVCaptureVideoDataOutputSampleBufferDel
         _ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection
     ) {
         guard let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
-        handle(buffer, depth: nil)
+        handle(buffer, depth: nil, due: frames.arrived(sampleBuffer))
     }
 
     func dataOutputSynchronizer(
@@ -258,6 +313,7 @@ final class PreviewFrameRelay: NSObject, AVCaptureVideoDataOutputSampleBufferDel
     ) {
         var pixelBuffer: CVPixelBuffer?
         var depthData: AVDepthData?
+        var due: [@Sendable () -> Void] = []
         for output in synchronizer.dataOutputs {
             if let video = synchronizedDataCollection.synchronizedData(for: output)
                 as? AVCaptureSynchronizedSampleBufferData,
@@ -265,6 +321,7 @@ final class PreviewFrameRelay: NSObject, AVCaptureVideoDataOutputSampleBufferDel
                 let buffer = CMSampleBufferGetImageBuffer(video.sampleBuffer)
             {
                 pixelBuffer = buffer
+                due = frames.arrived(video.sampleBuffer)
             } else if let depth = synchronizedDataCollection.synchronizedData(for: output)
                 as? AVCaptureSynchronizedDepthData,
                 !depth.depthDataWasDropped
@@ -273,20 +330,28 @@ final class PreviewFrameRelay: NSObject, AVCaptureVideoDataOutputSampleBufferDel
             }
         }
         guard let pixelBuffer else { return }
-        handle(pixelBuffer, depth: depthData)
+        handle(pixelBuffer, depth: depthData, due: due)
     }
 
-    private func handle(_ buffer: CVPixelBuffer, depth: AVDepthData?) {
-        let now = ProcessInfo.processInfo.systemUptime
-        let (ready, sample, text) = lock.withLock { () -> ([@Sendable () -> Void], Bool, Bool) in
-            let ready = waiters
-            waiters = []
-            let sample = sampling && now - lastSample >= 0.2
-            if sample { lastSample = now }
-            return (ready, sample, detectText)
+    private func handle(_ buffer: CVPixelBuffer, depth: AVDepthData?, due: [@Sendable () -> Void]) {
+        let (idle, sample, text) = lock.withLock { () -> (Bool, Bool, Bool) in
+            var sample = false
+            if sampling, !self.idle {
+                let now = ProcessInfo.processInfo.systemUptime
+                sample = now - lastSample >= 0.2
+                if sample { lastSample = now }
+            }
+            return (self.idle, sample, detectText)
         }
-        metalView.enqueue(pixelBuffer: buffer, depthData: depth)
-        for waiter in ready { waiter() }
+        if idle {
+            for waiter in due { waiter() }
+            return
+        }
+        if due.isEmpty {
+            metalView.enqueue(pixelBuffer: buffer, depthData: depth)
+        } else {
+            metalView.enqueue(pixelBuffer: buffer, depthData: depth) { for waiter in due { waiter() } }
+        }
         if text { textDetector?.offer(buffer) }
         if sample, let lookSampled { makeSample(buffer).map(lookSampled) }
     }

@@ -283,7 +283,7 @@ struct CameraTimingsView: View {
                             if let summary {
                                 Text("\(Self.ms(summary.median))")
                                     .monospacedDigit()
-                                    .foregroundStyle(summary.median <= kind.targetMilliseconds ? .green : .orange)
+                                    .foregroundStyle(Self.color(summary.median, target: kind.targetMilliseconds))
                             } else {
                                 Text("–").foregroundStyle(.secondary)
                             }
@@ -296,7 +296,11 @@ struct CameraTimingsView: View {
                     .accessibilityIdentifier("timing-\(kind.rawValue)")
                 }
             } footer: {
-                Text("The middle value of the last measurements. Green is within the target.")
+                Text(
+                    "The middle value of the last measurements. Green is within the target. "
+                        + "The lines with a dot are parts of opening or changing the camera. "
+                        + "A change into a video mode without scopes isn't timed: there is no picture to time it by."
+                )
             }
             .id(refresh)
             Section {
@@ -309,10 +313,16 @@ struct CameraTimingsView: View {
         .navigationTitle("Camera Timings")
     }
 
-    static func detail(_ summary: CameraTimingLog.Summary?, target: Double) -> String {
-        guard let summary else { return "target \(ms(target))" }
+    static func color(_ median: Double, target: Double?) -> Color {
+        guard let target else { return .primary }
+        return median <= target ? .green : .orange
+    }
+
+    static func detail(_ summary: CameraTimingLog.Summary?, target: Double?) -> String {
+        let goal = target.map { "target \(ms($0))" }
+        guard let summary else { return goal ?? "not measured yet" }
         let times = summary.count == 1 ? "once" : "\(summary.count) times"
-        return "last \(ms(summary.last)) · \(times) · target \(ms(target))"
+        return ["last \(ms(summary.last))", times, goal].compactMap(\.self).joined(separator: " · ")
     }
 
     static func ms(_ value: Double) -> String {
@@ -555,6 +565,17 @@ struct CameraSettings: View {
                     Explained(
                         "Prioritize faster shooting",
                         "Adapt image quality slightly so rapid shutter presses never wait.")
+                }
+                Picker(selection: app.setting(\.keepCameraReadySeconds)) {
+                    Text("Off").tag(0.0)
+                    ForEach([5.0, 10.0, 30.0], id: \.self) { seconds in
+                        Text("\(Int(seconds)) seconds").tag(seconds)
+                    }
+                } label: {
+                    Explained(
+                        "Keep camera ready",
+                        "After you leave the camera it keeps running this long, "
+                            + "so it is there at once when you come back.")
                 }
                 Toggle(isOn: app.setting(\.livePhotos)) {
                     Explained(

@@ -455,8 +455,15 @@ ios/layout-tests.sh
 ```
 
 The camera also measures itself on the iPhone (opening, mode change, turning around, a filter,
-shutter to thumbnail, shutter to the next photo) and shows the medians against the targets in
-Settings › Camera Timings (`CameraTimingLog`).
+shutter to thumbnail, shutter to the next photo) and shows the medians against the targets
+(200 ms for opening, mode change, turning around and the thumbnail) in Settings › Camera Timings
+(`CameraTimingLog`), with the parts of a start (set-up, sound, session start, first picture). A
+time runs from the tap to a picture captured after the change being on screen; video modes
+without scopes and Dual Capture have no such picture and aren't counted.
+
+After the camera screen is left the session keeps running for a moment (`CameraStandby`,
+Settings › Camera › Keep camera ready), and stops at once when the app leaves the foreground, on
+sign-out, on the Lock Screen and in Dual Capture.
 
 Measurements (launch, camera start, mode-switch latency, zoom glide, Metal viewfinder toggle &
 memory, filter switching, scrolling 50,000 photos, and the 50,000-photo map) run only on purpose:

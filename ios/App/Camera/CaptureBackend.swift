@@ -170,6 +170,15 @@ struct CameraState: Equatable, Sendable {
     var videoFormat: String?
 }
 
+/// Whether the shutter can take the next photo, as the camera itself says.
+enum ShutterReadiness: Sendable {
+    case ready
+    /// Busy for a moment (or not started yet): a tap is taken, and served shortly.
+    case busy
+    /// Busy for longer (flash, processing): a tap is still taken, but waits.
+    case notReady
+}
+
 /// A photo as it comes out of the camera, ready to be written to disk.
 struct TakenPhoto: Sendable {
     var data: Data
@@ -191,6 +200,8 @@ struct PhotoRequest: Sendable {
     var location: ClientLocation?
     var trueNorth: Bool
     var takenAt: Date
+    /// When it was asked for, for the timings.
+    var requested = ContinuousClock.now
     /// A Live Photo: with its short video (when the camera can).
     var live = false
     /// Target photo resolution (12 / 24 / 48 MP).
@@ -240,6 +251,8 @@ protocol CaptureBackend: AnyObject {
     var lookSample: CGImage? { get }
     /// How often the capture session was rebuilt (tests check that a filter doesn't).
     var reconfigurations: Int { get }
+    /// Whether the next photo can be taken now.
+    var shutterReadiness: ShutterReadiness { get }
     /// ISO, shutter, white balance and focus as the camera has them now (a few times a second).
     var readings: CameraReadings { get }
     /// Live RGB+Luma histogram and luma waveform data when enabled (`nil` when scopes are off).
@@ -251,10 +264,15 @@ protocol CaptureBackend: AnyObject {
     /// Gets everything ready without starting, so the picture is there the moment the camera
     /// screen opens. Does nothing until the camera may be used.
     func prepare(mode: CameraMode, options: CaptureOptions)
-    func start()
+    /// Starts the camera. `requested` is when the person asked for it, for the timings.
+    func start(requested: ContinuousClock.Instant)
     func stop()
-    /// Returns once the camera works in the new mode and shows its first picture.
-    func setMode(_ mode: CameraMode, options: CaptureOptions) async
+    /// The camera screen was left but the camera keeps running for a moment (`start` or `stop`
+    /// ends this): do nothing with its pictures meanwhile.
+    func standBy()
+    /// Returns once the camera works in the new mode and shows its first picture. `true` when
+    /// that picture was really seen (only then is the time worth keeping).
+    func setMode(_ mode: CameraMode, options: CaptureOptions) async -> Bool
     /// Only how the picture looks changed (style, filter, portrait): into the next frame, no
     /// reconfiguration.
     func applyLook(_ options: CaptureOptions)
@@ -262,8 +280,8 @@ protocol CaptureBackend: AnyObject {
     func applyDevice(_ options: CaptureOptions)
     /// Turns the small live picture for the filter buttons on or off.
     func sampleLooks(_ on: Bool)
-    /// Returns once the other camera shows its first picture.
-    func flip() async
+    /// Returns once the other camera shows its first picture; `true` as for `setMode`.
+    func flip() async -> Bool
     /// Zoom as shown (0.5, 1, 2, …). `glide` for the lens buttons (about 0.3 s for any
     /// distance); otherwise it follows a finger closely. `zoomNow` follows the camera (the
     /// screen shows `CameraModel.zoom`, the zoom asked for).

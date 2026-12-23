@@ -7,6 +7,7 @@ import HaldenKit
 /// what makes the `@unchecked Sendable` true).
 final class TimeLapseRecorder: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     let queue = DispatchQueue(label: "halden.timelapse", qos: .userInitiated)
+    var frames: FrameGate?
     private var url: URL?
     private var metadata: [AVMetadataItem] = []
     private var plan = TimeLapsePlan()
@@ -64,6 +65,7 @@ final class TimeLapseRecorder: NSObject, AVCaptureVideoDataOutputSampleBufferDel
     func captureOutput(
         _ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection
     ) {
+        for waiter in frames?.arrived(sampleBuffer) ?? [] { waiter() }
         guard let url, !stopping, let pixels = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         let time = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
         if start == nil {

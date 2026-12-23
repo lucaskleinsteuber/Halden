@@ -17,35 +17,56 @@ struct CameraView: View {
         // Room for the slim tab bar beyond the home indicator's own space.
         .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: CameraTabBar.extraHeight) }
         .overlay(alignment: .bottom) {
-            CameraTabBar(capturing: capturing) {
-                app.showPhotos()
-            } settings: {
-                app.showSettings()
-            } search: {
-                app.showSearch()
-            }
+            TabBarOverCamera(camera: app.camera)
         }
         .toolbar(.hidden, for: .tabBar)
-        .onAppear { watchBridge.attach(to: app.camera) }
-        .onDisappear { watchBridge.detach() }
-        .onChange(of: app.camera.lastShot) { _, image in
-            if let image { watchBridge.sendLastPhoto(image) }
-        }
-        .onChange(of: app.camera.mode) { _, _ in watchBridge.sendState() }
-        .onChange(of: app.camera.recording) { _, _ in watchBridge.sendState() }
-        .onChange(of: app.camera.countdown) { _, _ in watchBridge.sendState() }
-        .onChange(of: app.camera.dualSwapped) { _, _ in watchBridge.sendState() }
-        .onChange(of: app.camera.backend.state.side) { _, _ in watchBridge.sendState() }
-        .onChange(of: app.camera.backend.state.zoomRange) { _, _ in watchBridge.sendState() }
+        .background { WatchLink(camera: app.camera, bridge: watchBridge) }
     }
 }
 
-extension CameraView {
+/// The tab bar over the camera. A view of its own, like the watch's link below: what they read
+/// (recording, bursts, zoom range, the last photo) then doesn't redraw the whole camera screen.
+private struct TabBarOverCamera: View {
+    @Environment(AppModel.self) private var app
+    let camera: CameraModel
+
     /// While something is being recorded, the tab bar steps aside.
     private var capturing: Bool {
-        let camera = app.camera
-        return camera.recording || camera.countdown != nil || camera.isPanoramaCapturing || camera.burstCount > 0
+        camera.recording || camera.countdown != nil || camera.isPanoramaCapturing || camera.burstCount > 0
             || camera.isNightCapturing
+    }
+
+    var body: some View {
+        CameraTabBar(capturing: capturing) {
+            app.showPhotos()
+        } settings: {
+            app.showSettings()
+        } search: {
+            app.showSearch()
+        }
+    }
+}
+
+/// Keeps the Apple Watch up to date while the camera shows; draws nothing.
+private struct WatchLink: View {
+    let camera: CameraModel
+    let bridge: WatchCameraBridge
+
+    var body: some View {
+        Color.clear
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .onAppear { bridge.attach(to: camera) }
+            .onDisappear { bridge.detach() }
+            .onChange(of: camera.lastShot) { _, image in
+                if let image { bridge.sendLastPhoto(image) }
+            }
+            .onChange(of: camera.mode) { _, _ in bridge.sendState() }
+            .onChange(of: camera.recording) { _, _ in bridge.sendState() }
+            .onChange(of: camera.countdown) { _, _ in bridge.sendState() }
+            .onChange(of: camera.dualSwapped) { _, _ in bridge.sendState() }
+            .onChange(of: camera.backend.state.side) { _, _ in bridge.sendState() }
+            .onChange(of: camera.backend.state.zoomRange) { _, _ in bridge.sendState() }
     }
 }
 

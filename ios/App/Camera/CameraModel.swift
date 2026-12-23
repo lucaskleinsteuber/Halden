@@ -76,9 +76,59 @@ final class CameraModel {
     @ObservationIgnored private var appliedSettings: AppSettings?
     @ObservationIgnored private var switches = 0
     @ObservationIgnored private var shotToken = 0
+    /// `false` where the camera must stop with its screen (the Lock Screen).
+    @ObservationIgnored var mayKeepReady = true
+    @ObservationIgnored private var standby = CameraStandby()
+    @ObservationIgnored private var standbyTimer: Task<Void, Never>?
+    @ObservationIgnored private var lifecycle: [NSObjectProtocol] = []
 
     init(backend: any CaptureBackend) {
         self.backend = backend
+        watchForeground()
+    }
+
+    private func watchForeground() {
+        let center = NotificationCenter.default
+        for name in [UIApplication.willResignActiveNotification, UIApplication.didEnterBackgroundNotification] {
+            lifecycle.append(
+                center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        guard let self else { return }
+                        self.follow(self.standby.leftForeground())
+                    }
+                })
+        }
+        lifecycle.append(
+            center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) {
+                [weak self] _ in
+                MainActor.assumeIsolated { self?.standby.returnedToForeground() }
+            })
+    }
+
+    private func follow(_ step: CameraStandby.Step) {
+        switch step {
+        case .none: return
+        case .cancelStop:
+            standbyTimer?.cancel()
+            standbyTimer = nil
+        case .stopNow:
+            standbyTimer?.cancel()
+            standbyTimer = nil
+            backend.stop()
+        case .stopAfter(let seconds):
+            backend.standBy()
+            standbyTimer?.cancel()
+            standbyTimer = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(seconds))
+                guard let self, !Task.isCancelled else { return }
+                self.follow(self.standby.timeIsUp())
+            }
+        }
+    }
+
+    /// Signing out: the camera doesn't stay ready for the next person.
+    func stopForSignOut() {
+        follow(standby.signedOut())
     }
 
     /// The stand-in camera in the simulator and when the UI tests ask for it; else the real one.
@@ -129,16 +179,18 @@ final class CameraModel {
             swapDualCameras()
             return
         }
+        let started = ContinuousClock.now
         zoomShown.forget()
         switches += 1
         let mine = switches
         switching = true
         Task {
-            let started = ContinuousClock.now
-            await backend.flip()
+            let shown = await backend.flip()
             guard mine == switches else { return }
             switching = false
-            CameraTimingLog.shared.record(.flip, milliseconds: started.duration(to: .now).milliseconds)
+            if shown {
+                CameraTimingLog.shared.record(.flip, milliseconds: started.duration(to: .now).milliseconds)
+            }
         }
     }
 
@@ -156,15 +208,17 @@ final class CameraModel {
     /// Hands a mode or format to the camera; meanwhile the picture is blurred. It clears as soon
     /// as the camera shows its first picture in the new mode (no fixed wait).
     private func change(to mode: CameraMode, options: CaptureOptions) {
+        let started = ContinuousClock.now
         switches += 1
         let mine = switches
         switching = true
         Task {
-            let started = ContinuousClock.now
-            await backend.setMode(mode, options: options)
+            let shown = await backend.setMode(mode, options: options)
             guard mine == switches else { return }
             switching = false
-            CameraTimingLog.shared.record(.modeSwitch, milliseconds: started.duration(to: .now).milliseconds)
+            if shown {
+                CameraTimingLog.shared.record(.modeSwitch, milliseconds: started.duration(to: .now).milliseconds)
+            }
         }
     }
 
@@ -211,9 +265,12 @@ final class CameraModel {
     }
 
     func appear() {
-        location.start(accuracyWanted: settings().locationAccuracyLimit)
+        let requested = ContinuousClock.now
+        follow(standby.shown())
+        // What changed while the screen was away goes to the camera before it starts.
         settingsChanged()
-        backend.start()
+        backend.start(requested: requested)
+        location.start(accuracyWanted: settings().locationAccuracyLimit)
     }
 
     /// The video or Live Photo settings may have changed (in the settings, or on the camera
@@ -265,7 +322,8 @@ final class CameraModel {
             if s.preserveExposure { s.keptExposureBias = bias }
         }
         location.stop()
-        backend.stop()
+        follow(
+            standby.hidden(keepFor: current.keepCameraReadySeconds, allowed: mayKeepReady && mode != .dual))
     }
 
     func switchTo(_ mode: CameraMode) {
@@ -604,6 +662,7 @@ final class CameraModel {
 
     private func takePhoto() {
         guard !isNightCapturing else { return }
+        let tapped = ContinuousClock.now
         let now = Date()
         let settings = settings()
         let place = place(at: now)
@@ -630,10 +689,9 @@ final class CameraModel {
         shots += 1
         shotToken += 1
         let token = shotToken
-        let tapped = ContinuousClock.now
         let request = PhotoRequest(
             format: settings.photoFormat, flash: settings.flash, location: place,
-            trueNorth: location.compass?.trueNorth ?? false, takenAt: now,
+            trueNorth: location.compass?.trueNorth ?? false, takenAt: now, requested: tapped,
             live: !isPortrait && settings.livePhotos && backend.state.canLive && !raw && !proRAW,
             resolution: settings.photoResolution, raw: raw, proRAW: proRAW,
             prioritizeFaster: settings.prioritizeFasterShooting,
@@ -686,6 +744,8 @@ final class CameraModel {
             trueNorth: location.compass?.trueNorth ?? false, takenAt: now,
             live: false, resolution: .mp12, raw: false, prioritizeFaster: true,
             mirrorFrontCamera: settings.mirrorFrontCamera)
+        // The flash at the start too: the tap was taken.
+        shots += 1
         nightCaptureProgress = 0.05
         nightCaptureSecondsLeft = seconds
         Task {

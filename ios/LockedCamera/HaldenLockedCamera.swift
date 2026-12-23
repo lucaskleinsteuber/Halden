@@ -43,6 +43,8 @@ struct LockedCameraView: View {
         }
         .onAppear {
             let folder = session.sessionContentURL
+            // On the Lock Screen the camera stops with its screen.
+            camera.mayKeepReady = false
             camera.settings = { settings }
             camera.keepPhoto = { photo, metadata in
                 if (try? LockedCaptures.save(

@@ -402,6 +402,7 @@ final class AppModel {
 
     func signOut() async {
         guard let connection else { return }
+        camera.stopForSignOut()
         try? await client?.logout()
         tokens.remove(for: connection.serverId)
         try? database.forgetServer()

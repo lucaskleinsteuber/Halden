@@ -91,6 +91,9 @@ public struct AppSettings: Codable, Sendable, Equatable {
     public var timeLapseInterval = 0.0
     /// Prioritize faster capture (`photoQualityPrioritization` / Responsive Capture).
     public var prioritizeFasterShooting = true
+    /// How long the camera keeps running after its screen was left, so it is there at once on the
+    /// way back; 0 stops it at once.
+    public var keepCameraReadySeconds = 10.0
     /// Allow music or podcasts to keep playing while filming.
     public var allowAudioPlayback = true
     /// Default main-camera focal length (24 / 28 / 35 mm).
@@ -192,6 +195,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         case videoResolution, videoFrameRate, videoHDR, autoLowLightFPS, lockVideoCamera, lockVideoWhiteBalance
         case flash, showGrid, showLevel, mirrorFrontCamera, lensCorrection
         case livePhotos, slowMotionRate, timeLapseInterval
+        case keepCameraReadySeconds
         case prioritizeFasterShooting, allowAudioPlayback, defaultFocalLength, volumeUpForBurst
         case topBarControls, photographicStyle, photoFilter, filterIntensity, autoDepth, portraitAperture,
             portraitLighting, nightMode
@@ -243,6 +247,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         read(.slowMotionRate, into: &settings.slowMotionRate)
         read(.timeLapseInterval, into: &settings.timeLapseInterval)
         read(.prioritizeFasterShooting, into: &settings.prioritizeFasterShooting)
+        read(.keepCameraReadySeconds, into: &settings.keepCameraReadySeconds)
         read(.allowAudioPlayback, into: &settings.allowAudioPlayback)
         read(.defaultFocalLength, into: &settings.defaultFocalLength)
         read(.volumeUpForBurst, into: &settings.volumeUpForBurst)

@@ -40,6 +40,8 @@ final class DeviceCamera: CaptureBackend {
     @ObservationIgnored private var mode = CameraMode.photo
     @ObservationIgnored private var video: CaptureOptions?
     @ObservationIgnored var onControlStyleChanged: (@MainActor (PhotographicStyle?) -> Void)?
+    private(set) var shutterReadiness = ShutterReadiness.busy
+    @ObservationIgnored private var readinessRelay: ReadinessRelay?
 
     init() {
         let preview = self.preview
@@ -49,6 +51,11 @@ final class DeviceCamera: CaptureBackend {
         self.multiCam = multiCam
         preview.previewLayer.session = core.session
         preview.previewLayer.videoGravity = .resizeAspectFill
+        let readinessRelay = ReadinessRelay { [weak self] readiness in
+            if self?.shutterReadiness != readiness { self?.shutterReadiness = readiness }
+        }
+        self.readinessRelay = readinessRelay
+        core.readiness.delegate = readinessRelay
         core.changed = { [weak self] state, device in
             Task { @MainActor in self?.update(state, device: device?.value) }
         }
@@ -93,32 +100,37 @@ final class DeviceCamera: CaptureBackend {
         core.run { $0.configure(side: .back, mode: mode, video: video) }
     }
 
-    func start() {
+    func start(requested: ContinuousClock.Instant) {
         Task {
+            // A question to the person in between would be timed as the camera being slow.
+            var asked = false
             switch AVCaptureDevice.authorizationStatus(for: .video) {
             case .authorized:
                 break
             case .notDetermined:
+                asked = true
                 guard await AVCaptureDevice.requestAccess(for: .video) else { return denied() }
             default:
                 return denied()
             }
             // Live Photos have sound, like videos.
             if video?.live == true, AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
+                asked = true
                 if await AVCaptureDevice.requestAccess(for: .audio), let video {
                     let mode = mode
                     core.run { $0.change(mode: mode, video: video) }
                 }
             }
             configureOnce()
-            let started = ContinuousClock.now
-            await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            let shown = await withCheckedContinuation { (done: CheckedContinuation<Bool, Never>) in
                 core.run { core in
-                    core.startRunning()
-                    core.waitForFirstFrame { done.resume() }
+                    core.setIdle(false)
+                    core.startShowing { done.resume(returning: $0) }
                 }
             }
-            CameraTimingLog.shared.record(.open, milliseconds: started.duration(to: .now).milliseconds)
+            if shown, !asked {
+                CameraTimingLog.shared.record(.open, milliseconds: requested.duration(to: .now).milliseconds)
+            }
         }
     }
 
@@ -128,10 +140,17 @@ final class DeviceCamera: CaptureBackend {
 
     func stop() {
         multiCam.stop()
-        core.run { $0.stopRunning() }
+        core.run { core in
+            core.setIdle(false)
+            core.stopRunning()
+        }
     }
 
-    func setMode(_ mode: CameraMode, options video: CaptureOptions) async {
+    func standBy() {
+        core.run { $0.setIdle(true) }
+    }
+
+    func setMode(_ mode: CameraMode, options video: CaptureOptions) async -> Bool {
         let wasDual = self.mode == .dual
         self.mode = mode
         self.video = video
@@ -139,7 +158,8 @@ final class DeviceCamera: CaptureBackend {
         let sound =
             mode == .video || mode == .cinematic || mode == .slowMotion || mode == .spatial
             || (mode == .photo && video.live)
-        if sound, AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
+        let asked = sound && AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined
+        if asked {
             _ = await AVCaptureDevice.requestAccess(for: .audio)
         }
         if mode == .dual && MultiCamEngine.isSupported {
@@ -157,7 +177,8 @@ final class DeviceCamera: CaptureBackend {
             state.zoomRange = dualSwapped ? 1...1 : 1...5
             zoomNow = 1
             multiCam.start(swapped: dualSwapped, corner: dualCorner)
-            return
+            // The two cameras give no picture to time it by.
+            return false
         }
         if wasDual {
             multiCam.stop()
@@ -165,12 +186,13 @@ final class DeviceCamera: CaptureBackend {
             core.run { $0.startRunning() }
         }
         reconfigurations += 1
-        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+        let shown = await withCheckedContinuation { (done: CheckedContinuation<Bool, Never>) in
             core.run { core in
                 core.change(mode: mode, video: video)
-                core.waitForFirstFrame { done.resume() }
+                core.waitForFirstFrame { done.resume(returning: $0) }
             }
         }
+        return shown && !asked
     }
 
     func applyLook(_ options: CaptureOptions) {
@@ -181,7 +203,8 @@ final class DeviceCamera: CaptureBackend {
         core.run { core in
             core.applyLook(options)
             guard measure else { return }
-            core.waitForFirstFrame {
+            core.waitForFirstFrame { shown in
+                guard shown else { return }
                 CameraTimingLog.shared.record(.look, milliseconds: started.duration(to: .now).milliseconds)
             }
         }
@@ -198,14 +221,14 @@ final class DeviceCamera: CaptureBackend {
         if !on { lookSample = nil }
     }
 
-    func flip() async {
+    func flip() async -> Bool {
         let side: CameraSide = state.side == .back ? .front : .back
         let (mode, video) = (mode, video)
         reconfigurations += 1
-        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+        return await withCheckedContinuation { (done: CheckedContinuation<Bool, Never>) in
             core.run { core in
                 core.configure(side: side, mode: mode, video: video)
-                core.waitForFirstFrame { done.resume() }
+                core.waitForFirstFrame { done.resume(returning: $0) }
             }
         }
     }
@@ -440,6 +463,31 @@ final class DeviceCamera: CaptureBackend {
     }
 }
 
+/// Hears from the photo output when the next photo can be taken (on the main thread).
+private final class ReadinessRelay: NSObject, AVCapturePhotoOutputReadinessCoordinatorDelegate {
+    private let deliver: @MainActor (ShutterReadiness) -> Void
+
+    init(_ deliver: @escaping @MainActor (ShutterReadiness) -> Void) {
+        self.deliver = deliver
+    }
+
+    func readinessCoordinator(
+        _ coordinator: AVCapturePhotoOutputReadinessCoordinator,
+        captureReadinessDidChange captureReadiness: AVCapturePhotoOutput.CaptureReadiness
+    ) {
+        let readiness: ShutterReadiness =
+            switch captureReadiness {
+            case .ready: .ready
+            case .notReadyWaitingForCapture, .notReadyWaitingForProcessing: .notReady
+            // Busy for a moment, or the session still starting: a tap is taken.
+            case .notReadyMomentarily, .sessionNotRunning: .busy
+            @unknown default: .busy
+            }
+        let deliver = deliver
+        MainActor.assumeIsolated { deliver(readiness) }
+    }
+}
+
 /// Carries something that isn't marked `Sendable` from the camera's queue to the main thread,
 /// where it is only read.
 struct Carry<Value>: @unchecked Sendable {
@@ -504,20 +552,20 @@ final class FrameCollector: @unchecked Sendable {
 
 /// Runs its work the first time it is asked to, never again (for whichever comes first: the
 /// awaited event or its time-out).
-final class RunOnce: @unchecked Sendable {
+final class RunOnce<Value: Sendable>: @unchecked Sendable {
     private let lock = NSLock()
-    private var work: (@Sendable () -> Void)?
+    private var work: (@Sendable (Value) -> Void)?
 
-    init(_ work: @escaping @Sendable () -> Void) {
+    init(_ work: @escaping @Sendable (Value) -> Void) {
         self.work = work
     }
 
-    func run() {
-        let pending: (@Sendable () -> Void)? = lock.withLock {
+    func run(_ value: Value) {
+        let pending: (@Sendable (Value) -> Void)? = lock.withLock {
             defer { work = nil }
             return work
         }
-        pending?()
+        pending?(value)
     }
 }
 
@@ -547,6 +595,10 @@ final class CaptureCore: NSObject, @unchecked Sendable {
     private let metadataOutput = AVCaptureMetadataOutput()
     private var depthSynchronizer: AVCaptureDataOutputSynchronizer?
     private let metalView: MetalPreviewView
+    /// Tells the screen whether the shutter can take the next photo (its delegate is set by
+    /// `DeviceCamera`, on the main thread).
+    let readiness: AVCapturePhotoOutputReadinessCoordinator
+    private let frames = FrameGate()
     private let previewRelay: PreviewFrameRelay
     private let subjectRelay = SubjectMetadataRelay()
     private let timeLapse = TimeLapseRecorder()
@@ -569,6 +621,8 @@ final class CaptureCore: NSObject, @unchecked Sendable {
     private var lockedSwitchingForRecording = false
     private var lockedWhiteBalanceForRecording = false
     private var wantRunning = false
+    /// When the session last was found or got running, for the timings.
+    private var startReturned = ContinuousClock.now
     private var observers: [NSObjectProtocol] = []
     private var activeExternalURL: URL?
     private let controlsRelay = CameraControlsRelay()
@@ -606,8 +660,11 @@ final class CaptureCore: NSObject, @unchecked Sendable {
 
     init(metalView: MetalPreviewView) {
         self.metalView = metalView
-        self.previewRelay = PreviewFrameRelay(metalView: metalView)
+        self.previewRelay = PreviewFrameRelay(metalView: metalView, frames: frames)
+        self.readiness = AVCapturePhotoOutputReadinessCoordinator(photoOutput: photoOutput)
         super.init()
+        timeLapse.frames = frames
+        panoramaCollector.frames = frames
         frameOutput.alwaysDiscardsLateVideoFrames = true
         frameOutput.setSampleBufferDelegate(timeLapse, queue: timeLapse.queue)
         previewOutput.alwaysDiscardsLateVideoFrames = true
@@ -706,6 +763,7 @@ final class CaptureCore: NSObject, @unchecked Sendable {
     }
 
     func configure(side: CameraSide, mode: CameraMode, video: CaptureOptions?) {
+        let began = ContinuousClock.now
         self.side = side
         self.mode = mode
         self.video = video
@@ -730,6 +788,7 @@ final class CaptureCore: NSObject, @unchecked Sendable {
         prepare(device)
         state = describe(device)
         publish(device: device)
+        CameraTimingLog.shared.record(.configure, milliseconds: began.duration(to: .now).milliseconds)
     }
 
     func change(mode: CameraMode, video: CaptureOptions) {
@@ -738,6 +797,7 @@ final class CaptureCore: NSObject, @unchecked Sendable {
         if Self.camera(side, mode: mode, options: video) != device {
             return configure(side: side, mode: mode, video: video)
         }
+        let began = ContinuousClock.now
         self.mode = mode
         self.video = video
         session.beginConfiguration()
@@ -747,6 +807,7 @@ final class CaptureCore: NSObject, @unchecked Sendable {
         applyManual(on: device)
         state = describe(device)
         publish(device: nil)
+        CameraTimingLog.shared.record(.configure, milliseconds: began.duration(to: .now).milliseconds)
     }
 
     func prepareForMultiCam(video: CaptureOptions?) {
@@ -767,20 +828,57 @@ final class CaptureCore: NSObject, @unchecked Sendable {
                 allowPlayback: video?.allowAudioPlayback == true, allowAirPodsMic: video?.allowAirPodsMic == true,
                 needsAudio: mode != .timeLapse)
         }
-        if !session.isRunning { session.startRunning() }
+        if !session.isRunning {
+            let began = ContinuousClock.now
+            session.startRunning()
+            CameraTimingLog.shared.record(.startRunning, milliseconds: began.duration(to: .now).milliseconds)
+        }
+        startReturned = .now
     }
 
-    /// Calls `done` (on the camera's queue) once the next picture arrives, so a switch ends when
-    /// the new picture is there and not after a fixed time. Without frames to watch, a moment later.
-    func waitForFirstFrame(_ done: @escaping @Sendable () -> Void) {
-        guard session.isRunning, session.outputs.contains(previewOutput) else {
-            queue.asyncAfter(deadline: .now() + 0.06) { done() }
+    /// Starts the camera (if it isn't already kept running) and calls `done` once its first new
+    /// picture is on screen, as `waitForFirstFrame` does.
+    func startShowing(_ done: @escaping @Sendable (Bool) -> Void) {
+        // Asked for before a cold start, so the very first picture counts: none can be older.
+        let cold = !session.isRunning
+        if !cold { startRunning() }
+        waitForFirstFrame(starting: cold) { [weak self] shown in
+            // On the camera's queue, so after `startRunning` below has returned.
+            if shown, let self {
+                CameraTimingLog.shared.record(
+                    .firstFrame, milliseconds: self.startReturned.duration(to: .now).milliseconds)
+            }
+            done(shown)
+        }
+        if cold {
+            startRunning()
+            // Starting may have given the session another clock (the microphone's).
+            frames.clock = session.synchronizationClock
+        }
+    }
+
+    /// While the camera screen is away and the camera only stays ready, nothing is done with
+    /// its frames.
+    func setIdle(_ idle: Bool) {
+        previewRelay.setIdle(idle)
+    }
+
+    /// Calls `done` (on the camera's queue) once a picture captured from now on is on screen, so
+    /// a switch ends when the new picture is there and not after a fixed time. `false` when there
+    /// was none to see: video modes without scopes have no frames to watch, and after two seconds
+    /// without one the screen goes on anyway. Such a wait is not a measurement.
+    /// `starting`: the session is about to be started on this queue.
+    func waitForFirstFrame(starting: Bool = false, _ done: @escaping @Sendable (Bool) -> Void) {
+        let watched = [previewOutput, frameOutput] as [AVCaptureOutput]
+        guard starting || session.isRunning, watched.contains(where: session.outputs.contains) else {
+            queue.asyncAfter(deadline: .now() + 0.06) { done(false) }
             return
         }
+        frames.clock = session.synchronizationClock
         let once = RunOnce(done)
-        previewRelay.whenNextFrame { [weak self] in self?.queue.async { once.run() } }
+        frames.wait { [weak self] in self?.queue.async { once.run(true) } }
         // Never longer than this, whatever happens.
-        queue.asyncAfter(deadline: .now() + 0.8) { once.run() }
+        queue.asyncAfter(deadline: .now() + 2) { once.run(false) }
     }
 
     /// The small live picture for the filter buttons, five times a second while on.
@@ -1210,6 +1308,22 @@ final class CaptureCore: NSObject, @unchecked Sendable {
             state.videoFormat = nil
         }
         applyComposition(on: device)
+        applyDeferredStart()
+    }
+
+    /// The picture first: the outputs it doesn't need start a moment after the session
+    /// (iOS 26's deferred start; a capture asked for earlier makes the session start them).
+    /// What draws the picture (preview frames, depth paired with them, the frames of time-lapse
+    /// and panorama) is never deferred. Only inside `beginConfiguration`/`commitConfiguration`.
+    private func applyDeferredStart() {
+        for output in session.outputs where output.isDeferredStartSupported {
+            // Several photos before the deferred start has run need responsive capture, so
+            // without it the photo output starts with the session.
+            let deferred =
+                output === movieOutput || output === metadataOutput
+                || (output === photoOutput && (!mode.isStill || photoOutput.isResponsiveCaptureEnabled))
+            if output.isDeferredStartEnabled != deferred { output.isDeferredStartEnabled = deferred }
+        }
     }
 
     /// Watches people, faces, dogs and cats in photo/portrait mode so depth data can be captured
@@ -1352,17 +1466,20 @@ final class CaptureCore: NSObject, @unchecked Sendable {
     private func configureAudioInput() {
         guard let audioInput else { return }
         let wanted = video?.audioChannelMode ?? .stereo
+        var channels = audioInput.multichannelAudioMode
         if wanted == .spatial && audioInput.isMultichannelAudioModeSupported(.firstOrderAmbisonics) {
-            audioInput.multichannelAudioMode = .firstOrderAmbisonics
+            channels = .firstOrderAmbisonics
         } else if wanted != .mono && audioInput.isMultichannelAudioModeSupported(.stereo) {
-            audioInput.multichannelAudioMode = .stereo
+            channels = .stereo
         } else if audioInput.isMultichannelAudioModeSupported(.none) {
-            audioInput.multichannelAudioMode = .none
+            channels = .none
         }
+        // Only when it changes: setting it may rebuild the sound's path.
+        if audioInput.multichannelAudioMode != channels { audioInput.multichannelAudioMode = channels }
         // Wind noise removal requires multichannelAudioMode != .none on iOS 18+/26+.
         if audioInput.isWindNoiseRemovalSupported {
-            audioInput.isWindNoiseRemovalEnabled =
-                (video?.windNoiseRemoval ?? true) && audioInput.multichannelAudioMode != .none
+            let wind = (video?.windNoiseRemoval ?? true) && audioInput.multichannelAudioMode != .none
+            if audioInput.isWindNoiseRemovalEnabled != wind { audioInput.isWindNoiseRemovalEnabled = wind }
         }
     }
 
@@ -1411,6 +1528,10 @@ final class CaptureCore: NSObject, @unchecked Sendable {
         let setup = "\(allowPlayback)-\(allowAirPodsMic)-\(needsAudio)"
         guard setup != audioSessionSetup else { return }
         audioSessionSetup = setup
+        let began = ContinuousClock.now
+        defer {
+            CameraTimingLog.shared.record(.audioSession, milliseconds: began.duration(to: .now).milliseconds)
+        }
         guard needsAudio else {
             session.automaticallyConfiguresApplicationAudioSession = true
             return
@@ -1849,6 +1970,7 @@ final class CaptureCore: NSObject, @unchecked Sendable {
             done(photo)
         }
         photos[id] = capture
+        readiness.startTrackingCaptureRequest(using: settings)
         photoOutput.capturePhoto(with: settings, delegate: capture)
     }
 
@@ -1889,6 +2011,8 @@ final class CaptureCore: NSObject, @unchecked Sendable {
         if !session.outputs.contains(movieOutput), session.canAddOutput(movieOutput) {
             session.addOutput(movieOutput)
         }
+        // It records at once.
+        if movieOutput.isDeferredStartSupported { movieOutput.isDeferredStartEnabled = false }
         addMicrophone()
         if let largest = device.activeFormat.supportedMaxPhotoDimensions.max(by: {
             $0.width * $0.height < $1.width * $1.height
@@ -2076,16 +2200,17 @@ final class CameraControlsRelay: NSObject, AVCaptureSessionControlsDelegate, @un
 /// well-spaced `CGImage` frames so pixel-buffer pools stay free.
 final class PanoramaCollector: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     let queue = DispatchQueue(label: "halden.panorama", qos: .userInitiated)
+    var frames: FrameGate?
     private let ciContext = CIContext(options: [.cacheIntermediates: false])
     private var active = false
     private var direction = PanoramaDirection.leftToRight
-    private var frames: [CGImage] = []
+    private var collected: [CGImage] = []
     private var lastCaptureTime: Double = 0
 
     func begin(direction: PanoramaDirection) {
         queue.async {
             self.direction = direction
-            self.frames = []
+            self.collected = []
             self.lastCaptureTime = 0
             self.active = true
         }
@@ -2094,30 +2219,31 @@ final class PanoramaCollector: NSObject, AVCaptureVideoDataOutputSampleBufferDel
     func cancel() {
         queue.async {
             self.active = false
-            self.frames = []
+            self.collected = []
         }
     }
 
     func finish(_ done: @escaping @Sendable ([CGImage], PanoramaDirection) -> Void) {
         queue.async {
             self.active = false
-            let collected = self.frames
+            let images = self.collected
             let dir = self.direction
-            self.frames = []
-            done(collected, dir)
+            self.collected = []
+            done(images, dir)
         }
     }
 
     func captureOutput(
         _ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection
     ) {
-        guard active, frames.count < 24, let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        for waiter in frames?.arrived(sampleBuffer) ?? [] { waiter() }
+        guard active, collected.count < 24, let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         let now = ProcessInfo.processInfo.systemUptime
         guard now - lastCaptureTime >= 0.16 else { return }
         lastCaptureTime = now
         let ci = CIImage(cvPixelBuffer: buffer)
         if let cg = ciContext.createCGImage(ci, from: ci.extent) {
-            frames.append(cg)
+            collected.append(cg)
         }
     }
 }
@@ -2184,8 +2310,6 @@ final class PhotoCapture: NSObject, AVCapturePhotoCaptureDelegate, @unchecked Se
     private var photo: TakenPhoto?
     private var rawData: Data?
     private var movie: URL?
-    private let started = ContinuousClock.now
-
     init(
         request: PhotoRequest, heic: Bool, preview: (@Sendable (CGImage) -> Void)? = nil,
         done: @escaping @Sendable (TakenPhoto?) -> Void
@@ -2218,7 +2342,10 @@ final class PhotoCapture: NSObject, AVCapturePhotoCaptureDelegate, @unchecked Se
     func photoOutput(
         _ output: AVCapturePhotoOutput, didCapturePhotoFor resolvedSettings: AVCaptureResolvedPhotoSettings
     ) {
-        CameraTimingLog.shared.record(.shutterToReady, milliseconds: started.duration(to: .now).milliseconds)
+        // From the tap on. The frames of a Night Mode series are measured as one, by the model.
+        guard !request.prioritizeFastest else { return }
+        CameraTimingLog.shared.record(
+            .shutterToReady, milliseconds: request.requested.duration(to: .now).milliseconds)
     }
 
     /// The embedded thumbnail (or a quick downscale), turned upright.

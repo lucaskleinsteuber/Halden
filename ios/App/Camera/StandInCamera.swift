@@ -58,6 +58,7 @@ final class StandInCamera: CaptureBackend {
         manualLimits: ManualLimits(
             shutter: (1.0 / 8000)...1, iso: 50...3200, exposureBias: -8...8, kelvin: 2500...9500))
     private(set) var zoomNow = 1.0
+    let shutterReadiness = ShutterReadiness.ready
     private(set) var lookSample: CGImage?
     private(set) var reconfigurations = 0
     private(set) var readings =
@@ -112,7 +113,8 @@ final class StandInCamera: CaptureBackend {
             portraitLighting: mode == .portrait ? video.portraitLighting : nil)
     }
 
-    func start() {}
+    func start(requested: ContinuousClock.Instant) {}
+    func standBy() {}
     func stop() {
         watchFrameTask?.cancel()
         watchFrameTask = nil
@@ -133,7 +135,7 @@ final class StandInCamera: CaptureBackend {
     }
 
     /// Takes about as long as the real camera to change its format.
-    func setMode(_ mode: CameraMode, options video: CaptureOptions) async {
+    func setMode(_ mode: CameraMode, options video: CaptureOptions) async -> Bool {
         reconfigurations += 1
         options = video
         try? await Task.sleep(for: .milliseconds(200))
@@ -177,9 +179,10 @@ final class StandInCamera: CaptureBackend {
             case .timeLapse: video.timeLapseInterval.map { "every \(CameraMode.intervalText($0))" } ?? "Auto"
             case .spatial: "Spatial · 1080p · 30 fps"
             }
+        return true
     }
 
-    func flip() async {
+    func flip() async -> Bool {
         reconfigurations += 1
         try? await Task.sleep(for: .milliseconds(150))
         state.side = state.side == .back ? .front : .back
@@ -187,6 +190,7 @@ final class StandInCamera: CaptureBackend {
         state.zoomRange = state.side == .back ? Self.backRange : 1...5
         zoomNow = 1
         state.hasFlash = state.side == .back
+        return true
     }
 
     /// Glides like the real camera, in doublings, so the screen can be tried in the simulator.

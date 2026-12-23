@@ -58,6 +58,15 @@ public enum CameraChangeScope: Int, Comparable, Sendable {
 public enum CameraTimingKind: String, Codable, Sendable, CaseIterable, Identifiable {
     /// Opening the camera tab until the first picture.
     case open
+    /// Parts of the way there, to see where the time goes: setting the camera up (inputs,
+    /// outputs, format), …
+    case configure
+    /// … setting up the audio session (only when what is wanted changes), …
+    case audioSession
+    /// … starting the capture session, …
+    case startRunning
+    /// … and from the started session to the first picture.
+    case firstFrame
     /// A mode change (photo ↔ video …) until the first picture in the new mode.
     case modeSwitch
     /// Turning the camera around until the first picture.
@@ -74,6 +83,10 @@ public enum CameraTimingKind: String, Codable, Sendable, CaseIterable, Identifia
     public var title: String {
         switch self {
         case .open: "Open camera"
+        case .configure: "· Set up camera"
+        case .audioSession: "· Set up sound"
+        case .startRunning: "· Start camera"
+        case .firstFrame: "· Wait for first picture"
         case .modeSwitch: "Change mode"
         case .flip: "Turn camera around"
         case .look: "Filter or style"
@@ -82,15 +95,13 @@ public enum CameraTimingKind: String, Codable, Sendable, CaseIterable, Identifia
         }
     }
 
-    /// The target on an iPhone 15, in milliseconds.
-    public var targetMilliseconds: Double {
+    /// The target on an iPhone 15, in milliseconds; none for the parts of a measurement.
+    public var targetMilliseconds: Double? {
         switch self {
-        case .open: 300
-        case .modeSwitch: 350
-        case .flip: 450
+        case .open, .modeSwitch, .flip, .shutterToThumbnail: 200
         case .look: 34
-        case .shutterToThumbnail: 300
         case .shutterToReady: 150
+        case .configure, .audioSession, .startRunning, .firstFrame: nil
         }
     }
 }
