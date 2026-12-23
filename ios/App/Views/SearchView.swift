@@ -274,7 +274,10 @@ struct SearchView: View {
             return
         }
         if query.worksOnThePhone {
-            results = Search.filter(app.library, by: query)
+            let library = app.library
+            let found = await Task.detached(priority: .userInitiated) { Search.filter(library, by: query) }.value
+            guard !Task.isCancelled else { return }
+            results = found
             captions = [:]
             phase = .done(understood: true)
             version += 1

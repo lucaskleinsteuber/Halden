@@ -226,8 +226,7 @@ struct MapGroupView: View {
         .ignoresSafeArea(edges: .bottom)
         .navigationTitle("\(ids.count) \(ids.count == 1 ? "photo" : "photos")")
         .task(id: app.libraryVersion) {
-            let wanted = Set(ids)
-            photos = app.library.filter { wanted.contains($0.id) }
+            photos = app.snapshot.all.assets(withIds: ids)
             loaded += 1
         }
     }

@@ -21,6 +21,12 @@ part of the first versions.
 - App: the camera starts the picture first and the rest a moment later (iOS 26 deferred start).
   Camera targets are now 200 ms (open, mode change, turning around, thumbnail).
 - App: the camera screen only redraws the parts that change.
+- App: stays quick with tens of thousands of photos: what a change to the library or
+  the uploads costs is worked out away from the main thread and passed on at most about four
+  times a second (a single photo still shows at once), and the grid only touches the cells on
+  screen.
+- App: fast scrolling no longer piles up pictures nobody needs: only a few are decoded at once,
+  visible ones first, and what has scrolled past is dropped.
 
 ### Fixed
 

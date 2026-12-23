@@ -245,14 +245,19 @@ struct MediaKindsSection: View {
                 }
             }
             .padding()
-            .task(id: app.libraryVersion) { count() }
+            .task(id: app.libraryVersion) { await count() }
         } else {
-            Color.clear.frame(height: 0).task(id: app.libraryVersion) { count() }
+            Color.clear.frame(height: 0).task(id: app.libraryVersion) { await count() }
         }
     }
 
-    private func count() {
-        counts = MediaKind.groups(in: app.library).map { ($0.kind, $0.assets.count) }
+    /// Every kind looks at every photo: not on the main thread.
+    private func count() async {
+        let library = app.library
+        let found = await Task.detached(priority: .userInitiated) {
+            MediaKind.groups(in: library).map { ($0.kind, $0.assets.count) }
+        }.value
+        if !Task.isCancelled { counts = found }
     }
 }
 
@@ -402,7 +407,15 @@ struct MediaKindView: View {
         }
         .navigationTitle(kind.title)
         .task(id: app.libraryVersion) {
-            photos = app.library.filter(kind.matches)
+            let (library, kind) = (app.library, kind)
+            // At once the first time, so the screen never opens empty; later changes are
+            // looked through away from the main thread.
+            let found =
+                loaded == 0
+                ? library.filter(kind.matches)
+                : await Task.detached(priority: .userInitiated) { library.filter(kind.matches) }.value
+            guard !Task.isCancelled else { return }
+            photos = found
             loaded += 1
         }
     }

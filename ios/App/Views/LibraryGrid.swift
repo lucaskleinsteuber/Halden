@@ -7,6 +7,9 @@ import UIKit
 /// come decoded and scaled from `ImagePipeline`, off the main thread.
 struct LibraryGrid: UIViewControllerRepresentable {
     let assets: [LocalAsset]
+    /// `assets` with its ids and positions, when the caller has them ready: the library's are
+    /// made away from the main thread. Else they are worked out here.
+    var content: GridContent? = nil
     /// Changes whenever `assets` does; comparing 50,000 assets on every upload step would cost.
     let version: Int
     let uploads: [String: Double]
@@ -28,7 +31,8 @@ struct LibraryGrid: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: GridController, context: Context) {
         controller.open = open
         controller.show(
-            assets: assets, version: version, uploads: uploads, selection: selection, burstCounts: burstCounts,
+            assets: assets, content: content, version: version, uploads: uploads, selection: selection,
+            burstCounts: burstCounts,
             showFavorites: showFavorites, captions: captions)
     }
 }
@@ -41,13 +45,15 @@ final class GridController: UIViewController, UICollectionViewDelegate, UICollec
     var open: (String) -> Void
     private var collectionView: UICollectionView!
     private var dataSource: UICollectionViewDiffableDataSource<Int, String>!
-    private var assets: [String: LocalAsset] = [:]
+    private var content = GridContent([])
     private var uploads: [String: Double] = [:]
     private var selection: Set<String>?
     private var burstCounts: [String: Int] = [:]
     private var showFavorites = true
     private var captions: [String: String] = [:]
     private var shownVersion = -1
+    /// Whether the data source has its section yet.
+    private var listed = false
 
     init(pipeline: ImagePipeline, open: @escaping (String) -> Void) {
         self.pipeline = pipeline
@@ -100,95 +106,101 @@ final class GridController: UIViewController, UICollectionViewDelegate, UICollec
         return Int((width / CGFloat(columns) * traitCollection.displayScale).rounded(.up))
     }
 
+    /// Costs only what is on screen, however many photos there are, unless photos came, went or
+    /// moved. Cells off screen are brought up to date as they appear (`willDisplay`).
     func show(
-        assets list: [LocalAsset], version: Int, uploads newUploads: [String: Double],
-        selection newSelection: Set<String>?, burstCounts newBurstCounts: [String: Int] = [:],
-        showFavorites newShowFavorites: Bool = true, captions newCaptions: [String: String] = [:]
+        assets list: [LocalAsset], content prepared: GridContent? = nil, version: Int,
+        uploads newUploads: [String: Double], selection newSelection: Set<String>?,
+        burstCounts newBurstCounts: [String: Int] = [:], showFavorites newShowFavorites: Bool = true,
+        captions newCaptions: [String: String] = [:]
     ) {
         guard dataSource != nil else { return }
-        var snapshot = dataSource.snapshot()
-        var changed = Set<String>()
         var reorder = false
         var animate = false
         if version != shownVersion {
             shownVersion = version
-            var byId: [String: LocalAsset] = [:]
-            byId.reserveCapacity(list.count)
-            for asset in list {
-                if let old = assets[asset.id], old != asset { changed.insert(asset.id) }
-                byId[asset.id] = asset
-            }
-            assets = byId
-            let ids = list.map(\.id)
-            if snapshot.numberOfSections == 0 || ids != snapshot.itemIdentifiers {
-                let before = snapshot.numberOfItems
-                snapshot = NSDiffableDataSourceSnapshot()
-                snapshot.appendSections([0])
-                snapshot.appendItems(ids)
+            let next = prepared ?? GridContent(list, reusing: content)
+            // Told apart at once when the order is the same: the ids are then the same array.
+            if !listed || next.ids != content.ids {
                 reorder = true
                 // Big jumps (first load, a full sync) without animation; single photos animate.
-                animate = before > 0 && abs(ids.count - before) < 50
+                animate = !content.ids.isEmpty && abs(next.ids.count - content.ids.count) < 50
             }
+            content = next
         }
-        if newBurstCounts != burstCounts {
-            for id in Set(burstCounts.keys).union(newBurstCounts.keys)
-            where burstCounts[id] != newBurstCounts[id] {
-                changed.insert(id)
-            }
-            burstCounts = newBurstCounts
-        }
-        for (id, progress) in newUploads where uploads[id] != progress { changed.insert(id) }
-        for id in uploads.keys where newUploads[id] == nil { changed.insert(id) }
         uploads = newUploads
-        if newCaptions != captions {
-            for id in Set(captions.keys).union(newCaptions.keys) where captions[id] != newCaptions[id] {
-                changed.insert(id)
-            }
-            captions = newCaptions
+        selection = newSelection
+        burstCounts = newBurstCounts
+        showFavorites = newShowFavorites
+        captions = newCaptions
+        // The cells on screen first, while the data source still says which photo each shows.
+        for path in collectionView.indexPathsForVisibleItems {
+            if let cell = collectionView.cellForItem(at: path) as? GridCell { update(cell, at: path) }
         }
-        if newShowFavorites != showFavorites {
-            showFavorites = newShowFavorites
-            changed.formUnion(collectionView.indexPathsForVisibleItems.compactMap { dataSource.itemIdentifier(for: $0) })
-        }
-        if newSelection != selection {
-            let before = selection ?? []
-            let after = newSelection ?? []
-            // Entering or leaving the choosing: every visible cell; else only the ones that changed.
-            if (selection == nil) != (newSelection == nil) {
-                changed.formUnion(
-                    collectionView.indexPathsForVisibleItems.compactMap { dataSource.itemIdentifier(for: $0) })
-            } else {
-                changed.formUnion(before.symmetricDifference(after))
-            }
-            selection = newSelection
-        }
-        let shown = changed.filter { snapshot.indexOfItem($0) != nil }
-        if !shown.isEmpty { snapshot.reconfigureItems(Array(shown)) }
-        if reorder || !shown.isEmpty {
+        if reorder {
+            listed = true
+            var snapshot = NSDiffableDataSourceSnapshot<Int, String>()
+            snapshot.appendSections([0])
+            snapshot.appendItems(content.ids)
             dataSource.apply(snapshot, animatingDifferences: animate)
         }
     }
 
+    private func state(of asset: LocalAsset) -> GridCell.State {
+        GridCell.State(
+            asset: asset, upload: uploads[asset.id], selected: selection.map { $0.contains(asset.id) },
+            burstCount: burstCounts[asset.id] ?? 1, showFavorite: showFavorites, caption: captions[asset.id])
+    }
+
+    /// Configures a cell again if what it shows has changed since.
+    private func update(_ cell: GridCell, at path: IndexPath) {
+        guard let id = dataSource.itemIdentifier(for: path), let asset = content.asset(id),
+            cell.state != state(of: asset)
+        else { return }
+        configure(cell, id: id)
+    }
+
     private func configure(_ cell: GridCell, id: String) {
-        guard let asset = assets[id] else { return }
-        cell.show(
-            asset: asset, upload: uploads[id], selected: selection.map { $0.contains(id) },
-            burstCount: burstCounts[id] ?? 1, showFavorite: showFavorites, caption: captions[id])
+        guard let asset = content.asset(id) else { return }
+        cell.show(state(of: asset))
         let pixels = cellPixels
+        let key = ImagePipeline.key(asset, pixels: pixels) as String
+        // The same picture, there or on its way: only what lies over it changed.
+        if cell.pictureKey == key, cell.hasImage || cell.loading != nil { return }
+        cell.loading?.cancel()
+        cell.loading = nil
+        cell.pictureKey = key
         if let image = pipeline.cached(asset, pixels: pixels) {
             cell.setImage(UIImage(cgImage: image.cgImage), for: id)
             return
         }
         cell.setImage(nil, for: id)
         cell.loading = Task { [pipeline] in
-            guard let image = await pipeline.image(for: asset, pixels: pixels), !Task.isCancelled else { return }
-            cell.setImage(UIImage(cgImage: image.cgImage), for: id)
+            let image = await pipeline.image(for: asset, pixels: pixels)
+            // Cancelled: the cell has moved on, and `loading` is no longer this task.
+            guard !Task.isCancelled else { return }
+            cell.loading = nil
+            if let image { cell.setImage(UIImage(cgImage: image.cgImage), for: id) }
         }
     }
 
+    /// A cell may have been made ready ahead of time, or kept, while something changed.
+    func collectionView(
+        _ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt indexPath: IndexPath
+    ) {
+        if let cell = cell as? GridCell { update(cell, at: indexPath) }
+    }
+
+    private func assets(at paths: [IndexPath]) -> [LocalAsset] {
+        paths.compactMap { dataSource.itemIdentifier(for: $0) }.compactMap { content.asset($0) }
+    }
+
     func collectionView(_ collectionView: UICollectionView, prefetchItemsAt indexPaths: [IndexPath]) {
-        let soon = indexPaths.compactMap { dataSource.itemIdentifier(for: $0) }.compactMap { assets[$0] }
-        pipeline.prefetch(soon, pixels: cellPixels)
+        pipeline.prefetch(assets(at: indexPaths), pixels: cellPixels)
+    }
+
+    func collectionView(_ collectionView: UICollectionView, cancelPrefetchingForItemsAt indexPaths: [IndexPath]) {
+        pipeline.cancelPrefetch(assets(at: indexPaths), pixels: cellPixels)
     }
 
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
@@ -198,6 +210,17 @@ final class GridController: UIViewController, UICollectionViewDelegate, UICollec
 }
 
 final class GridCell: UICollectionViewCell {
+    /// Everything a cell draws besides the picture's pixels.
+    struct State: Equatable {
+        var asset: LocalAsset
+        var upload: Double?
+        /// `nil` while not choosing.
+        var selected: Bool?
+        var burstCount: Int
+        var showFavorite: Bool
+        var caption: String?
+    }
+
     private let imageView = UIImageView()
     private let badge = UIImageView()
     private let progress = ProgressRing()
@@ -207,7 +230,12 @@ final class GridCell: UICollectionViewCell {
     private let captionBack = UIView()
     private let caption = UILabel()
     private(set) var shownId: String?
+    /// What the cell was last configured with.
+    private(set) var state: State?
+    /// Which picture it shows or waits for (`ImagePipeline.key`).
+    var pictureKey: String?
     var loading: Task<Void, Never>?
+    var hasImage: Bool { imageView.image != nil }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -274,14 +302,15 @@ final class GridCell: UICollectionViewCell {
         super.prepareForReuse()
         loading?.cancel()
         loading = nil
+        pictureKey = nil
+        state = nil
         imageView.image = nil
     }
 
-    /// `selected`: `nil` while not choosing.
-    func show(
-        asset: LocalAsset, upload: Double?, selected: Bool? = nil, burstCount: Int = 1, showFavorite: Bool = true,
-        caption text: String? = nil
-    ) {
+    func show(_ state: State) {
+        self.state = state
+        let (asset, upload, selected) = (state.asset, state.upload, state.selected)
+        let (burstCount, showFavorite, text) = (state.burstCount, state.showFavorite, state.caption)
         shownId = asset.id
         caption.text = text
         captionBack.isHidden = text == nil

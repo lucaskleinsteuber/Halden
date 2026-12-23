@@ -11,6 +11,7 @@ struct WithoutPlaceView: View {
     @State private var suggestions: [String: PlaceSuggestion] = [:]
     @State private var choosing = false
     @State private var chosen: CLLocationCoordinate2D?
+    @State private var listed = false
 
     private let columns = [GridItem(.adaptive(minimum: 100), spacing: 2)]
 
@@ -56,8 +57,17 @@ struct WithoutPlaceView: View {
             }
         }
         .task(id: app.libraryVersion) {
-            assets = app.library.filter { !$0.hasLocation }
-            selected.formIntersection(assets.map(\.id))
+            let library = app.library
+            // At once the first time, so the screen never opens empty; later changes are
+            // looked through away from the main thread.
+            let found =
+                listed
+                ? await Task.detached(priority: .userInitiated) { library.filter { !$0.hasLocation } }.value
+                : library.filter { !$0.hasLocation }
+            guard !Task.isCancelled else { return }
+            listed = true
+            assets = found
+            selected.formIntersection(found.map(\.id))
         }
         .task { suggestions = await app.placeSuggestions() }
         .sheet(isPresented: $choosing) {

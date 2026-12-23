@@ -22,16 +22,18 @@ extension Notification.Name {
 final class AppModel {
     /// The server this phone belongs to; `nil` before pairing.
     private(set) var connection: ServerConnection?
+    /// The library with everything worked out from it, made away from the main thread.
+    private(set) var snapshot = LibrarySnapshot.empty
     /// Newest first, without trash.
-    private(set) var library: [LocalAsset] = []
+    var library: [LocalAsset] { snapshot.all.assets }
     /// Library with multi-photo bursts collapsed to their cover photo for the grid.
-    private(set) var gridLibrary: [LocalAsset] = []
+    var gridLibrary: [LocalAsset] { snapshot.grid.assets }
     /// Cover asset id → shot count for bursts with at least two photos.
-    private(set) var burstCounts: [String: Int] = [:]
-    /// Goes up whenever `library` changes, so views can tell cheaply.
+    var burstCounts: [String: Int] { snapshot.burstCounts }
+    /// Goes up whenever `library` or the hidden photos change, so views can tell cheaply.
     private(set) var libraryVersion = 0
     /// The favourites in `library`, newest first.
-    private(set) var favorites: [LocalAsset] = []
+    var favorites: [LocalAsset] { snapshot.favorites.assets }
     /// The albums, in their order, with their cover and size.
     private(set) var albums: [AlbumSummary] = []
     /// The folders for albums.
@@ -168,7 +170,7 @@ final class AppModel {
 
     /// All photos in the same burst as `asset` (chronological), or `[asset]` when standalone.
     func burstMembers(for asset: LocalAsset) -> [LocalAsset] {
-        Bursts.members(of: asset, in: library, chronological: true)
+        snapshot.burstMembers(of: asset)
     }
 
     /// Opens the camera in the requested mode/side and triggers a short self-timer (Siri / Shortcuts).
@@ -270,30 +272,11 @@ final class AppModel {
     }
 
     private func observe() {
-        observation =
-            ValueObservation
-            .tracking { db in
-                try LocalAsset
-                    .filter(sql: "trashedAt IS NULL AND deletedAt IS NULL AND hiddenAt IS NULL")
-                    .order(sql: "takenAt DESC, id")
-                    .fetchAll(db)
-            }
-            .start(in: database.writer, scheduling: .async(onQueue: .main)) { _ in
-            } onChange: { [weak self] assets in
-                MainActor.assumeIsolated {
-                    guard let self else { return }
-                    self.library = assets
-                    let stacks = Bursts.collapse(assets)
-                    self.gridLibrary = stacks.map(\.cover)
-                    var counts: [String: Int] = [:]
-                    for stack in stacks where stack.count > 1 {
-                        counts[stack.cover.id] = stack.count
-                    }
-                    self.burstCounts = counts
-                    self.favorites = assets.filter { $0.favoriteAt != nil }
-                    self.libraryVersion += 1
-                }
-            }
+        observation = database.observeLibrary { [weak self] snapshot in
+            guard let self else { return }
+            self.snapshot = snapshot
+            self.libraryVersion += 1
+        }
         albumObservation =
             ValueObservation
             .tracking { db in try HaldenDatabase.albums(db) }
@@ -308,23 +291,11 @@ final class AppModel {
             } onChange: { [weak self] folders in
                 MainActor.assumeIsolated { self?.folders = folders }
             }
-        uploadObservation =
-            ValueObservation
-            .tracking { db in try UploadItem.filter(sql: "state <> 'done'").fetchAll(db) }
-            .start(in: database.writer, scheduling: .async(onQueue: .main)) { _ in
-            } onChange: { [weak self] items in
-                MainActor.assumeIsolated {
-                    // A Live Photo is two uploads: the grid shows them as one, by their bytes.
-                    var progress: [String: (sent: Int64, size: Int64)] = [:]
-                    for item in items {
-                        let before = progress[item.assetId] ?? (0, 0)
-                        progress[item.assetId] = (before.sent + item.sent, before.size + item.size)
-                    }
-                    self?.uploads = progress.mapValues { $0.size > 0 ? Double($0.sent) / Double($0.size) : 0 }
-                    if let summary = try? self?.database.uploadSummary() { self?.uploadSummary = summary }
-                    self?.showUploadActivity()
-                }
-            }
+        uploadObservation = database.observeUploads { [weak self] progress in
+            self?.uploads = progress.shares
+            self?.uploadSummary = progress.summary
+            self?.showUploadActivity()
+        }
     }
 
     /// The server from the last time, with its token from the Keychain.
@@ -487,7 +458,7 @@ final class AppModel {
                 let uploader = Uploader(database: database, files: files, client: client)
                 let permit = self?.uploadPermit ?? .nothing
                 self?.uploadsWaitBecause =
-                    (try? database.pendingUploads().isEmpty) == false
+                    (try? database.hasPendingUploads()) == true
                     ? UploadRules.reason(
                         for: permit, on: self?.network ?? .offline, atHome: self?.atHome ?? false,
                         settings: self?.settings ?? AppSettings())
@@ -867,11 +838,11 @@ final class AppModel {
     ) {
         guard let client else { throw APIError.unreachable("not connected") }
         let result = try await client.search(query)
-        let byId = Dictionary(library.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let library = snapshot.all
         var captions: [String: String] = [:]
         var assets: [LocalAsset] = []
         for hit in result.results {
-            guard let asset = byId[hit.id] else { continue }
+            guard let asset = library.asset(hit.id) else { continue }
             assets.append(asset)
             if let text = hit.text { captions[hit.id] = text }
         }
@@ -928,8 +899,9 @@ final class AppModel {
             guard let client else { throw APIError.unreachable("not connected") }
             groups = try await client.duplicates(kind)
         }
-        let shown = Set(library.map(\.id))
-        return Duplicates.remaining(groups, without: Set(groups.flatMap(\.photos).map(\.id)).subtracting(shown))
+        let library = snapshot.all
+        let gone = Set(groups.flatMap(\.photos).map(\.id)).filter { library.asset($0) == nil }
+        return Duplicates.remaining(groups, without: gone)
     }
 
     /// Merges the groups (each into its photo to keep); the copies go to Recently Deleted, here
@@ -1048,8 +1020,9 @@ final class AppModel {
 
     // MARK: Hidden
 
+    /// The hidden photos, newest first.
     func hiddenAssets() -> [LocalAsset] {
-        (try? database.hidden()) ?? []
+        snapshot.hidden
     }
 
     func hide(_ ids: [String]) { perform("hidden") { try $0.hide(ids) } }
@@ -1310,7 +1283,7 @@ final class AppModel {
     func enterBackground() {
         working?.cancel()
         working = nil
-        guard let client, (try? database.pendingUploads().isEmpty) == false else { return }
+        guard let client, (try? database.hasPendingUploads()) == true else { return }
         showUploadActivity(leaving: true)
         let time = UIApplication.shared.beginBackgroundTask(withName: "Hand over uploads")
         Task {
@@ -1333,7 +1306,7 @@ final class AppModel {
         }
         await background.handOver(client: client, permit: uploadPermit, settings: settings)
         while !Task.isCancelled, await readPhotos(client) {}
-        if (try? database.pendingUploads().isEmpty) == false || textRemaining + facesRemaining > 0 {
+        if (try? database.hasPendingUploads()) == true || textRemaining + facesRemaining > 0 {
             AppDelegate.scheduleProcessing()
         }
     }

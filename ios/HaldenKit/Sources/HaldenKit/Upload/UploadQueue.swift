@@ -25,29 +25,31 @@ public struct UploadSummary: Sendable, Equatable, Codable {
 
 extension HaldenDatabase {
     public func uploadSummary() throws -> UploadSummary {
-        try writer.read { db in
-            let round = try String.fetchOne(db, sql: "SELECT CAST(value AS TEXT) FROM meta WHERE key = 'uploadRound'")
-            guard
-                let start = try round.flatMap({ Int64($0) })
-                    ?? Int64.fetchOne(
-                        db, sql: "SELECT min(createdAt) FROM upload WHERE state <> 'done' AND state <> 'failed'")
-            else { return UploadSummary() }
-            // Counted in photos and videos: a Live Photo is one, though it is two files.
-            let row = try Row.fetchOne(
-                db,
-                sql: """
-                    SELECT count(*) AS total, sum(done) AS done, sum(failed) AS failed,
-                           sum(sent) AS sent, sum(size) AS size
-                    FROM (SELECT min(state = 'done') AS done,
-                                 max(state = 'failed') AS failed,
-                                 sum(CASE WHEN state = 'done' THEN size ELSE sent END) AS sent,
-                                 sum(size) AS size
-                          FROM upload WHERE createdAt >= ? AND role <> 'stream' GROUP BY assetId)
-                    """, arguments: [start])
-            return UploadSummary(
-                done: row?["done"] ?? 0, total: row?["total"] ?? 0, failed: row?["failed"] ?? 0,
-                bytesSent: row?["sent"] ?? 0, bytesTotal: row?["size"] ?? 0)
-        }
+        try writer.read { db in try Self.uploadSummary(db) }
+    }
+
+    static func uploadSummary(_ db: Database) throws -> UploadSummary {
+        let round = try String.fetchOne(db, sql: "SELECT CAST(value AS TEXT) FROM meta WHERE key = 'uploadRound'")
+        guard
+            let start = try round.flatMap({ Int64($0) })
+                ?? Int64.fetchOne(
+                    db, sql: "SELECT min(createdAt) FROM upload WHERE state <> 'done' AND state <> 'failed'")
+        else { return UploadSummary() }
+        // Counted in photos and videos: a Live Photo is one, though it is two files.
+        let row = try Row.fetchOne(
+            db,
+            sql: """
+                SELECT count(*) AS total, sum(done) AS done, sum(failed) AS failed,
+                       sum(sent) AS sent, sum(size) AS size
+                FROM (SELECT min(state = 'done') AS done,
+                             max(state = 'failed') AS failed,
+                             sum(CASE WHEN state = 'done' THEN size ELSE sent END) AS sent,
+                             sum(size) AS size
+                      FROM upload WHERE createdAt >= ? AND role <> 'stream' GROUP BY assetId)
+                """, arguments: [start])
+        return UploadSummary(
+            done: row?["done"] ?? 0, total: row?["total"] ?? 0, failed: row?["failed"] ?? 0,
+            bytesSent: row?["sent"] ?? 0, bytesTotal: row?["size"] ?? 0)
     }
 }
 

@@ -36,8 +36,6 @@ struct ViewerPager: UIViewControllerRepresentable {
 
     func updateUIViewController(_ pager: UIPageViewController, context: Context) {
         context.coordinator.parent = self
-        context.coordinator.index = Dictionary(
-            assets.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
@@ -45,21 +43,29 @@ struct ViewerPager: UIViewControllerRepresentable {
     @MainActor
     final class Coordinator: NSObject, UIPageViewControllerDataSource, UIPageViewControllerDelegate {
         var parent: ViewerPager
-        var index: [String: Int]
+        /// Where the last photo looked up was: the next one is near it, so finding it needs no
+        /// index of the whole library, which changes while photos are looked at.
+        private var near = 0
 
         init(parent: ViewerPager) {
             self.parent = parent
-            index = Dictionary(
-                parent.assets.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
+        }
+
+        private func position(of id: String) -> Int? {
+            guard let found = parent.assets.position(ofID: id, near: near) else { return nil }
+            near = found
+            return found
         }
 
         func page(for id: String) -> PageController? {
-            guard let position = index[id] else { return nil }
+            guard let position = position(of: id) else { return nil }
             return PageController(asset: parent.assets[position], app: parent.app)
         }
 
         private func neighbour(of controller: UIViewController, by step: Int) -> UIViewController? {
-            guard let page = controller as? PageController, let position = index[page.asset.id] else { return nil }
+            guard let page = controller as? PageController, let position = position(of: page.asset.id) else {
+                return nil
+            }
             let next = position + step
             guard parent.assets.indices.contains(next) else { return nil }
             return PageController(asset: parent.assets[next], app: parent.app)

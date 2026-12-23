@@ -9,7 +9,8 @@ struct FavoritesView: View {
 
     var body: some View {
         LibraryGrid(
-            assets: app.favorites, version: app.libraryVersion, uploads: app.uploads, pipeline: app.pipeline,
+            assets: app.favorites, content: app.snapshot.favorites, version: app.libraryVersion, uploads: app.uploads,
+            pipeline: app.pipeline,
             selection: selection, showFavorites: false
         ) { id in
             if var chosen = selection {

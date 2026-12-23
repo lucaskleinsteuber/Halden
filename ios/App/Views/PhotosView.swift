@@ -91,8 +91,7 @@ struct PhotosView: View {
                 case .mapGroup(let ids):
                     MapGroupView(ids: ids) { photo in path.append(.photoInGroup(photo, group: ids)) }
                 case .photoInGroup(let photo, let ids):
-                    let wanted = Set(ids)
-                    PhotoView(start: photo, assets: app.library.filter { wanted.contains($0.id) })
+                    PhotoView(start: photo, assets: app.snapshot.all.assets(withIds: ids))
                 case .folder(let id):
                     AlbumsView(folderId: id) { route in path.append(route) }
                         .navigationTitle(app.folders.first { $0.id == id }?.name ?? "Folder")
@@ -119,7 +118,8 @@ struct PhotosView: View {
 
     private var library: some View {
         LibraryGrid(
-            assets: app.gridLibrary, version: app.libraryVersion, uploads: app.uploads, pipeline: app.pipeline,
+            assets: app.gridLibrary, content: app.snapshot.grid, version: app.libraryVersion, uploads: app.uploads,
+            pipeline: app.pipeline,
             selection: selection, burstCounts: app.burstCounts, showFavorites: app.settings.showFavoritesInGrid
         ) { id in
             if var chosen = selection {

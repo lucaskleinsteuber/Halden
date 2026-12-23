@@ -191,8 +191,8 @@ struct PersonView: View {
         }
         .task(id: person?.photoCount) {
             let ids = await app.photos(ofPerson: id)
-            let byId = Dictionary(app.library.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-            photos = ids.compactMap { byId[$0] }
+            let library = app.snapshot.all
+            photos = ids.compactMap { library.asset($0) }
             loaded += 1
         }
     }
