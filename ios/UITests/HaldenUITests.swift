@@ -69,9 +69,9 @@ final class HaldenUITests: XCTestCase {
         let recordings = app.switches["locate-screen-recordings"]
         for _ in 0..<4 where !recordings.exists { app.swipeUp() }
         XCTAssertTrue(recordings.exists)
-        toggle.switches.firstMatch.tap()
+        toggle.flip()
         XCTAssertTrue(recordings.waitForNonExistence(timeout: 5), "sub-options hide when off")
-        toggle.switches.firstMatch.tap()
+        toggle.flip()
         XCTAssertTrue(recordings.waitForExistence(timeout: 5), "sub-options return when on")
 
         tabs.buttons["Photos"].tap()
@@ -199,7 +199,7 @@ final class HaldenUITests: XCTestCase {
         drawerChip("drawer-exposure").tap()
         let evSlider = app.sliders["drawer-ev-slider"]
         XCTAssertTrue(evSlider.waitForExistence(timeout: 5))
-        evSlider.adjust(toNormalizedSliderPosition: 0.75)
+        evSlider.slide(to: 0.75)
         app.buttons["drawer-ev-reset"].tap()
 
         // Resolution (48 MP) and RAW.
@@ -280,7 +280,7 @@ final class HaldenUITests: XCTestCase {
             let toggle = app.switches[id]
             for _ in 0..<8 where !toggle.isHittable { app.swipeUp() }
             XCTAssertTrue(toggle.waitForExistence(timeout: 5), id)
-            toggle.switches.firstMatch.tap()
+            toggle.flip()
         }
         tabs.buttons["Camera"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["camera-level"].waitForExistence(timeout: 5))
@@ -411,12 +411,15 @@ final class HaldenUITests: XCTestCase {
         app.buttons["camera-controls-toggle"].tap()
         app.buttons["drawer-filter"].tap()
         XCTAssertTrue(app.buttons["filter-film"].waitForExistence(timeout: 5))
+        let strip = app.descendants(matching: .any)["filter-strip"]
+        strip.swipeLeft()
         app.buttons["filter-film"].tapWhenHittable()
         XCTAssertFalse(switching.exists, "no blur for a filter")
         let strength = app.sliders["filter-intensity-slider"]
         XCTAssertTrue(strength.waitForExistence(timeout: 5))
-        strength.adjust(toNormalizedSliderPosition: 0.4)
+        strength.slide(to: 0.4)
         XCTAssertFalse(switching.exists, "no blur while the strength changes")
+        strip.swipeRight()
         app.buttons["filter-cool"].tapWhenHittable()
         app.buttons["drawer-style"].tap()
         app.buttons["style-preset-gold"].tap()
@@ -447,7 +450,7 @@ final class HaldenUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["style-pad"].waitForExistence(timeout: 5))
         app.buttons["style-preset-amber"].tap()
         XCTAssertTrue(app.buttons["drawer-style"].label.contains("Amber"))
-        app.sliders["style-palette-slider"].adjust(toNormalizedSliderPosition: 0.8)
+        app.sliders["style-palette-slider"].slide(to: 0.8)
         app.buttons["style-reset"].tap()
         XCTAssertEqual(app.buttons["drawer-style"].label, "Photographic style")
 
@@ -487,7 +490,7 @@ final class HaldenUITests: XCTestCase {
         app.buttons["drawer-aperture"].tap()
         let fSlider = app.sliders["drawer-aperture-slider"]
         XCTAssertTrue(fSlider.waitForExistence(timeout: 5))
-        fSlider.adjust(toNormalizedSliderPosition: 0.2)
+        fSlider.slide(to: 0.2)
 
         app.buttons["drawer-lighting"].tap()
         app.buttons["drawer-light-stage"].tap()
@@ -583,7 +586,7 @@ final class HaldenUITests: XCTestCase {
         app.buttons["drawer-cinematic-aperture"].tap()
         let slider = app.sliders["drawer-cinematic-aperture-slider"]
         XCTAssertTrue(slider.waitForExistence(timeout: 5))
-        slider.adjust(toNormalizedSliderPosition: 0.3)
+        slider.slide(to: 0.3)
 
         // Settings › Camera › Preserve Settings includes Action mode.
         let tabs = Tabs(app)
@@ -683,7 +686,7 @@ final class HaldenUITests: XCTestCase {
         app.buttons["live-effect-long_exposure"].tap()
         let slider = app.sliders["live-keyframe-slider"]
         XCTAssertTrue(slider.waitForExistence(timeout: 5))
-        slider.adjust(toNormalizedSliderPosition: 0.5)
+        slider.slide(to: 0.5)
         app.buttons["live-effect-apply"].tap()
         let longBadge = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier == 'live-badge' AND label CONTAINS 'Long Exposure'")).firstMatch
@@ -720,10 +723,10 @@ final class HaldenUITests: XCTestCase {
         let scanQR = app.switches["settings-scan-qr"]
         for _ in 0..<8 where !scanQR.isHittable { app.swipeUp() }
         XCTAssertTrue(scanQR.waitForExistence(timeout: 5))
-        scanQR.switches.firstMatch.tap()
+        scanQR.flip()
         let liveText = app.switches["settings-live-text"]
         for _ in 0..<4 where !liveText.isHittable { app.swipeUp() }
-        liveText.switches.firstMatch.tap()
+        liveText.flip()
 
         tabs.buttons["Camera"].tap()
         XCTAssertTrue(app.buttons["shutter"].waitForExistence(timeout: 10))
@@ -775,7 +778,7 @@ final class HaldenUITests: XCTestCase {
         let outside = app.switches["settings-outside-frame"]
         for _ in 0..<10 where !outside.isHittable { app.swipeUp() }
         XCTAssertTrue(outside.waitForExistence(timeout: 5))
-        outside.switches.firstMatch.tap()
+        outside.flip()
 
         tabs.buttons["Camera"].tap()
         XCTAssertTrue(app.buttons["shutter"].waitForExistence(timeout: 10))
@@ -1091,7 +1094,7 @@ final class HaldenUITests: XCTestCase {
         app.buttons["edit"].tap()
         let exposure = app.sliders["edit-exposure"]
         XCTAssertTrue(exposure.waitForExistence(timeout: 15), "the editor with the picture")
-        exposure.adjust(toNormalizedSliderPosition: 0.75)
+        exposure.slide(to: 0.75)
         app.otherElements["edit-tool"].buttons["Crop"].tap()
         let turn = app.buttons["edit-turn"]
         if !turn.waitForExistence(timeout: 10) { app.otherElements["edit-tool"].buttons["Crop"].tap() }
@@ -1370,7 +1373,7 @@ final class HaldenUITests: XCTestCase {
         let beta = app.switches["update-beta"]
         XCTAssertTrue(beta.waitForExistence(timeout: 30), "the switch for test versions")
         XCTAssertEqual(beta.value as? String, "0", "off at first")
-        beta.switches.firstMatch.tap()
+        beta.flip()
         let betaPassword = app.alerts.firstMatch.secureTextFields.firstMatch
         XCTAssertTrue(betaPassword.waitForExistence(timeout: 5), "asks for the password")
         betaPassword.typeText(password)
@@ -1437,7 +1440,7 @@ final class HaldenUITests: XCTestCase {
         app.buttons["look-up"].tap()
         let same = app.switches["fingerprint-confirmed"]
         XCTAssertTrue(same.waitForExistence(timeout: 15), "the server answered with its fingerprint")
-        same.switches.firstMatch.tap()
+        same.flip()
         let username = app.textFields["username"]
         XCTAssertTrue(username.waitForExistence(timeout: 5))
         username.tap()

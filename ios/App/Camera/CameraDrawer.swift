@@ -608,8 +608,6 @@ struct CameraDrawer: View {
             }
         }
         .cameraPanel()
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("camera-panel")
     }
 
     private var nightPanel: some View {

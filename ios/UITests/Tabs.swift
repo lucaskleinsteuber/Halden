@@ -55,6 +55,22 @@ struct Tabs {
 }
 
 extension XCUIElement {
+    /// Turns a switch: ours is the whole row, the system's lies inside its row.
+    func flip() {
+        let inner = switches.firstMatch
+        if inner.exists { inner.tap() } else { tap() }
+    }
+
+    /// Drags one of the app's own sliders to `position` (0 to 1), as a finger does; XCTest's
+    /// `adjust` only knows the system's.
+    func slide(to position: Double) {
+        let knob = 24.0
+        let x = knob / 2 + (Double(frame.width) - knob) * position
+        let start = coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let end = coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: x, dy: 0))
+        start.press(forDuration: 0.05, thenDragTo: end)
+    }
+
     /// Taps once the element can be hit: right after something slides in, its place on the
     /// screen isn't settled yet.
     func tapWhenHittable(timeout: TimeInterval = 5, file: StaticString = #filePath, line: UInt = #line) {

@@ -296,7 +296,7 @@ final class LayoutTests: XCTestCase {
             let levelToggle = app.switches["settings-show-level"]
             for _ in 0..<8 where !levelToggle.isHittable { app.swipeUp() }
             if levelToggle.exists {
-                levelToggle.switches.firstMatch.tap()
+                levelToggle.flip()
                 settle(0.4)
                 tabs.buttons["Camera"].tap()
                 XCTAssertTrue(app.buttons["shutter"].waitForExistence(timeout: 10))
