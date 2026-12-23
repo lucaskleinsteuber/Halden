@@ -43,6 +43,7 @@
 		50145FC01E105358F97B8727 /* CameraOverlays.swift in Sources */ = {isa = PBXBuildFile; fileRef = C28FB173C2F96F1F196C8295 /* CameraOverlays.swift */; };
 		51C75A4A2FFC3A6FD5E5C868 /* SharedLinksView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37372CD04EF8CBD01FB101B4 /* SharedLinksView.swift */; };
 		557879C6FC95341D3AE1D213 /* RetouchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67B0944126C4C16E7A100E2A /* RetouchView.swift */; };
+		58B8B060083E62F25EC07CFA /* AppearanceSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3789967394AF8C0FB68BBBD /* AppearanceSettings.swift */; };
 		590FC3C8D5856F986F2178F9 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 7A98359A74AD2C4D85A7854B /* AppIcon.icon */; };
 		5972226629CD2E4133DA359E /* Measure.swift in Sources */ = {isa = PBXBuildFile; fileRef = C23BD1271B163944A75AD284 /* Measure.swift */; };
 		5A96811187A6415234B7B946 /* PhotosWatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 167446EF95B9BA95A0B76FA7 /* PhotosWatcher.swift */; };
@@ -263,6 +264,7 @@
 		A956D2E7B37916DA28E53461 /* LayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutTests.swift; sourceTree = "<group>"; };
 		AA0072646501235DD292304C /* CameraModeStrip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraModeStrip.swift; sourceTree = "<group>"; };
 		AE56A441B2CFDD9C6F0A36EE /* CameraScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraScreen.swift; sourceTree = "<group>"; };
+		B3789967394AF8C0FB68BBBD /* AppearanceSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearanceSettings.swift; sourceTree = "<group>"; };
 		B3DC81E0143A53F37F02DDAE /* WithoutPlaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WithoutPlaceView.swift; sourceTree = "<group>"; };
 		B405A03771F3024F2993A6B7 /* CameraDrawer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraDrawer.swift; sourceTree = "<group>"; };
 		B5DE17A5A6B072AE573A3107 /* LibraryGrid.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryGrid.swift; sourceTree = "<group>"; };
@@ -414,6 +416,7 @@
 				C9042D37089100C0A5DBF4C6 /* AccountViews.swift */,
 				70F615205779FE0156F57C22 /* AdminViews.swift */,
 				4720DFD3016CAEA4E93C4BF4 /* AlbumsView.swift */,
+				B3789967394AF8C0FB68BBBD /* AppearanceSettings.swift */,
 				87C338175773D12BA2B1AFEF /* AudioMixSheet.swift */,
 				F2814C4677CBFBC928CCEDFC /* BurstPickerView.swift */,
 				20E7E327CD3E758EB9FBEAC9 /* CameraView.swift */,
@@ -812,6 +815,7 @@
 				9CACD74C6ECC3C680BE4D01F /* AlbumsView.swift in Sources */,
 				169F24FE07DB4AA45218A7A1 /* AppDelegate.swift in Sources */,
 				F208962660CBA8090DB0272F /* AppModel.swift in Sources */,
+				58B8B060083E62F25EC07CFA /* AppearanceSettings.swift in Sources */,
 				EE115CF9C31BD5F8541057AF /* AudioMixSheet.swift in Sources */,
 				D478FC5B4AADCA900B689A56 /* BurstPickerView.swift in Sources */,
 				6E84DC6493D57247245C3EEE /* CameraDrawer.swift in Sources */,

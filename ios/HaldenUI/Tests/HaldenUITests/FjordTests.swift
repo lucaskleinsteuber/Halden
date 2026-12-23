@@ -81,8 +81,8 @@ struct FjordTests {
     @Test("Every symbol the app names has an icon of ours")
     func symbolsInTheApp() throws {
         let ios = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../..").standardized
-        let call = /(?:systemName|systemImage|fjordIcon|FjordIcon\(|var symbol)[^\n]*/
-        let name = /"([a-z][a-zA-Z0-9]*(?:\.[a-z0-9]+)*)"/
+        let call = /(?:systemName|systemImage|fjordIcon|FjordIcon\(|[iI]con: |symbol: |var symbol)[^\n]*/
+        let name = /"([a-z][a-zA-Z0-9]*(?:\.[a-zA-Z0-9]+)*)"/
         var missing: Set<String> = []
         var seen = 0
         for folder in ["App", "LockedCamera", "Widgets", "Shared", "Watch"] {

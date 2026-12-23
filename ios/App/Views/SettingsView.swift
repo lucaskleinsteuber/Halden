@@ -1,4 +1,5 @@
 import HaldenKit
+import HaldenUI
 import Photos
 import SwiftUI
 
@@ -6,6 +7,7 @@ import SwiftUI
 /// on it), then one page per topic, every setting with a line saying what it does.
 struct SettingsView: View {
     @Environment(AppModel.self) private var app
+    @Environment(FjordAppearanceStore.self) private var look
 
     /// "0.1.0 (2)": the version and the build number.
     static var version: String {
@@ -17,15 +19,15 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            FjordForm {
                 if let connection = app.connection {
                     Section {
                         NavigationLink {
                             UploadsView()
                         } label: {
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(connection.name).font(.headline)
-                                Text(statusLine).font(.footnote).foregroundStyle(.secondary)
+                                Text(connection.name).font(.fjord(.bodyEmphasis))
+                                Text(statusLine).font(.fjord(.small)).foregroundStyle(.fjord(.textMuted))
                             }
                         }
                         .accessibilityIdentifier("uploads")
@@ -35,35 +37,51 @@ struct SettingsView: View {
                     Section {
                         Label(
                             "There is only one copy of your photos, on the server's disk. If it breaks, they are gone. Keep the photos on this iPhone too, or set up a mirror on the server (halden mirror set).",
-                            systemImage: "exclamationmark.triangle.fill"
+                            fjordIcon: "exclamationmark.triangle.fill"
                         )
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(.fjord(.warningText))
                         .accessibilityIdentifier("only-one-copy")
                     }
                 }
                 Section {
-                    page("Server and account", "server.rack", value: app.connection?.username, id: "server-account") {
-                        ServerAccountSettings()
+                    page(
+                        "Server and account", "server.rack",
+                        app.connection.map { "Signed in as \($0.username)" } ?? "Not signed in", id: "server-account"
+                    ) { ServerAccountSettings() }
+                    page("Uploads", "arrow.up.circle", uploadRule, id: "upload-settings") { UploadSettings() }
+                    page("Camera", "camera", cameraSummary, id: "camera-settings") { CameraSettings() }
+                    page(
+                        "Appearance", "paintpalette",
+                        "\(look.appearance.theme.title), \(look.appearance.accentName.lowercased())",
+                        id: "appearance-settings"
+                    ) { AppearanceSettings() }
+                    page("Place", "location", "Where photos were taken, and trips", id: "place-settings") {
+                        PlaceSettings()
                     }
-                    page("Uploads", "arrow.up.circle", value: uploadRule, id: "upload-settings") {
-                        UploadSettings()
+                    page("Apple Photos", "photo.on.rectangle", photosSummary, id: "photos-settings") {
+                        PhotosSettings()
                     }
-                    page("Camera", "camera", value: cameraSummary, id: "camera-settings") { CameraSettings() }
-                    page("Place", "location", id: "place-settings") { PlaceSettings() }
-                    page("Apple Photos", "photo.on.rectangle", id: "photos-settings") { PhotosSettings() }
                     page(
                         "Storage on this iPhone", "internaldrive",
-                        value: app.settings.keepLocalCopies ? "keep copies" : "server only", id: "storage-settings"
+                        app.settings.keepLocalCopies ? "Originals stay here too" : "Originals only on the server",
+                        id: "storage-settings"
                     ) { StorageSettings() }
-                    page("Formats", "doc.badge.gearshape", id: "formats") { FormatsView() }
-                    page("Shared links", "link", id: "shared-links") { SharedLinksView() }
-                    page("Trash", "trash", value: "\(app.trashDays) days", id: "trash-settings") { TrashView() }
+                    page("Formats", "doc.badge.gearshape", "What the server makes of your files", id: "formats") {
+                        FormatsView()
+                    }
+                    page("Shared links", "link", "What others can see through a link", id: "shared-links") {
+                        SharedLinksView()
+                    }
+                    page("Trash", "trash", "Deleted for good after \(app.trashDays) days", id: "trash-settings") {
+                        TrashView()
+                    }
                 }
                 if app.isOwner {
                     Section {
-                        page("Look after the server", "wrench.and.screwdriver", id: "admin") { AdminView() }
-                    } footer: {
-                        Text("Status, settings, backups, accounts and updates. Only owners see this.")
+                        page(
+                            "Look after the server", "wrench.and.screwdriver",
+                            "Status, backups, accounts and updates; only for owners", id: "admin"
+                        ) { AdminView() }
                     }
                 }
                 Section {
@@ -72,30 +90,34 @@ struct SettingsView: View {
                     NavigationLink {
                         CameraTimingsView()
                     } label: {
-                        Label("Camera Timings", systemImage: "stopwatch")
+                        Text("Camera Timings")
                     }
                     .accessibilityIdentifier("camera-timings")
                 }
                 if let problem = app.problem {
-                    Section { Text(problem).foregroundStyle(.red) }
+                    Section { Text(problem).foregroundStyle(.fjord(.dangerText)) }
                 }
             }
+            .fjordPage()
             .navigationTitle("Settings")
         }
     }
 
     private func page<Destination: View>(
-        _ title: String, _ symbol: String, value: String? = nil, id: String,
+        _ title: String, _ icon: String, _ detail: String, id: String,
         @ViewBuilder destination: @escaping () -> Destination
     ) -> some View {
-        NavigationLink(destination: destination) {
-            LabeledContent {
-                if let value { Text(value) }
-            } label: {
-                Label(title, systemImage: symbol)
-            }
+        NavigationLink(destination: destination) { FjordRow(title, icon: icon, detail: detail) }
+            .accessibilityIdentifier(id)
+    }
+
+    private var photosSummary: String {
+        switch (app.settings.importFromPhotos, app.settings.saveToPhotos) {
+        case (true, true): "New photos go both ways"
+        case (true, false): "New photos come from there"
+        case (false, true): "Halden's photos are saved there"
+        case (false, false): "Not connected"
         }
-        .accessibilityIdentifier(id)
     }
 
     private var statusLine: String {
@@ -107,15 +129,15 @@ struct SettingsView: View {
 
     private var uploadRule: String {
         let settings = app.settings
-        if settings.onlyOnHomeNetwork { return "home Wi-Fi" }
-        if !settings.uploadOverCellular { return "Wi-Fi" }
-        return settings.videosOnlyOnWiFi ? "Wi-Fi, photos also cellular" : "Wi-Fi and cellular"
+        if settings.onlyOnHomeNetwork { return "Only at home" }
+        if !settings.uploadOverCellular { return "Only on Wi-Fi" }
+        return settings.videosOnlyOnWiFi ? "Wi-Fi, photos also over the mobile network" : "Wi-Fi and mobile network"
     }
 
     private var cameraSummary: String {
         let settings = app.settings
         let size = settings.videoResolution == .uhd4K ? "4K" : "1080p"
-        return "\(settings.photoFormat.rawValue.uppercased()) · \(size) \(settings.videoFrameRate)"
+        return "\(settings.photoFormat == .heic ? "HEIC" : "JPEG"), \(size) at \(settings.videoFrameRate) fps"
     }
 }
 
@@ -138,8 +160,7 @@ struct Explained: View {
     }
 
     var body: some View {
-        Text(title)
-        Text(detail)
+        FjordSettingLabel(title, detail)
     }
 }
 
@@ -149,17 +170,19 @@ struct ServerAccountSettings: View {
     @State private var confirmSignOut = false
 
     var body: some View {
-        Form {
+        FjordForm {
             if let connection = app.connection {
-                Section("Server") {
+                Section {
                     LabeledContent("Name", value: connection.name)
                     LabeledContent("Addresses", value: connection.addresses.joined(separator: ", "))
                     LabeledContent("Account", value: connection.username)
                     LabeledContent("Connected", value: app.reachable ? "yes" : "not right now")
                     LabeledContent("Fingerprint") {
                         Text(Fingerprint.display(connection.fingerprint))
-                            .font(.system(.caption2, design: .monospaced))
+                            .font(.fjord(.mono))
                     }
+                } header: {
+                    FjordGroupHeading("Server")
                 }
             }
             Section {
@@ -174,17 +197,22 @@ struct ServerAccountSettings: View {
                 NavigationLink("Security log") { SecurityLogView() }
                 NavigationLink("Password") { PasswordView() }
             } header: {
-                Text("Account")
+                FjordGroupHeading("Account")
             } footer: {
-                Text("Every device has its own key. A device you don't know can be blocked here.")
+                FjordNote {
+                    Text("Every device has its own key. A device you don't know can be blocked here.")
+                }
             }
             Section {
                 Button("Sign out", role: .destructive) { confirmSignOut = true }
                     .accessibilityIdentifier("sign-out")
             } footer: {
-                Text("Photos on this iPhone stay. Photos only on the server are no longer shown here.")
+                FjordNote {
+                    Text("Photos on this iPhone stay. Photos only on the server are no longer shown here.")
+                }
             }
         }
+        .fjordPage()
         .navigationTitle("Server and account")
         .confirmationDialog("Sign out of this server?", isPresented: $confirmSignOut, titleVisibility: .visible) {
             Button("Sign out", role: .destructive) { Task { await app.signOut() } }
@@ -215,7 +243,7 @@ struct UploadSettings: View {
     }
 
     var body: some View {
-        Form {
+        FjordForm {
             Section {
                 NavigationLink {
                     UploadsView()
@@ -260,9 +288,12 @@ struct UploadSettings: View {
                         "Only when the server answers at its home address, not over Tailscale or the internet.")
                 }
             } footer: {
-                Text("Halden uploads in the background as far as iOS lets it, and picks up where it stopped.")
+                FjordNote {
+                    Text("Halden uploads in the background as far as iOS lets it, and picks up where it stopped.")
+                }
             }
         }
+        .fjordPage()
         .navigationTitle("Uploads")
     }
 }
@@ -272,7 +303,7 @@ struct CameraTimingsView: View {
     @State private var refresh = 0
 
     var body: some View {
-        Form {
+        FjordForm {
             Section {
                 ForEach(CameraTimingKind.allCases) { kind in
                     let summary = CameraTimingLog.shared.summary(kind)
@@ -285,22 +316,24 @@ struct CameraTimingsView: View {
                                     .monospacedDigit()
                                     .foregroundStyle(Self.color(summary.median, target: kind.targetMilliseconds))
                             } else {
-                                Text("–").foregroundStyle(.secondary)
+                                Text("–").foregroundStyle(.fjord(.textMuted))
                             }
                         }
                         Text(Self.detail(summary, target: kind.targetMilliseconds))
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .font(.fjord(.small))
+                            .foregroundStyle(.fjord(.textMuted))
                     }
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("timing-\(kind.rawValue)")
                 }
             } footer: {
-                Text(
-                    "The middle value of the last measurements. Green is within the target. "
-                        + "The lines with a dot are parts of opening or changing the camera. "
-                        + "A change into a video mode without scopes isn't timed: there is no picture to time it by."
-                )
+                FjordNote {
+                    Text(
+                        "The middle value of the last measurements. Blue is within the target, amber is not. "
+                            + "The lines with a dot are parts of opening or changing the camera. "
+                            + "A change into a video mode without scopes isn't timed: there is no picture to time it by."
+                    )
+                }
             }
             .id(refresh)
             Section {
@@ -310,12 +343,13 @@ struct CameraTimingsView: View {
                 }
             }
         }
+        .fjordPage()
         .navigationTitle("Camera Timings")
     }
 
     static func color(_ median: Double, target: Double?) -> Color {
-        guard let target else { return .primary }
-        return median <= target ? .green : .orange
+        guard let target else { return .fjord(.text) }
+        return median <= target ? .fjord(.accentText) : .fjord(.warningText)
     }
 
     static func detail(_ summary: CameraTimingLog.Summary?, target: Double?) -> String {
@@ -355,12 +389,12 @@ struct CameraSettings: View {
     }
 
     var body: some View {
-        Form {
+        FjordForm {
             Section {
                 if let profile {
                     DisclosureGroup {
                         ForEach(profile.featureList, id: \.self) { line in
-                            Text(line).font(.footnote)
+                            Text(line).font(.fjord(.small))
                         }
                     } label: {
                         LabeledContent("This iPhone", value: profile.title)
@@ -371,36 +405,28 @@ struct CameraSettings: View {
                         .accessibilityIdentifier("camera-this-iphone")
                 }
             } footer: {
-                Text("The camera offers only what this iPhone can do.")
+                FjordNote {
+                    Text("The camera offers only what this iPhone can do.")
+                }
             }
 
             Section {
                 NavigationLink {
                     PreserveCameraSettingsView()
                 } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Preserve Settings")
-                        Text("Choose which camera modes and adjustments stay when you return.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
+                    Explained("Preserve Settings", "Choose which camera modes and adjustments stay when you return.")
                 }
                 .accessibilityIdentifier("camera-preserve-settings")
 
                 NavigationLink {
                     TopBarControlsSettingsView()
                 } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Top Bar Controls")
-                        Text("Choose which buttons sit along the top of the camera.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
+                    Explained("Top Bar Controls", "Choose which buttons sit along the top of the camera.")
                 }
                 .accessibilityIdentifier("camera-top-bar-settings")
             }
 
-            Section("Formats") {
+            Section {
                 Picker(selection: app.setting(\.photoFormat)) {
                     Text("High Efficiency (HEIC)").tag(AppSettings.PhotoFormat.heic)
                     Text("Most Compatible (JPEG)").tag(AppSettings.PhotoFormat.jpeg)
@@ -440,6 +466,8 @@ struct CameraSettings: View {
                     }
                     .accessibilityIdentifier("settings-proraw")
                 }
+            } header: {
+                FjordGroupHeading("Formats")
             }
 
             Section {
@@ -548,12 +576,14 @@ struct CameraSettings: View {
                 }
                 .accessibilityIdentifier("settings-lock-wb")
             } header: {
-                Text("Record Video")
+                FjordGroupHeading("Record Video")
             } footer: {
-                Text("Also in the camera: tap the format at the top or open the control drawer.")
+                FjordNote {
+                    Text("Also in the camera: tap the format at the top or open the control drawer.")
+                }
             }
 
-            Section("Shooting") {
+            Section {
                 Picker(selection: app.setting(\.defaultFocalLength)) {
                     ForEach(FocalLength.allCases) { focal in
                         Text(focal.label).tag(focal)
@@ -608,9 +638,11 @@ struct CameraSettings: View {
                     }
                     .accessibilityIdentifier("settings-macro-control")
                 }
+            } header: {
+                FjordGroupHeading("Shooting")
             }
 
-            Section("Composition") {
+            Section {
                 Toggle(isOn: app.setting(\.showGrid)) {
                     Explained("Grid", "Lines in thirds over the picture, to line it up.")
                 }
@@ -633,8 +665,11 @@ struct CameraSettings: View {
                         "Show the ultra-wide view dimly around the crop frame at 1× or higher.")
                 }
                 .accessibilityIdentifier("settings-outside-frame")
+            } header: {
+                FjordGroupHeading("Composition")
             }
         }
+        .fjordPage()
         .navigationTitle("Camera")
     }
 }
@@ -644,7 +679,7 @@ struct PreserveCameraSettingsView: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        Form {
+        FjordForm {
             Section {
                 Toggle(isOn: app.setting(\.preserveMode)) {
                     Explained("Camera mode", "Remember the last mode (such as Video) instead of resetting to Photo.")
@@ -699,9 +734,12 @@ struct PreserveCameraSettingsView: View {
                 }
                 .accessibilityIdentifier("preserve-manual")
             } footer: {
-                Text("Everything left off returns to its sensible default when the camera closes.")
+                FjordNote {
+                    Text("Everything left off returns to its sensible default when the camera closes.")
+                }
             }
         }
+        .fjordPage()
         .navigationTitle("Preserve Settings")
     }
 }
@@ -711,7 +749,7 @@ struct TopBarControlsSettingsView: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        Form {
+        FjordForm {
             Section {
                 ForEach(TopBarControl.allCases) { control in
                     let selected = app.settings.topBarControls.contains(control)
@@ -733,15 +771,17 @@ struct TopBarControlsSettingsView: View {
                                 }
                             })
                     ) {
-                        Label(control.title, systemImage: control.symbol)
+                        Label(control.title, fjordIcon: control.symbol)
                     }
                     .disabled(atLimit || (selected && app.settings.topBarControls.count <= 1))
                     .accessibilityIdentifier("topbar-\(control.rawValue)")
                 }
             } footer: {
-                Text(
-                    "Up to \(CameraControls.maxTopBarControls) controls sit in the top bar; every control stays reachable in the camera's expandable drawer."
-                )
+                FjordNote {
+                    Text(
+                        "Up to \(CameraControls.maxTopBarControls) controls sit in the top bar; every control stays reachable in the camera's expandable drawer."
+                    )
+                }
             }
             Section {
                 Button("Reset to default") {
@@ -750,6 +790,7 @@ struct TopBarControlsSettingsView: View {
                 .accessibilityIdentifier("topbar-reset")
             }
         }
+        .fjordPage()
         .navigationTitle("Top Bar Controls")
     }
 }
@@ -759,7 +800,7 @@ struct PlaceSettings: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        Form {
+        FjordForm {
             Section {
                 Picker(selection: app.setting(\.locationAccuracyLimit)) {
                     ForEach([10.0, 20, 50, 100, 500], id: \.self) { metres in
@@ -789,14 +830,12 @@ struct PlaceSettings: View {
                     Explained("Lock Hidden", "The Hidden album asks for Face ID or the passcode first.")
                 }
                 .accessibilityIdentifier("lock-hidden")
-                Toggle(isOn: app.setting(\.showFavoritesInGrid)) {
-                    Explained("Show Favourites in Grid", "A small heart on favourite photos and videos.")
-                }
-                .accessibilityIdentifier("show-favorites-in-grid")
             } footer: {
-                Text(
-                    "Every photo keeps how precisely its place was known, its height and which way the camera looked. A place older than a minute is never used."
-                )
+                FjordNote {
+                    Text(
+                        "Every photo keeps how precisely its place was known, its height and which way the camera looked. A place older than a minute is never used."
+                    )
+                }
             }
             Section {
                 Toggle(isOn: app.setting(\.locateScreenshots)) {
@@ -822,13 +861,16 @@ struct PlaceSettings: View {
                     .accessibilityIdentifier("locate-screen-recordings")
                 }
             } header: {
-                Text("Screenshots")
+                FjordGroupHeading("Screenshots")
             } footer: {
-                Text(
-                    "Stored in Halden only and marked as estimated; Apple Photos is never changed. Uses your current place only while Halden is open."
-                )
+                FjordNote {
+                    Text(
+                        "Stored in Halden only and marked as estimated; Apple Photos is never changed. Uses your current place only while Halden is open."
+                    )
+                }
             }
         }
+        .fjordPage()
         .navigationTitle("Place")
     }
 }
@@ -839,7 +881,7 @@ struct StorageSettings: View {
     @State private var copies: (count: Int, bytes: Int64)?
 
     var body: some View {
-        Form {
+        FjordForm {
             Section {
                 Toggle(isOn: app.setting(\.keepLocalCopies)) {
                     Explained("Keep copies on this iPhone", "Off: photos leave this iPhone once the server has them.")
@@ -853,11 +895,14 @@ struct StorageSettings: View {
                     )
                 }
             } footer: {
-                Text(
-                    "A photo or video only leaves once the server has confirmed it by its hash and its thumbnail and preview are here. It is fetched from the server when you open it."
-                )
+                FjordNote {
+                    Text(
+                        "A photo or video only leaves once the server has confirmed it by its hash and its thumbnail and preview are here. It is fetched from the server when you open it."
+                    )
+                }
             }
         }
+        .fjordPage()
         .navigationTitle("Storage")
         .task(id: app.libraryVersion) {
             copies = try? LocalCopies.usage(database: app.database, files: app.files)
@@ -872,7 +917,7 @@ struct PhotosSettings: View {
     @State private var access = PHPhotoLibrary.authorizationStatus(for: .readWrite)
 
     var body: some View {
-        Form {
+        FjordForm {
             accessSection
             Section {
                 Toggle(isOn: app.setting(\.importFromPhotos)) {
@@ -888,7 +933,8 @@ struct PhotosSettings: View {
                 Toggle(isOn: app.setting(\.syncFavoritesWithPhotos)) {
                     Explained(
                         "Favourites in both",
-                        "A heart in Apple Photos is one in Halden, and the other way round. Needs access to all photos.")
+                        "A heart in Apple Photos is one in Halden, and the other way round. Needs access to all photos."
+                    )
                 }
                 .accessibilityIdentifier("sync-favorites")
             }
@@ -898,14 +944,19 @@ struct PhotosSettings: View {
                     .accessibilityIdentifier("import-photos")
                 if app.photosImport.startedOnce {
                     Text(importStatus)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .font(.fjord(.small))
+                        .foregroundStyle(.fjord(.textMuted))
                         .accessibilityIdentifier("photos-import-status")
                 }
             } footer: {
-                Text("The photos from before Halden, in pieces, also in the background. It goes on where it stopped.")
+                FjordNote {
+                    Text(
+                        "The photos from before Halden, in pieces, also in the background. It goes on where it stopped."
+                    )
+                }
             }
         }
+        .fjordPage()
         .navigationTitle("Apple Photos")
         .onAppear { access = PHPhotoLibrary.authorizationStatus(for: .readWrite) }
     }
@@ -927,11 +978,13 @@ struct PhotosSettings: View {
                 }
             }
         } footer: {
-            Text(
-                access == .limited
-                    ? "Halden may see only the photos you chose. New photos from other apps come in only once you add them to that choice."
-                    : "Halden needs all photos to take over new ones; to save its own there, adding is enough."
-            )
+            FjordNote {
+                Text(
+                    access == .limited
+                        ? "Halden may see only the photos you chose. New photos from other apps come in only once you add them to that choice."
+                        : "Halden needs all photos to take over new ones; to save its own there, adding is enough."
+                )
+            }
         }
     }
 

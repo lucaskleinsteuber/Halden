@@ -25,9 +25,9 @@ struct CameraTopBar: View {
         // The middle is the middle of the screen, however many buttons each side has.
         return ZStack {
             HStack(spacing: 0) {
-                ForEach(left) { control in topControlView(control) }
+                ForEach(left) { control in named(control) }
                 Spacer(minLength: 0)
-                ForEach(right) { control in topControlView(control) }
+                ForEach(right) { control in named(control) }
             }
             topMiddle.frame(maxWidth: 180)
         }
@@ -46,6 +46,49 @@ struct CameraTopBar: View {
                 // Only a shade: touches go through to what lies under it.
                 .allowsHitTesting(false)
             }
+        }
+    }
+
+    /// The button, with its name under the icon when Settings › Appearance asks for it.
+    @ViewBuilder private func named(_ control: TopBarControl) -> some View {
+        if settings.cameraButtonNames, isOffered(control) {
+            topControlView(control)
+                .offset(y: -8)
+                .frame(minWidth: 60)
+                .overlay(alignment: .bottom) {
+                    Text(name(of: control))
+                        .font(.fjordFixed(13))
+                        .foregroundStyle(.fjord(.textMuted))
+                        .fixedSize()
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+        } else {
+            topControlView(control)
+        }
+    }
+
+    /// Whether there is a button at all in this mode (else its place stays empty).
+    private func isOffered(_ control: TopBarControl) -> Bool {
+        switch control {
+        case .live: camera.mode == .photo && state.canLive
+        case .manual: state.manualLimits != nil
+        case .raw: state.canRAW
+        default: true
+        }
+    }
+
+    private func name(of control: TopBarControl) -> String {
+        switch control {
+        case .flash: camera.mode.isStill ? "Flash" : "Light"
+        case .manual: "Manual"
+        case .timer: "Timer"
+        case .grid: "Grid"
+        case .live: "Live"
+        case .exposure: "Exposure"
+        case .aspectRatio: "Shape"
+        case .resolution: "Size"
+        case .raw: "File"
         }
     }
 

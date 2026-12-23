@@ -186,6 +186,10 @@ public enum FjordIconSet {
                 "M15 15.5 H4.5 C3.7 15.5 3 14.8 3 14 V6.5 C3 5.7 3.7 5 4.5 5 H16 C16.8 5 17.5 5.7 17.5 6.5 V8 M1.5 18.5 H14 R17 9.5 5.5 10 1.2"
         ),
         "phone": Glyph(stroke: "R6.5 3.5 11 17 2", fill: "O12 17.5 0.9"),
+        "wind": Glyph(
+            stroke:
+                "M3.5 9.5 H13.5 C15.2 9.5 16.3 8.4 16.3 7 C16.3 5.6 15.2 4.5 13.9 4.5 C12.8 4.5 11.9 5.2 11.6 6.1 M3.5 13 H18 C19.5 13 20.5 14 20.5 15.3 C20.5 16.6 19.5 17.5 18.3 17.5 C17.3 17.5 16.5 16.9 16.2 16 M3.5 16.5 H10.5 C11.8 16.5 12.7 17.3 12.7 18.4 C12.7 19.4 11.9 20.2 10.9 20.2"
+        ),
         "window": Glyph(stroke: "R3.5 4.5 17 15 2 M3.5 8.5 H20.5"),
         "globe": Glyph(
             stroke:
@@ -486,6 +490,7 @@ public enum FjordIconSet {
         "list.bullet.rectangle": "list",
         "livephoto": "live",
         "livephoto.slash": "liveSlash",
+        "location": "compass",
         "location.north.fill": "heading",
         "lock.fill": "lock",
         "lock.open": "lockOpen",
@@ -633,6 +638,8 @@ public struct FjordIcon: View {
                 .accessibilityHidden(true)
             }
         } else {
+            // Tests and debug builds stop here, so a name without an icon is noticed.
+            let _ = assertionFailure("No Halden icon for \(name)")
             Image(systemName: name).font(size.map { .system(size: $0 * 0.8) })
         }
     }

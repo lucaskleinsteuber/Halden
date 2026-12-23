@@ -258,7 +258,8 @@ final class LayoutTests: XCTestCase {
         shot("settings")
         for (page, title) in [
             ("server-account", nil), ("upload-settings", "Uploads"), ("camera-settings", "Camera"),
-            ("place-settings", "Place"), ("photos-settings", "Apple Photos"), ("storage-settings", "Storage"),
+            ("appearance-settings", "Appearance"), ("place-settings", "Place"),
+            ("photos-settings", "Apple Photos"), ("storage-settings", "Storage"),
         ] as [(String, String?)] {
             let button = app.buttons[page]
             for _ in 0..<6 where !button.isHittable { app.swipeUp() }
