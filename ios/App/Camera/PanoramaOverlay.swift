@@ -1,8 +1,9 @@
 import HaldenKit
+import HaldenUI
 import SwiftUI
 
-/// Apple-style Panorama guide strip in the center of the viewfinder:
-/// - Yellow center line with tappable direction arrow (tap reverses direction)
+/// The panorama guide strip in the center of the viewfinder:
+/// - A center line with tappable direction arrow (tap reverses direction)
 /// - Orientation button (Horizontal / Vertical sweep)
 /// - Live progress bar, off-axis arrow offset, and CoreMotion hints ("Move slower.", "Keep arrow on the line.")
 struct PanoramaOverlay: View {
@@ -19,22 +20,14 @@ struct PanoramaOverlay: View {
         VStack(spacing: 12) {
             if stitching {
                 HStack(spacing: 8) {
-                    ProgressView().tint(.yellow)
+                    ProgressView().tint(.white)
                     Text("Stitching panorama…")
-                        .font(.caption.bold())
-                        .foregroundStyle(.white)
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .background(.black.opacity(0.72), in: .capsule)
+                .cameraBadge()
                 .accessibilityIdentifier("panorama-stitching")
             } else if let hint {
                 Text(hint.rawValue)
-                    .font(.caption.bold())
-                    .foregroundStyle(.black)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(.yellow, in: .capsule)
+                    .cameraBadge()
                     .accessibilityIdentifier("panorama-hint")
             }
 
@@ -48,13 +41,11 @@ struct PanoramaOverlay: View {
                 Button(action: onToggleOrientation) {
                     Label(
                         direction.isVertical ? "Vertical" : "Horizontal",
-                        systemImage: direction.isVertical ? "arrow.up.and.down" : "arrow.left.and.right"
+                        fjordIcon: direction.isVertical ? "arrow.up.and.down" : "arrow.left.and.right"
                     )
-                    .font(.caption.bold())
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 14)
+                    .cameraBadge()
                     .frame(minWidth: 44, minHeight: 44)
-                    .background(.black.opacity(0.68), in: .capsule)
+                    .contentShape(.rect)
                 }
                 .accessibilityLabel(
                     direction.isVertical
@@ -79,32 +70,31 @@ struct PanoramaOverlay: View {
 
         return ZStack {
             RoundedRectangle(cornerRadius: 8)
-                .fill(.black.opacity(0.58))
+                .fill(Color.cameraShade)
                 .frame(width: stripWidth, height: stripHeight)
 
             // Progress fill
             HStack(spacing: 0) {
                 if direction == .rightToLeft { Spacer(minLength: 0) }
                 Rectangle()
-                    .fill(.yellow.opacity(0.28))
+                    .fill(Color.fjord(.accent).opacity(0.6))
                     .frame(width: fillWidth, height: stripHeight)
                 if direction == .leftToRight { Spacer(minLength: 0) }
             }
             .frame(width: stripWidth, height: stripHeight)
-            .clipShape(.rect(cornerRadius: 8))
+            .fjordClip(.artwork)
 
-            // Yellow center guide line
+            // The center guide line
             Rectangle()
-                .fill(.yellow)
+                .fill(.white)
                 .frame(width: stripWidth - 16, height: 1.5)
 
             // Tappable arrow button (min 44×44 pt)
             Button(action: onReverse) {
-                Image(systemName: direction.arrowSymbol)
-                    .font(.title3.bold())
-                    .foregroundStyle(.white)
+                FjordIcon(direction.arrowSymbol, size: 24)
+                    .foregroundStyle(.fjord(.onAccent))
                     .frame(width: 44, height: 44)
-                    .background(.black.opacity(0.55), in: .circle)
+                    .background(.fjord(.accent), in: .circle)
             }
             .disabled(capturing || stitching)
             .offset(x: arrowX, y: arrowY)
@@ -126,29 +116,28 @@ struct PanoramaOverlay: View {
 
         return ZStack {
             RoundedRectangle(cornerRadius: 8)
-                .fill(.black.opacity(0.58))
+                .fill(Color.cameraShade)
                 .frame(width: stripWidth, height: stripHeight)
 
             VStack(spacing: 0) {
                 if direction == .bottomToTop { Spacer(minLength: 0) }
                 Rectangle()
-                    .fill(.yellow.opacity(0.28))
+                    .fill(Color.fjord(.accent).opacity(0.6))
                     .frame(width: stripWidth, height: fillHeight)
                 if direction == .topToBottom { Spacer(minLength: 0) }
             }
             .frame(width: stripWidth, height: stripHeight)
-            .clipShape(.rect(cornerRadius: 8))
+            .fjordClip(.artwork)
 
             Rectangle()
-                .fill(.yellow)
+                .fill(.white)
                 .frame(width: 1.5, height: stripHeight - 16)
 
             Button(action: onReverse) {
-                Image(systemName: direction.arrowSymbol)
-                    .font(.title3.bold())
-                    .foregroundStyle(.white)
+                FjordIcon(direction.arrowSymbol, size: 24)
+                    .foregroundStyle(.fjord(.onAccent))
                     .frame(width: 44, height: 44)
-                    .background(.black.opacity(0.55), in: .circle)
+                    .background(.fjord(.accent), in: .circle)
             }
             .disabled(capturing || stitching)
             .offset(x: arrowX, y: arrowY)

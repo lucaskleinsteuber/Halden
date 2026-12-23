@@ -1,5 +1,6 @@
 import ExtensionKit
 import HaldenKit
+import HaldenUI
 import LockedCameraCapture
 import SwiftUI
 
@@ -33,14 +34,14 @@ struct LockedCameraView: View {
                             for: NSUserActivity(activityType: NSUserActivityTypeLockedCameraCapture))
                     }
                 } label: {
-                    Image(systemName: "photo.on.rectangle")
-                        .font(.title3)
+                    FjordIcon("photo", size: 24)
                         .frame(width: 52, height: 52)
-                        .background(.white.opacity(0.15), in: .rect(cornerRadius: 8))
+                        .fjordFill(.field, .artwork)
                 }
                 .accessibilityLabel("Open Halden")
             }
         }
+        .fjordRoot(FjordAppearance())
         .onAppear {
             let folder = session.sessionContentURL
             // On the Lock Screen the camera stops with its screen.

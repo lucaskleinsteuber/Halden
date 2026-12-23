@@ -1,5 +1,6 @@
 import HaldenUI
 import SwiftUI
+import UIKit
 
 /// Which screens want the tab bar out of the way: a photo full screen, or while choosing photos.
 @MainActor @Observable
@@ -80,5 +81,51 @@ private struct HidesTabBar: ViewModifier {
             .onAppear { bar?.set(hidden, by: id) }
             .onChange(of: hidden) { _, now in bar?.set(now, by: id) }
             .onDisappear { bar?.set(false, by: id) }
+    }
+}
+
+/// Tells the navigation stack beside it how much room the tab bar takes at the bottom. A SwiftUI
+/// inset around a navigation stack doesn't reach the pages in it; the controller's own does, on
+/// every page and not in sheets.
+struct TabBarRoom: UIViewControllerRepresentable {
+    let height: CGFloat
+
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+
+    func updateUIViewController(_ controller: Controller, context: Context) {
+        controller.height = height
+        controller.apply()
+    }
+
+    final class Controller: UIViewController {
+        var height: CGFloat = 0
+
+        override func loadView() {
+            view = UIView()
+            view.isUserInteractionEnabled = false
+        }
+
+        override func viewDidLayoutSubviews() {
+            super.viewDidLayoutSubviews()
+            apply()
+        }
+
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            apply()
+        }
+
+        func apply() {
+            var above = parent
+            while let controller = above {
+                if let stack = controller.children.compactMap({ $0 as? UINavigationController }).first {
+                    if stack.additionalSafeAreaInsets.bottom != height {
+                        stack.additionalSafeAreaInsets.bottom = height
+                    }
+                    return
+                }
+                above = controller is UITabBarController ? nil : controller.parent
+            }
+        }
     }
 }

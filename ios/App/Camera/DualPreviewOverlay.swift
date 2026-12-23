@@ -1,4 +1,5 @@
 import HaldenKit
+import HaldenUI
 import SwiftUI
 
 /// Movable Picture-in-Picture secondary camera window and Dual Capture controls (swap + photo/video).
@@ -30,24 +31,20 @@ struct DualPreviewOverlay: View {
                             .scaledToFill()
                     } else {
                         LinearGradient(
-                            colors: swapped ? [.indigo, .teal] : [.orange, .pink],
+                            colors: swapped ? [.fjord(.sidebar), .fjord(.accent)] : [.fjord(.field), .fjord(.accent)],
                             startPoint: .topLeading, endPoint: .bottomTrailing)
                     }
-                    Text(swapped ? "BACK" : "FRONT")
-                        .font(.system(size: 9, weight: .bold))
+                    Text(swapped ? "Back" : "Front")
+                        .font(.fjordFixed(13))
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 6)
+                        .padding(.horizontal, 8)
                         .padding(.vertical, 2)
-                        .background(.black.opacity(0.6), in: .capsule)
+                        .background(Color.cameraShade, in: .capsule)
                         .padding(6)
                 }
                 .frame(width: rect.width, height: rect.height)
-                .clipShape(.rect(cornerRadius: 12))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12)
-                        .strokeBorder(.white.opacity(0.85), lineWidth: 2)
-                )
-                .shadow(color: .black.opacity(0.4), radius: 6, y: 2)
+                .fjordClip(.artwork)
+                .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(.white.opacity(0.85), lineWidth: 1.5) }
                 .position(clamped)
                 .gesture(
                     DragGesture(minimumDistance: 4)
@@ -55,7 +52,7 @@ struct DualPreviewOverlay: View {
                         .onEnded { value in
                             let end = CGPoint(
                                 x: rect.midX + value.translation.width, y: rect.midY + value.translation.height)
-                            withAnimation(.snappy(duration: 0.25)) {
+                            withAnimation(FjordMotion.standard) {
                                 corner = PiPLayout.nearestCorner(for: end, in: geo.size)
                                 dragOffset = .zero
                             }
@@ -78,12 +75,12 @@ struct DualPreviewOverlay: View {
                             Button {
                                 kind = kind == .photo ? .video : .photo
                             } label: {
-                                Label(kind.title, systemImage: kind.symbol)
-                                    .font(.caption.bold())
-                                    .foregroundStyle(.yellow)
-                                    .padding(.horizontal, 12)
+                                Label(kind.title, fjordIcon: kind.symbol)
+                                    .font(.fjord(.caption))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 14)
                                     .frame(minWidth: 44, minHeight: 44)
-                                    .background(.black.opacity(0.65), in: .capsule)
+                                    .background(Color.cameraShade, in: .capsule)
                             }
                             .accessibilityLabel("Dual capture \(kind.title)")
                             .accessibilityIdentifier("dual-kind-toggle")
@@ -91,11 +88,10 @@ struct DualPreviewOverlay: View {
                             Button {
                                 onSwap()
                             } label: {
-                                Image(systemName: "rectangle.2.swap")
-                                    .font(.caption.bold())
+                                FjordIcon("rectangle.2.swap", size: 22)
                                     .foregroundStyle(.white)
                                     .frame(width: 44, height: 44)
-                                    .background(.black.opacity(0.65), in: .circle)
+                                    .background(Color.cameraShade, in: .circle)
                             }
                             .accessibilityLabel("Swap dual cameras")
                             .accessibilityIdentifier("dual-swap")

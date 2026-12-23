@@ -1,4 +1,5 @@
 import HaldenKit
+import HaldenUI
 import SwiftUI
 
 /// Compact live RGB+Luma Histogram and Luma Waveform HUD rendered from the demand-driven Metal
@@ -23,11 +24,11 @@ struct LiveScopesOverlay: View {
     private var histogramView: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 4) {
-                Text("HIST")
-                    .font(.system(size: 8, weight: .bold, design: .monospaced))
-                    .foregroundStyle(.white.opacity(0.8))
+                Text("Histogram")
+                    .font(.fjordFixed(13))
+                    .foregroundStyle(.fjord(.textMuted))
                 if data.clippedHighlights > 0.05 {
-                    Circle().fill(.red).frame(width: 5, height: 5)
+                    Circle().fill(.fjord(.record)).frame(width: 5, height: 5)
                 }
             }
             Canvas { ctx, size in
@@ -39,7 +40,7 @@ struct LiveScopesOverlay: View {
             .frame(width: 108, height: 42)
         }
         .padding(6)
-        .background(.black.opacity(0.62), in: .rect(cornerRadius: 8))
+        .background(Color.cameraShade, in: .rect(cornerRadius: 6))
         .accessibilityElement()
         .accessibilityLabel("Live histogram")
         .accessibilityIdentifier("live-histogram")
@@ -47,9 +48,9 @@ struct LiveScopesOverlay: View {
 
     private var waveformView: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("WAVEFORM")
-                .font(.system(size: 8, weight: .bold, design: .monospaced))
-                .foregroundStyle(.white.opacity(0.8))
+            Text("Waveform")
+                .font(.fjordFixed(13))
+                .foregroundStyle(.fjord(.textMuted))
             Canvas { ctx, size in
                 let cols = data.waveformMean.count
                 guard cols > 1 else { return }
@@ -95,7 +96,7 @@ struct LiveScopesOverlay: View {
             .frame(width: 108, height: 42)
         }
         .padding(6)
-        .background(.black.opacity(0.62), in: .rect(cornerRadius: 8))
+        .background(Color.cameraShade, in: .rect(cornerRadius: 6))
         .accessibilityElement()
         .accessibilityLabel("Live waveform")
         .accessibilityIdentifier("live-waveform")

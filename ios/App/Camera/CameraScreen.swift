@@ -1,5 +1,6 @@
 import AVKit
 import HaldenKit
+import HaldenUI
 import SwiftUI
 import UIKit
 
@@ -10,16 +11,36 @@ import UIKit
 final class CameraScreenState {
     var focusPoint: CGPoint?
     var focusTouches = 0
-    var showManual = false
-    var showControls = false
+    /// The controls stand where the modes were.
+    private(set) var showControls = false
+    /// The one control whose panel is open.
     var drawerPanel: CameraDrawer.Panel?
-    var manualValue: ManualPanel.Value?
+    var manualValue = ManualPanel.Value.iso
     /// The focus is being turned by hand: the picture bigger, to see what is sharp.
     var focusing = false
     var focalBadge: FocalLength?
     var focalBadgeTicks = 0
     var smudgeDismissed = false
     var cameraVisible = false
+
+    func openControls(_ panel: CameraDrawer.Panel? = nil) {
+        withAnimation(FjordMotion.standard) {
+            showControls = true
+            drawerPanel = panel
+        }
+    }
+
+    func closeControls() {
+        withAnimation(FjordMotion.standard) {
+            showControls = false
+            drawerPanel = nil
+        }
+    }
+
+    /// Opens a control's panel in place of the one that is open, or closes it.
+    func toggle(_ panel: CameraDrawer.Panel) {
+        withAnimation(FjordMotion.quick) { drawerPanel = drawerPanel == panel ? nil : panel }
+    }
 }
 
 /// Sizes the parts of the camera screen share.
@@ -30,8 +51,7 @@ enum CameraLayout {
     static let bottomGap: CGFloat = 10
 }
 
-/// The camera screen, in the app and on the Lock Screen. No design yet, but laid out like Apple's
-/// camera: flash and options on top, the picture as it will be taken (4:3 for photos, 16:9 for
+/// The camera screen, in the app and on the Lock Screen, always dark: flash and options on top, the picture as it will be taken (4:3 for photos, 16:9 for
 /// videos), the zoom buttons over its lower edge, the modes, and the shutter between the last
 /// photo and the button that turns the camera around. Nothing moves when the mode changes.
 struct CameraScreen<Gallery: View>: View {
@@ -47,21 +67,32 @@ struct CameraScreen<Gallery: View>: View {
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            Color.fjord(.camera).ignoresSafeArea()
             CameraViewfinder(camera: camera, settings: settings, update: update, ui: ui, motion: motion)
             if !camera.mode.isStill || settings.photoAspectRatio == .sixteenByNine {
                 // Where the picture runs behind the modes and the shutter: a shade, so they stay readable.
-                LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 300)
-                    .frame(maxHeight: .infinity, alignment: .bottom)
-                    .ignoresSafeArea()
-                    .allowsHitTesting(false)
+                LinearGradient(
+                    colors: [.fjord(.camera).opacity(0), .fjord(.camera).opacity(0.75)], startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: 300)
+                .frame(maxHeight: .infinity, alignment: .bottom)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
             }
             controls
             CameraCountdown(camera: camera)
             CameraShotFlash(camera: camera)
         }
+        .environment(\.colorScheme, .dark)
         .background { CameraMotionLink(camera: camera, motion: motion) }
+        // Another mode has other controls.
+        .onChange(of: camera.mode) { _, _ in
+            if ui.drawerPanel != .manual || camera.mode == .panorama || camera.mode == .dual { ui.drawerPanel = nil }
+            if ui.showControls && ui.drawerPanel == nil && (camera.mode == .panorama || camera.mode == .dual) {
+                ui.closeControls()
+            }
+        }
         .onAppear {
             ui.cameraVisible = true
             camera.appear()
@@ -116,15 +147,6 @@ private struct CameraControlStack<Gallery: View>: View {
             CameraVideoFormatMenu(camera: camera, settings: settings, update: update)
             Spacer(minLength: 0)
             CameraProblemText(camera: camera)
-            if ui.showManual {
-                ManualPanel(
-                    camera: camera,
-                    chosen: Binding(get: { ui.manualValue }, set: { ui.manualValue = $0 }),
-                    focusing: Binding(get: { ui.focusing }, set: { ui.focusing = $0 })
-                )
-                .padding(.bottom, 4)
-                .transition(.opacity)
-            }
             CameraDrawerDetail(camera: camera, settings: settings, update: update, ui: ui)
             CameraNotices(camera: camera, settings: settings, ui: ui)
             CameraZoomRow(camera: camera, settings: settings, update: update, ui: ui)
@@ -133,8 +155,9 @@ private struct CameraControlStack<Gallery: View>: View {
             CameraShutterRow(camera: camera, gallery: gallery).frame(height: CameraLayout.shutterHeight)
         }
         .modifier(DimForCameraControl(camera: camera))
-        .foregroundStyle(.white)
-        .tint(.white)
+        .foregroundStyle(.fjord(.text))
+        .tint(.fjord(.text))
+        .buttonStyle(.fjordPlain)
     }
 }
 
@@ -146,7 +169,7 @@ private struct DimForCameraControl: ViewModifier {
         let fullscreen = camera.backend.state.controlsFullscreen
         content
             .opacity(fullscreen ? 0.15 : 1)
-            .animation(.easeInOut(duration: 0.2), value: fullscreen)
+            .animation(FjordMotion.standard, value: fullscreen)
     }
 }
 
@@ -158,13 +181,11 @@ private struct CameraDrawerDetail: View {
     let ui: CameraScreenState
 
     var body: some View {
-        if ui.showControls && !camera.recording && ui.drawerPanel != nil {
-            CameraDrawer(
-                camera: camera, settings: settings, update: update,
-                expanded: Binding(get: { ui.drawerPanel }, set: { ui.drawerPanel = $0 }), part: .detail
-            )
-            .padding(.bottom, 6)
-            .transition(.opacity)
+        // The manual values stay while recording: to pull focus.
+        if ui.showControls, let panel = ui.drawerPanel, !camera.recording || panel == .manual {
+            CameraDrawer(camera: camera, settings: settings, update: update, ui: ui, part: .detail)
+                .padding(.bottom, 6)
+                .transition(.opacity)
         }
     }
 }
@@ -176,7 +197,7 @@ private struct CameraCountdown: View {
     var body: some View {
         if let left = camera.countdown {
             Text("\(left)")
-                .font(.system(size: 120, weight: .thin, design: .rounded))
+                .font(.fjordFixed(120))
                 .foregroundStyle(.white)
                 .accessibilityIdentifier("countdown")
         }
@@ -192,7 +213,7 @@ private struct CameraShotFlash: View {
         Color.black.opacity(flash ? 0.6 : 0).ignoresSafeArea().allowsHitTesting(false)
             .onChange(of: camera.shots) {
                 flash = true
-                withAnimation(.easeOut(duration: 0.2)) { flash = false }
+                withAnimation(FjordMotion.standard) { flash = false }
             }
     }
 }
@@ -285,8 +306,9 @@ struct ZoomDial: View {
         let marks = Zoom.dialMarks(in: range, presets: presets)
         VStack(spacing: 2) {
             Text(Zoom.text(zoom) + "×")
-                .font(.footnote.bold().monospacedDigit())
-                .foregroundStyle(.yellow)
+                .font(.fjord(.captionEmphasis))
+                .monospacedDigit()
+                .foregroundStyle(.fjord(.accentText))
             Canvas { context, size in
                 let middle = size.width / 2
                 for mark in marks {
@@ -298,14 +320,14 @@ struct ZoomDial: View {
                     context.stroke(line, with: .color(.white.opacity(mark.major ? 1 : 0.55)), lineWidth: 1)
                     if mark.major {
                         context.draw(
-                            Text(Zoom.text(mark.value)).font(.caption2.bold()).foregroundStyle(.white),
+                            Text(Zoom.text(mark.value)).font(.fjordFixed(13)).foregroundStyle(.white),
                             at: CGPoint(x: x, y: 30))
                     }
                 }
                 var pointer = Path()
                 pointer.move(to: CGPoint(x: middle, y: 0))
                 pointer.addLine(to: CGPoint(x: middle, y: 20))
-                context.stroke(pointer, with: .color(.yellow), lineWidth: 2)
+                context.stroke(pointer, with: .color(.fjord(.accentText)), lineWidth: 3)
             }
             .frame(height: 40)
             .mask(
@@ -315,7 +337,8 @@ struct ZoomDial: View {
                         .init(color: .black, location: 0.8), .init(color: .clear, location: 1),
                     ], startPoint: .leading, endPoint: .trailing))
         }
-        .background(.black.opacity(0.35), in: .rect(cornerRadius: 10))
+        .padding(.top, 2)
+        .fjordFill(.window, .panel)
         .padding(.horizontal, 24)
         .accessibilityElement()
         .accessibilityLabel("Zoom \(Zoom.text(zoom))")

@@ -1,5 +1,6 @@
 import AVKit
 import HaldenKit
+import HaldenUI
 import SwiftUI
 
 /// The picture on the camera screen, with what lies on it, and the hardware buttons.
@@ -30,6 +31,8 @@ struct CameraViewfinder: View {
                     hasFocusPoint: ui.focusPoint != nil,
                     hardwareEnabled: ui.cameraVisible && state.ready,
                     tap: { point in
+                        // The first tap puts the open controls away, the next one focuses.
+                        guard !ui.showControls else { return ui.closeControls() }
                         ui.focusPoint = point
                         ui.focusTouches += 1
                         camera.backend.focus(at: point, lock: false)
@@ -68,13 +71,15 @@ struct CameraViewfinder: View {
                 }
                 .scaleEffect(ui.focusing ? 2.5 : 1)
                 .clipped()
-                .animation(.easeOut(duration: 0.2), value: ui.focusing)
+                .animation(FjordMotion.standard, value: ui.focusing)
                 .accessibilityIdentifier("camera-preview")
                 // For the UI tests: how often the camera was rebuilt (a filter must not do it).
                 .accessibilityValue(CameraTesting.exposesValues ? "\(camera.backend.reconfigurations)" : "")
             } else {
                 Text(state.problem ?? "Starting the camera…")
-                    .foregroundStyle(.white)
+                    .font(.fjord(.body))
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.fjord(.text))
                     .padding()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .accessibilityIdentifier("no-camera")

@@ -1,10 +1,11 @@
 import HaldenKit
+import HaldenUI
 import SwiftUI
 
-/// The camera's control drawer, as in iOS 26: opened by the top-bar chevron or by swiping up over
-/// the modes, its row of controls takes the modes' place; the details of the chosen control
-/// (a slider, the styles, the filters) lie over the picture above the lens buttons. Only what
-/// this iPhone can do is offered, and nothing that is already in the top bar.
+/// The camera's controls: opened by the top-bar chevron or by swiping up over the modes, their row
+/// takes the modes' place; the details of the chosen control (a slider, the styles, the manual
+/// values) lie in one panel over the picture, above the lens buttons. Only what this iPhone can do
+/// is offered.
 struct CameraDrawer: View {
     enum Part {
         /// The row of controls, where the modes were.
@@ -14,15 +15,17 @@ struct CameraDrawer: View {
     }
 
     enum Panel: Hashable {
-        case night, aperture, lighting, style, filter, exposure, aspectRatio, timer, resolution, videoFrameRate,
+        case manual, night, aperture, lighting, style, filter, exposure, aspectRatio, timer, resolution, videoFrameRate,
             proVideoFormat, cinematicAperture, scopes, timeLapseInterval
     }
 
     let camera: CameraModel
     let settings: AppSettings
     let update: ((inout AppSettings) -> Void) -> Void
-    @Binding var expanded: Panel?
+    let ui: CameraScreenState
     var part = Part.chips
+
+    private var expanded: Panel? { ui.drawerPanel }
 
     private var state: CameraState { camera.backend.state }
     private var topBar: [TopBarControl] { CameraControls.sanitizedTopBar(settings.topBarControls) }
@@ -54,9 +57,10 @@ struct CameraDrawer: View {
                         audioAndScopeChips
                     } else if camera.mode == .slowMotion {
                         slowMotionButtons
-                    } else {
+                    } else if camera.mode == .timeLapse {
                         timeLapseButtons
                     }
+                    manualChip
                 }
                 .padding(.horizontal, 12)
             }
@@ -71,7 +75,7 @@ struct CameraDrawer: View {
             )
             .accessibilityIdentifier("camera-drawer-chips")
         }
-        .animation(.snappy(duration: 0.2), value: expanded)
+        .animation(FjordMotion.quick, value: expanded)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("camera-drawer")
     }
@@ -92,9 +96,21 @@ struct CameraDrawer: View {
         photoLookAndExposureChips
     }
 
+    /// ISO, shutter, white balance and focus by hand.
+    @ViewBuilder private var manualChip: some View {
+        if state.manualLimits != nil {
+            drawerChip(
+                symbol: "slider.horizontal.3", text: "Manual", active: !camera.manual.isAutomatic, panel: .manual,
+                label: "Manual values", id: "drawer-manual"
+            ) {
+                ui.toggle(.manual)
+            }
+        }
+    }
+
     private var flashChip: some View {
         drawerChip(
-            symbol: flashSymbol, text: settings.flash.rawValue.uppercased(), active: settings.flash == .on,
+            symbol: flashSymbol, text: settings.flash.rawValue.capitalized, active: settings.flash == .on,
             label: "Flash \(settings.flash.rawValue)", id: "drawer-flash"
         ) {
             let next: AppSettings.Flash =
@@ -115,7 +131,7 @@ struct CameraDrawer: View {
     private var liveChip: some View {
         let liveActive = settings.livePhotos && !settings.captureRAW && !settings.captureProRAW
         return drawerChip(
-            symbol: liveActive ? "livephoto" : "livephoto.slash", text: "LIVE",
+            symbol: liveActive ? "livephoto" : "livephoto.slash", text: "Live",
             active: liveActive,
             label: liveActive ? "Live Photo on" : "Live Photo off", id: "drawer-live"
         ) {
@@ -132,78 +148,84 @@ struct CameraDrawer: View {
 
     @ViewBuilder private var photoLookAndExposureChips: some View {
         // Night Mode
-        let nightSuggested = camera.nightSuggestedSeconds
         let nightActive = camera.nightActiveSeconds > 0
         drawerChip(
             symbol: "moon.stars.fill",
-            text: settings.nightMode.label(suggested: nightSuggested, onTripod: camera.isOnTripod),
-            active: nightActive || expanded == .night,
+            text: nightActive ? "Night \(camera.nightActiveSeconds) s" : "Night",
+            active: nightActive,
+            panel: .night,
             label: nightActive ? "Night Mode \(camera.nightActiveSeconds) seconds" : "Night Mode",
             id: "drawer-night"
         ) {
-            expanded = expanded == .night ? nil : .night
+            ui.toggle(.night)
         }
 
         // Photographic Style
         let hasStyle = settings.photographicStyle.map { !$0.isDefault } ?? false
         drawerChip(
             symbol: "wand.and.stars",
-            text: hasStyle ? (settings.photographicStyle?.preset.title.uppercased() ?? "STYLE") : "STYLE",
-            active: hasStyle || expanded == .style,
+            text: hasStyle ? (settings.photographicStyle?.preset.title ?? "Style") : "Style",
+            active: hasStyle,
+            panel: .style,
             label: hasStyle
                 ? "Photographic style \(settings.photographicStyle?.preset.title ?? "")" : "Photographic style",
             id: "drawer-style"
         ) {
-            expanded = expanded == .style ? nil : .style
+            ui.toggle(.style)
         }
 
         // Photo Filter
         drawerChip(
             symbol: "camera.filters",
-            text: settings.photoFilter?.title.uppercased() ?? "FILTER",
-            active: settings.photoFilter != nil || expanded == .filter,
+            text: settings.photoFilter?.title ?? "Filter",
+            active: settings.photoFilter != nil,
+            panel: .filter,
             label: settings.photoFilter.map { "Filter \($0.title)" } ?? "Filter off",
             id: "drawer-filter"
         ) {
-            expanded = expanded == .filter ? nil : .filter
+            ui.toggle(.filter)
         }
 
         // Exposure compensation (EV -2...+2)
         let bias = camera.manual.exposureBias
         drawerChip(
-            symbol: "plusminus", text: bias == 0 ? "EV" : ManualText.bias(bias),
-            active: bias != 0 || expanded == .exposure,
+            symbol: "plusminus", text: bias == 0 ? "Exposure" : ManualText.bias(bias),
+            active: bias != 0,
+            panel: .exposure,
             label: "Exposure \(ManualText.bias(bias))", id: "drawer-exposure"
         ) {
-            expanded = expanded == .exposure ? nil : .exposure
+            ui.toggle(.exposure)
         }
 
         // Aspect ratio (4:3 / 16:9 / 1:1)
         drawerChip(
             symbol: nil, text: settings.photoAspectRatio.label,
-            active: settings.photoAspectRatio != .fourByThree || expanded == .aspectRatio,
+            active: settings.photoAspectRatio != .fourByThree,
+            panel: .aspectRatio,
             label: "Aspect ratio \(settings.photoAspectRatio.label)", id: "drawer-aspect"
         ) {
-            expanded = expanded == .aspectRatio ? nil : .aspectRatio
+            ui.toggle(.aspectRatio)
         }
 
         // Timer (Off / 3 / 5 / 10 s)
         drawerChip(
-            symbol: "timer", text: camera.timer == 0 ? "OFF" : "\(camera.timer)s",
-            active: camera.timer > 0 || expanded == .timer,
+            symbol: "timer", text: camera.timer == 0 ? "Timer" : "\(camera.timer) s",
+            active: camera.timer > 0,
+            panel: .timer,
             label: camera.timer == 0 ? "Timer off" : "Timer \(camera.timer) seconds", id: "drawer-timer"
         ) {
-            expanded = expanded == .timer ? nil : .timer
+            ui.toggle(.timer)
         }
 
         // Resolution (12 / 24 / 48 MP)
         if state.availableResolutions.count > 1 {
             drawerChip(
                 symbol: nil, text: settings.photoResolution.label,
-                active: settings.photoResolution == .mp48 || expanded == .resolution,
+                active: settings.photoResolution == .mp48,
+                panel: .resolution,
                 label: "Resolution \(settings.photoResolution.label)", id: "drawer-resolution"
             ) {
-                expanded = expanded == .resolution ? nil : .resolution
+                ui.toggle(.resolution)
             }
         }
 
@@ -247,40 +269,44 @@ struct CameraDrawer: View {
     @ViewBuilder private var portraitButtons: some View {
         drawerChip(
             symbol: "f.cursive", text: PortraitMath.formatAperture(settings.portraitAperture),
-            active: expanded == .aperture || abs(settings.portraitAperture - PortraitMath.defaultAperture) > 0.05,
+            active: abs(settings.portraitAperture - PortraitMath.defaultAperture) > 0.05,
+            panel: .aperture,
             label: "Depth \(PortraitMath.formatAperture(settings.portraitAperture))", id: "drawer-aperture"
         ) {
-            expanded = expanded == .aperture ? nil : .aperture
+            ui.toggle(.aperture)
         }
 
         drawerChip(
-            symbol: settings.portraitLighting.symbol, text: settings.portraitLighting.title.uppercased(),
-            active: settings.portraitLighting != .natural || expanded == .lighting,
+            symbol: settings.portraitLighting.symbol, text: settings.portraitLighting.title,
+            active: settings.portraitLighting != .natural,
+            panel: .lighting,
             label: "Lighting \(settings.portraitLighting.title)", id: "drawer-lighting"
         ) {
-            expanded = expanded == .lighting ? nil : .lighting
+            ui.toggle(.lighting)
         }
 
         let hasStyle = settings.photographicStyle.map { !$0.isDefault } ?? false
         drawerChip(
             symbol: "wand.and.stars",
-            text: hasStyle ? (settings.photographicStyle?.preset.title.uppercased() ?? "STYLE") : "STYLE",
-            active: hasStyle || expanded == .style,
+            text: hasStyle ? (settings.photographicStyle?.preset.title ?? "Style") : "Style",
+            active: hasStyle,
+            panel: .style,
             label: hasStyle
                 ? "Photographic style \(settings.photographicStyle?.preset.title ?? "")" : "Photographic style",
             id: "drawer-style"
         ) {
-            expanded = expanded == .style ? nil : .style
+            ui.toggle(.style)
         }
 
         drawerChip(
             symbol: "camera.filters",
-            text: settings.photoFilter?.title.uppercased() ?? "FILTER",
-            active: settings.photoFilter != nil || expanded == .filter,
+            text: settings.photoFilter?.title ?? "Filter",
+            active: settings.photoFilter != nil,
+            panel: .filter,
             label: settings.photoFilter.map { "Filter \($0.title)" } ?? "Filter off",
             id: "drawer-filter"
         ) {
-            expanded = expanded == .filter ? nil : .filter
+            ui.toggle(.filter)
         }
 
         if !topBar.contains(.flash) {
@@ -288,11 +314,12 @@ struct CameraDrawer: View {
         }
 
         drawerChip(
-            symbol: "timer", text: camera.timer == 0 ? "OFF" : "\(camera.timer)s",
-            active: camera.timer > 0 || expanded == .timer,
+            symbol: "timer", text: camera.timer == 0 ? "Timer" : "\(camera.timer) s",
+            active: camera.timer > 0,
+            panel: .timer,
             label: camera.timer == 0 ? "Timer off" : "Timer \(camera.timer) seconds", id: "drawer-timer"
         ) {
-            expanded = expanded == .timer ? nil : .timer
+            ui.toggle(.timer)
         }
     }
 
@@ -301,12 +328,12 @@ struct CameraDrawer: View {
     @ViewBuilder private var cinematicButtons: some View {
         drawerChip(
             symbol: "f.cursive", text: CinematicRules.formatAperture(settings.cinematicAperture),
-            active: expanded == .cinematicAperture
-                || abs(settings.cinematicAperture - CinematicRules.defaultAperture) > 0.05,
+            active: abs(settings.cinematicAperture - CinematicRules.defaultAperture) > 0.05,
+            panel: .cinematicAperture,
             label: "Cinematic depth \(CinematicRules.formatAperture(settings.cinematicAperture))",
             id: "drawer-cinematic-aperture"
         ) {
-            expanded = expanded == .cinematicAperture ? nil : .cinematicAperture
+            ui.toggle(.cinematicAperture)
         }
         audioAndScopeChips
     }
@@ -314,7 +341,7 @@ struct CameraDrawer: View {
     @ViewBuilder private var videoButtons: some View {
         if state.capabilities.canActionMode {
             drawerChip(
-                symbol: "figure.run", text: "ACTION", active: settings.actionMode,
+                symbol: "figure.run", text: "Action", active: settings.actionMode,
                 label: settings.actionMode ? "Action Mode on" : "Action Mode off", id: "drawer-action"
             ) {
                 update { $0.actionMode.toggle() }
@@ -334,10 +361,11 @@ struct CameraDrawer: View {
 
         drawerChip(
             symbol: nil, text: CameraControls.shortFrameRateLabel(settings.videoFrameRate),
-            active: expanded == .videoFrameRate || CameraControls.isPAL(frameRate: settings.videoFrameRate),
+            active: CameraControls.isPAL(frameRate: settings.videoFrameRate),
+            panel: .videoFrameRate,
             label: "Frame rate \(CameraControls.frameRateLabel(settings.videoFrameRate))", id: "drawer-video-fps"
         ) {
-            expanded = expanded == .videoFrameRate ? nil : .videoFrameRate
+            ui.toggle(.videoFrameRate)
         }
 
         drawerChip(
@@ -353,15 +381,16 @@ struct CameraDrawer: View {
                 wanted: settings.proVideoFormat, capabilities: state.capabilities)
             drawerChip(
                 symbol: nil, text: effective.shortLabel,
-                active: effective != .standard || expanded == .proVideoFormat,
+                active: effective != .standard,
+                panel: .proVideoFormat,
                 label: "Pro video \(effective.title)", id: "drawer-prores"
             ) {
-                expanded = expanded == .proVideoFormat ? nil : .proVideoFormat
+                ui.toggle(.proVideoFormat)
             }
         }
 
         drawerChip(
-            symbol: "moon.stars", text: "AUTO FPS", active: settings.autoLowLightFPS,
+            symbol: "moon.stars", text: "Auto fps", active: settings.autoLowLightFPS,
             label: settings.autoLowLightFPS ? "Auto low-light FPS on" : "Auto low-light FPS off",
             id: "drawer-video-autofps"
         ) {
@@ -389,7 +418,7 @@ struct CameraDrawer: View {
 
         if state.canWindNoiseRemoval || state.capabilities.canWindNoiseRemoval {
             drawerChip(
-                symbol: "wind", text: "WIND", active: settings.windNoiseRemoval,
+                symbol: "wind", text: "Wind", active: settings.windNoiseRemoval,
                 label: settings.windNoiseRemoval ? "Wind noise removal on" : "Wind noise removal off",
                 id: "drawer-wind"
             ) {
@@ -400,10 +429,11 @@ struct CameraDrawer: View {
 
         let scopesOn = settings.showHistogram || settings.showWaveform
         drawerChip(
-            symbol: "chart.bar.xaxis", text: "SCOPES", active: scopesOn || expanded == .scopes,
+            symbol: "chart.bar.xaxis", text: "Scopes", active: scopesOn,
+            panel: .scopes,
             label: scopesOn ? "Live scopes on" : "Live scopes off", id: "drawer-scopes"
         ) {
-            expanded = expanded == .scopes ? nil : .scopes
+            ui.toggle(.scopes)
         }
     }
 
@@ -422,85 +452,38 @@ struct CameraDrawer: View {
     @ViewBuilder private var timeLapseButtons: some View {
         drawerChip(
             symbol: "timelapse",
-            text: settings.timeLapseInterval == 0 ? "AUTO" : CameraMode.intervalText(settings.timeLapseInterval),
-            active: expanded == .timeLapseInterval || settings.timeLapseInterval > 0,
+            text: settings.timeLapseInterval == 0 ? "Auto" : CameraMode.intervalText(settings.timeLapseInterval),
+            active: settings.timeLapseInterval > 0,
+            panel: .timeLapseInterval,
             label: "Time-lapse interval", id: "drawer-timelapse-interval"
         ) {
-            expanded = expanded == .timeLapseInterval ? nil : .timeLapseInterval
+            ui.toggle(.timeLapseInterval)
         }
     }
 
-    // MARK: Detail bar above the drawer
+    // MARK: The panel over the picture
 
-    @ViewBuilder private func detailBar(for panel: Panel) -> some View {
+    private func detailBar(for panel: Panel) -> some View {
         Group {
             switch panel {
+            case .manual:
+                ManualPanel(camera: camera, ui: ui)
             case .night:
-                let maxSec = NightMath.maxSeconds(onTripod: camera.isOnTripod)
-                let currentSec = Double(camera.nightActiveSeconds)
-                HStack(spacing: 8) {
-                    optionPill("Off", selected: settings.nightMode.isOff, id: "drawer-night-off") {
-                        update { $0.nightMode = .off }
-                    }
-                    optionPill("Auto", selected: settings.nightMode == .auto, id: "drawer-night-auto") {
-                        update { $0.nightMode = .auto }
-                    }
-                    Slider(
-                        value: Binding(
-                            get: { currentSec },
-                            set: { value in
-                                let rounded = Int(value.rounded())
-                                update {
-                                    $0.nightMode = rounded <= 0 ? .off : .seconds(rounded)
-                                    // Night Mode turns the flash off (it would end at 0 s otherwise).
-                                    if rounded > 0 && $0.flash == .on { $0.flash = .auto }
-                                }
-                            }),
-                        in: 0...Double(maxSec),
-                        step: 1
-                    )
-                    .tint(.yellow)
-                    .accessibilityLabel("Night Mode duration")
-                    .accessibilityIdentifier("drawer-night-slider")
-
-                    Text(camera.nightActiveSeconds == 0 ? "Off" : "\(camera.nightActiveSeconds)s")
-                        .font(.caption.bold().monospacedDigit())
-                        .foregroundStyle(camera.nightActiveSeconds > 0 ? .yellow : .white)
-                        .frame(minWidth: 34, alignment: .trailing)
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
-                .background(.black.opacity(0.65), in: .rect(cornerRadius: 12))
-                .padding(.horizontal, 12)
-
+                nightPanel
             case .aperture:
-                HStack(spacing: 10) {
-                    Text(PortraitMath.formatAperture(settings.portraitAperture))
-                        .font(.caption.bold().monospacedDigit())
-                        .foregroundStyle(.yellow)
-                        .frame(minWidth: 44, alignment: .leading)
-                    Slider(
-                        value: Binding(
-                            get: { settings.portraitAperture },
-                            set: { value in
-                                update { $0.portraitAperture = PortraitMath.clampedAperture(value) }
-                                camera.settingsChanged()
-                            }),
-                        in: PortraitMath.apertureRange
-                    )
-                    .tint(.yellow)
-                    .accessibilityLabel("Portrait depth f-stop")
-                    .accessibilityIdentifier("drawer-aperture-slider")
-                }
-                .frame(minHeight: 44)
-                .padding(.horizontal, 12)
-                .background(.black.opacity(0.65), in: .rect(cornerRadius: 12))
-                .padding(.horizontal, 12)
-
+                CameraSlider(
+                    title: "Depth", text: PortraitMath.formatAperture(settings.portraitAperture),
+                    value: Binding(
+                        get: { settings.portraitAperture },
+                        set: { value in
+                            update { $0.portraitAperture = PortraitMath.clampedAperture(value) }
+                            camera.settingsChanged()
+                        }),
+                    range: PortraitMath.apertureRange, label: "Portrait depth f-stop", id: "drawer-aperture-slider")
             case .lighting:
                 optionRow {
                     ForEach(PortraitLighting.allCases) { light in
-                        optionPill(
+                        option(
                             light.title, selected: settings.portraitLighting == light,
                             id: "drawer-light-\(light.rawValue)"
                         ) {
@@ -509,7 +492,6 @@ struct CameraDrawer: View {
                         }
                     }
                 }
-
             case .style:
                 StylePadView(
                     style: Binding(
@@ -519,248 +501,240 @@ struct CameraDrawer: View {
                             camera.settingsChanged()
                         }))
             case .filter:
-                VStack(spacing: 6) {
-                    FilterStripView(
-                        filter: Binding(
-                            get: { settings.photoFilter },
-                            set: { value in
-                                update {
-                                    $0.photoFilter = value
-                                    // A new filter starts at full strength.
-                                    if value != nil { $0.filterIntensity = 1 }
-                                }
-                                camera.settingsChanged()
-                            }),
-                        sample: camera.backend.lookSample,
-                        style: settings.photographicStyle,
-                        pictures: true
-                    )
-                    .padding(.vertical, 6)
-                    .background(.black.opacity(0.5), in: .rect(cornerRadius: 14))
-                    .padding(.horizontal, 8)
-                    if settings.photoFilter != nil {
-                        HStack(spacing: 10) {
-                            Text("Strength")
-                                .font(.caption2.bold())
-                                .foregroundStyle(.white.opacity(0.85))
-                            Slider(
-                                value: Binding(
-                                    get: { settings.filterIntensity },
-                                    set: { value in
-                                        update { $0.filterIntensity = PhotoFilter.clampedIntensity(value) }
-                                        camera.settingsChanged()
-                                    }),
-                                in: 0...1
-                            )
-                            .tint(.yellow)
-                            .accessibilityLabel("Filter strength")
-                            .accessibilityIdentifier("filter-intensity-slider")
-                            Text("\(Int((settings.filterIntensity * 100).rounded()))%")
-                                .font(.caption2.bold().monospacedDigit())
-                                .foregroundStyle(.yellow)
-                                .frame(width: 40, alignment: .trailing)
-                        }
-                        .frame(minHeight: 44)
-                        .padding(.horizontal, 12)
-                        .background(.black.opacity(0.65), in: .rect(cornerRadius: 12))
-                        .padding(.horizontal, 12)
-                    }
-                }
+                filterPanel
             case .exposure:
-                HStack(spacing: 10) {
-                    Button {
-                        camera.setManual { $0.exposureBias = 0 }
-                    } label: {
-                        Text("0 EV")
-                            .font(.caption.bold().monospacedDigit())
-                            .foregroundStyle(camera.manual.exposureBias == 0 ? .yellow : .white)
-                            .frame(minWidth: 44, minHeight: 44)
-                            .contentShape(.rect)
-                    }
-                    .accessibilityIdentifier("drawer-ev-reset")
-
-                    Slider(
-                        value: Binding(
-                            get: { camera.manual.exposureBias },
-                            set: { value in
-                                camera.setManual { $0.exposureBias = CameraControls.clampedExposureBias(value) }
-                            }),
-                        in: CameraControls.exposureBiasRange
-                    )
-                    .tint(.yellow)
-                    .accessibilityLabel("Exposure compensation")
-                    .accessibilityIdentifier("drawer-ev-slider")
-
-                    Text(ManualText.bias(camera.manual.exposureBias))
-                        .font(.caption.bold().monospacedDigit())
-                        .foregroundStyle(.yellow)
-                        .frame(minWidth: 38, alignment: .trailing)
-                }
-                .padding(.horizontal, 12)
-                .background(.black.opacity(0.65), in: .rect(cornerRadius: 12))
-                .padding(.horizontal, 12)
-
+                exposurePanel
             case .aspectRatio:
                 optionRow {
                     ForEach(PhotoAspectRatio.allCases) { ratio in
-                        optionPill(
+                        option(
                             ratio.label, selected: settings.photoAspectRatio == ratio,
                             id: "drawer-aspect-\(ratio.rawValue)"
                         ) {
                             update { $0.photoAspectRatio = ratio }
-                            expanded = nil
+                            ui.drawerPanel = nil
                         }
                     }
                 }
-
             case .timer:
                 optionRow {
                     ForEach(CameraControls.timerSteps, id: \.self) { seconds in
-                        optionPill(
-                            seconds == 0 ? "Off" : "\(seconds)s", selected: camera.timer == seconds,
+                        option(
+                            seconds == 0 ? "Off" : "\(seconds) s", selected: camera.timer == seconds,
                             id: "drawer-timer-\(seconds)"
                         ) {
                             camera.timer = seconds
-                            expanded = nil
+                            ui.drawerPanel = nil
                         }
                     }
                 }
-
             case .resolution:
                 optionRow {
                     ForEach(state.availableResolutions) { res in
-                        optionPill(
-                            res.label, selected: settings.photoResolution == res,
-                            id: "drawer-res-\(res.rawValue)"
+                        option(
+                            res.label, selected: settings.photoResolution == res, id: "drawer-res-\(res.rawValue)"
                         ) {
                             update { $0.photoResolution = res }
                             camera.settingsChanged()
-                            expanded = nil
+                            ui.drawerPanel = nil
                         }
                     }
                 }
-
             case .videoFrameRate:
                 optionRow {
                     ForEach(CameraControls.videoFrameRates, id: \.self) { fps in
-                        optionPill(
+                        option(
                             CameraControls.shortFrameRateLabel(fps), selected: settings.videoFrameRate == fps,
                             id: "drawer-fps-\(fps)"
                         ) {
                             update { $0.videoFrameRate = fps }
                             camera.settingsChanged()
-                            expanded = nil
+                            ui.drawerPanel = nil
                         }
                     }
                 }
-
             case .proVideoFormat:
                 optionRow {
                     ForEach(ProVideoFormat.available(for: state.capabilities)) { format in
-                        optionPill(
+                        option(
                             format.title, selected: settings.proVideoFormat == format,
                             id: "drawer-provideo-\(format.rawValue)"
                         ) {
                             update { $0.proVideoFormat = format }
                             camera.settingsChanged()
-                            expanded = nil
+                            ui.drawerPanel = nil
                         }
                     }
                 }
-
             case .cinematicAperture:
-                HStack(spacing: 10) {
-                    Text(CinematicRules.formatAperture(settings.cinematicAperture))
-                        .font(.caption.bold().monospacedDigit())
-                        .foregroundStyle(.yellow)
-                        .frame(minWidth: 44, alignment: .leading)
-                    Slider(
-                        value: Binding(
-                            get: { settings.cinematicAperture },
-                            set: { value in
-                                update { $0.cinematicAperture = CinematicRules.clampedAperture(value) }
-                                camera.settingsChanged()
-                            }),
-                        in: CinematicRules.apertureRange
-                    )
-                    .tint(.yellow)
-                    .accessibilityLabel("Cinematic depth f-stop")
-                    .accessibilityIdentifier("drawer-cinematic-aperture-slider")
-                }
-                .frame(minHeight: 44)
-                .padding(.horizontal, 12)
-                .background(.black.opacity(0.65), in: .rect(cornerRadius: 12))
-                .padding(.horizontal, 12)
-
+                CameraSlider(
+                    title: "Depth", text: CinematicRules.formatAperture(settings.cinematicAperture),
+                    value: Binding(
+                        get: { settings.cinematicAperture },
+                        set: { value in
+                            update { $0.cinematicAperture = CinematicRules.clampedAperture(value) }
+                            camera.settingsChanged()
+                        }),
+                    range: CinematicRules.apertureRange, label: "Cinematic depth f-stop",
+                    id: "drawer-cinematic-aperture-slider")
             case .scopes:
                 optionRow {
-                    optionPill("Histogram", selected: settings.showHistogram, id: "drawer-scope-histogram") {
+                    option("Histogram", selected: settings.showHistogram, id: "drawer-scope-histogram") {
                         update { $0.showHistogram.toggle() }
                         camera.settingsChanged()
                     }
-                    optionPill("Waveform", selected: settings.showWaveform, id: "drawer-scope-waveform") {
+                    option("Waveform", selected: settings.showWaveform, id: "drawer-scope-waveform") {
                         update { $0.showWaveform.toggle() }
                         camera.settingsChanged()
                     }
-                    optionPill("AirPods Mic", selected: settings.allowAirPodsMic, id: "drawer-airpods-mic") {
+                    option("AirPods mic", selected: settings.allowAirPodsMic, id: "drawer-airpods-mic") {
                         update { $0.allowAirPodsMic.toggle() }
                         camera.settingsChanged()
                     }
                 }
-
             case .timeLapseInterval:
                 optionRow {
                     ForEach([0.0, 0.5, 1, 2, 5, 10], id: \.self) { seconds in
-                        optionPill(
+                        option(
                             seconds == 0 ? "Auto" : CameraMode.intervalText(seconds),
-                            selected: settings.timeLapseInterval == seconds,
-                            id: "drawer-tl-\(Int(seconds * 10))"
+                            selected: settings.timeLapseInterval == seconds, id: "drawer-tl-\(Int(seconds * 10))"
                         ) {
                             update { $0.timeLapseInterval = seconds }
                             camera.settingsChanged()
-                            expanded = nil
+                            ui.drawerPanel = nil
                         }
                     }
                 }
             }
+        }
+        .cameraPanel()
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("camera-panel")
+    }
+
+    private var nightPanel: some View {
+        VStack(spacing: 6) {
+            CameraSlider(
+                title: "Night Mode", text: camera.nightActiveSeconds == 0 ? "Off" : "\(camera.nightActiveSeconds) s",
+                value: Binding(
+                    get: { Double(camera.nightActiveSeconds) },
+                    set: { value in
+                        let rounded = Int(value.rounded())
+                        update {
+                            $0.nightMode = rounded <= 0 ? .off : .seconds(rounded)
+                            // Night Mode turns the flash off (it would end at 0 s otherwise).
+                            if rounded > 0 && $0.flash == .on { $0.flash = .auto }
+                        }
+                    }),
+                range: 0...Double(NightMath.maxSeconds(onTripod: camera.isOnTripod)), step: 1,
+                label: "Night Mode duration", id: "drawer-night-slider")
+            HStack(spacing: 8) {
+                option("Off", selected: settings.nightMode.isOff, id: "drawer-night-off") {
+                    update { $0.nightMode = .off }
+                }
+                option("Auto", selected: settings.nightMode == .auto, id: "drawer-night-auto") {
+                    update { $0.nightMode = .auto }
+                }
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    private var filterPanel: some View {
+        VStack(spacing: 8) {
+            FilterStripView(
+                filter: Binding(
+                    get: { settings.photoFilter },
+                    set: { value in
+                        update {
+                            $0.photoFilter = value
+                            // A new filter starts at full strength.
+                            if value != nil { $0.filterIntensity = 1 }
+                        }
+                        camera.settingsChanged()
+                    }),
+                sample: camera.backend.lookSample,
+                style: settings.photographicStyle,
+                pictures: true
+            )
+            // The pictures may run to the panel's edge.
+            .padding(.horizontal, -14)
+            if settings.photoFilter != nil {
+                CameraSlider(
+                    title: "Strength", text: "\(Int((settings.filterIntensity * 100).rounded())) %",
+                    value: Binding(
+                        get: { settings.filterIntensity },
+                        set: { value in
+                            update { $0.filterIntensity = PhotoFilter.clampedIntensity(value) }
+                            camera.settingsChanged()
+                        }),
+                    range: 0...1, label: "Filter strength", id: "filter-intensity-slider")
+            }
+        }
+    }
+
+    private var exposurePanel: some View {
+        HStack(alignment: .bottom, spacing: 12) {
+            CameraSlider(
+                title: "Exposure", text: ManualText.bias(camera.manual.exposureBias),
+                value: Binding(
+                    get: { camera.manual.exposureBias },
+                    set: { value in
+                        camera.setManual { $0.exposureBias = CameraControls.clampedExposureBias(value) }
+                    }),
+                range: CameraControls.exposureBiasRange, origin: 0, label: "Exposure compensation",
+                id: "drawer-ev-slider")
+            option("Reset", selected: false, id: "drawer-ev-reset") {
+                camera.setManual { $0.exposureBias = 0 }
+            }
+            .disabled(camera.manual.exposureBias == 0)
         }
     }
 
     private func optionRow<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) { content() }
-                .padding(.horizontal, 12)
+            HStack(spacing: 8) { content() }.padding(.horizontal, 14)
         }
-        .frame(height: 44)
+        .padding(.horizontal, -14)
     }
 
-    private func optionPill(_ text: String, selected: Bool, id: String, action: @escaping () -> Void) -> some View {
+    private func option(_ text: String, selected: Bool, id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(text)
-                .font(.caption.bold().monospacedDigit())
+                .font(.fjord(.caption))
+                .monospacedDigit()
                 .lineLimit(1)
-                .foregroundStyle(selected ? .black : .white)
-                .padding(.horizontal, 12)
-                .frame(minWidth: 44, minHeight: 44)
-                .background(selected ? Color.yellow : Color.black.opacity(0.65), in: .capsule)
+                .fixedSize()
+                .padding(.horizontal, 14)
+                .frame(minWidth: 48, minHeight: 44)
+                .fjordChoice(selected)
         }
+        .buttonStyle(.fjordPlain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier(id)
     }
 
+    /// Filled while its panel is open; blue while it is set to something of its own.
     private func drawerChip(
-        symbol: String?, text: String, active: Bool, label: String, id: String, action: @escaping () -> Void
+        symbol: String?, text: String, active: Bool, panel: Panel? = nil, label: String, id: String,
+        action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
-            HStack(spacing: 4) {
-                if let symbol { Image(systemName: symbol).font(.caption.bold()) }
-                Text(text).font(.caption2.bold().monospacedDigit()).lineLimit(1).fixedSize()
+        let open = panel != nil && panel == expanded
+        return Button(action: action) {
+            HStack(spacing: 6) {
+                if let symbol { FjordIcon(symbol, size: 20) }
+                Text(text).font(.fjord(.caption)).monospacedDigit().lineLimit(1).fixedSize()
             }
-            .foregroundStyle(active ? .yellow : .white)
+            .foregroundStyle(open ? .fjord(.onAccent) : active ? .fjord(.accentText) : .fjord(.text))
             .padding(.horizontal, 10)
+            .frame(minHeight: 34)
+            .background { if open { Color.clear.fjordFill(.accent, .control) } }
             .frame(minWidth: 44, minHeight: 44)
-            .background(.black.opacity(0.65), in: .capsule)
+            .contentShape(.rect)
         }
+        .buttonStyle(.fjordPlain)
         .accessibilityLabel(label)
+        .accessibilityAddTraits(open ? .isSelected : [])
         .accessibilityIdentifier(id)
     }
 

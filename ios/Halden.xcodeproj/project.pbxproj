@@ -94,6 +94,7 @@
 		B74A92ED5F56E522A006E68D /* MapLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF10462761DAD01DC9A3FAFA /* MapLibraryView.swift */; };
 		B8268996CA50309562B70FD8 /* SubjectCutOut.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD31B3F20CE0B889B9DF43F9 /* SubjectCutOut.swift */; };
 		BB780C0AEB61A3907F0C631E /* StylePadView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA8660C88F0141F53D2DF344 /* StylePadView.swift */; };
+		BEC7AC1C8683206FD6EAB8B3 /* CameraParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = C178379F220A5197C478708F /* CameraParts.swift */; };
 		C5BEB796768D84CB9050598F /* Viewer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B4EC6EBA149179462421878 /* Viewer.swift */; };
 		C6AFB2293034193EB3EE4E0D /* StylePadView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA8660C88F0141F53D2DF344 /* StylePadView.swift */; };
 		C6F2BAB2216CDFB906390167 /* HaldenApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C56DCD1A8AC3F879F869CCE /* HaldenApp.swift */; };
@@ -123,6 +124,7 @@
 		F80A48DE0C50649635630605 /* DeviceCamera.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56709305DFDAF88DC3A90374 /* DeviceCamera.swift */; };
 		F981F63FD8EB064CF7590EB6 /* CameraZoomRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D5927841248C7773766B2E2 /* CameraZoomRow.swift */; };
 		FAE080E7500348789D0EF6CB /* CameraShutterRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78331125A414F239DEF4CF0A /* CameraShutterRow.swift */; };
+		FD63C04BC3D2BC8A14EE77C1 /* CameraParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = C178379F220A5197C478708F /* CameraParts.swift */; };
 		FED0DC6246F4D4D89C793019 /* NetworkWatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F17118A2396C5FD041B1729 /* NetworkWatcher.swift */; };
 		FFAB648CA9FF3D0C45ACF547 /* HaldenWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 6DD877D2F81600FDB2E6B24E /* HaldenWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
@@ -269,6 +271,7 @@
 		BD8F20F7C6963AF7826E38E6 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
 		C021AAFC98EA6F297083D1E9 /* HaldenWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HaldenWidgets.swift; sourceTree = "<group>"; };
 		C06E109E4E6B69033341E2A7 /* Halden.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Halden.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		C178379F220A5197C478708F /* CameraParts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraParts.swift; sourceTree = "<group>"; };
 		C23BD1271B163944A75AD284 /* Measure.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Measure.swift; sourceTree = "<group>"; };
 		C24C0EE92119A576C7B20EEF /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		C28FB173C2F96F1F196C8295 /* CameraOverlays.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraOverlays.swift; sourceTree = "<group>"; };
@@ -347,6 +350,7 @@
 				AA0072646501235DD292304C /* CameraModeStrip.swift */,
 				F3821EA7A9BB8BB2C6A0472E /* CameraNotices.swift */,
 				C28FB173C2F96F1F196C8295 /* CameraOverlays.swift */,
+				C178379F220A5197C478708F /* CameraParts.swift */,
 				AE56A441B2CFDD9C6F0A36EE /* CameraScreen.swift */,
 				78331125A414F239DEF4CF0A /* CameraShutterRow.swift */,
 				909459A0D4516766C8921040 /* CameraTopBar.swift */,
@@ -775,6 +779,7 @@
 				0B0210EB0D18FAF7577ECB53 /* CameraModel.swift in Sources */,
 				4839D7F3087CE9C437352519 /* CameraNotices.swift in Sources */,
 				F77F39CD05D3BCDC614860C1 /* CameraOverlays.swift in Sources */,
+				BEC7AC1C8683206FD6EAB8B3 /* CameraParts.swift in Sources */,
 				62C41FB582518DFF154BB936 /* CameraScreen.swift in Sources */,
 				0581E8BBDDF0B14712344946 /* CameraShutterRow.swift in Sources */,
 				947A06FFD7F37C49E9621693 /* CameraTopBar.swift in Sources */,
@@ -815,6 +820,7 @@
 				9F64B285C463AC47333BECF3 /* CameraModel.swift in Sources */,
 				D839CA595AAE1D10A63468AA /* CameraNotices.swift in Sources */,
 				50145FC01E105358F97B8727 /* CameraOverlays.swift in Sources */,
+				FD63C04BC3D2BC8A14EE77C1 /* CameraParts.swift in Sources */,
 				66986C431A10928BD13E6424 /* CameraScreen.swift in Sources */,
 				FAE080E7500348789D0EF6CB /* CameraShutterRow.swift in Sources */,
 				F5FF24DF8686F640841A2A4F /* CameraTopBar.swift in Sources */,

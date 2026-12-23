@@ -1,4 +1,5 @@
 import HaldenKit
+import HaldenUI
 import SwiftUI
 
 /// The hints under the top bar.
@@ -12,11 +13,7 @@ struct CameraHintsRow: View {
             camera: camera, settings: settings,
             smudgeDismissed: Binding(get: { ui.smudgeDismissed }, set: { ui.smudgeDismissed = $0 }),
             openNight: {
-                withAnimation(.snappy(duration: 0.2)) {
-                    ui.showManual = false
-                    ui.showControls = true
-                    ui.drawerPanel = .night
-                }
+                ui.openControls(.night)
             }
         )
         .padding(.top, 6)
@@ -30,10 +27,7 @@ struct CameraProblemText: View {
     var body: some View {
         if let problem = camera.problem {
             Text(problem)
-                .font(.footnote)
-                .foregroundStyle(.yellow)
-                .padding(6)
-                .background(.black.opacity(0.5), in: .rect(cornerRadius: 6))
+                .cameraBadge()
                 .padding(.bottom, 8)
         }
     }
@@ -56,11 +50,8 @@ struct CameraNotices: View {
         VStack(spacing: 0) {
             if let focalBadge = ui.focalBadge {
                 Text(focalBadge.label)
-                    .font(.caption.bold().monospacedDigit())
-                    .foregroundStyle(.yellow)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background(.black.opacity(0.65), in: .capsule)
+                    .monospacedDigit()
+                    .cameraBadge()
                     .padding(.bottom, 4)
                     .transition(.opacity)
                     .accessibilityIdentifier("focal-length-badge")
@@ -85,7 +76,7 @@ struct CameraNotices: View {
         .task(id: ui.focalBadgeTicks) {
             guard ui.focalBadge != nil else { return }
             try? await Task.sleep(for: .seconds(1.5))
-            if !Task.isCancelled { withAnimation(.easeOut(duration: 0.2)) { ui.focalBadge = nil } }
+            if !Task.isCancelled { withAnimation(FjordMotion.standard) { ui.focalBadge = nil } }
         }
     }
 

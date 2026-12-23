@@ -1,9 +1,10 @@
 import HaldenKit
+import HaldenUI
 import NetworkExtension
 import SwiftUI
 import UIKit
 
-/// Floating yellow QR action pill & Live Text icon shown in the camera viewfinder when detected.
+/// What the QR code on the picture does, and the button for the text on it, shown in the camera viewfinder when detected.
 struct ViewfinderScannerBar: View {
     let qr: ScannedQRCode?
     let detectedText: String?
@@ -17,17 +18,16 @@ struct ViewfinderScannerBar: View {
                     onTapQR(qr)
                 } label: {
                     HStack(spacing: 6) {
-                        Image(systemName: qr.symbol)
-                            .font(.caption.weight(.bold))
+                        FjordIcon(qr.symbol, size: 20)
                         Text(qr.pillTitle)
-                            .font(.caption.weight(.semibold))
+                            .font(.fjord(.captionEmphasis))
                             .lineLimit(1)
                             .truncationMode(.tail)
                     }
-                    .foregroundStyle(.black)
-                    .padding(.horizontal, 14)
+                    .foregroundStyle(.fjord(.onAccent))
+                    .padding(.horizontal, 16)
                     .frame(minWidth: 44, minHeight: 44)
-                    .background(.yellow, in: .capsule)
+                    .background(.fjord(.accent), in: .capsule)
                 }
                 .accessibilityLabel(qr.accessibilityLabel)
                 .accessibilityIdentifier("qr-action-pill")
@@ -36,11 +36,10 @@ struct ViewfinderScannerBar: View {
                 Button {
                     onTapText(detectedText)
                 } label: {
-                    Image(systemName: "text.viewfinder")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(.yellow)
+                    FjordIcon("text.viewfinder", size: 22)
+                        .foregroundStyle(.white)
                         .frame(width: 44, height: 44)
-                        .background(.black.opacity(0.65), in: .circle)
+                        .background(Color.cameraShade, in: .circle)
                 }
                 .accessibilityLabel("Show detected text")
                 .accessibilityIdentifier("live-text-button")
@@ -58,71 +57,82 @@ struct ScannedQRSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            FjordForm {
                 switch code.kind {
                 case .url(let url):
-                    Section("Link") {
+                    Section {
                         Text(url.absoluteString)
                             .textSelection(.enabled)
-                        Button("Open Link", systemImage: "safari") {
+                        Button("Open Link", fjordIcon: "safari") {
                             openURL(url)
                             dismiss()
                         }
                         .accessibilityIdentifier("qr-open-link")
+                    } header: {
+                        FjordGroupHeading("Link")
                     }
                 case .wifi(let ssid, let password, let security, let hidden):
-                    Section("Wi-Fi Network") {
+                    Section {
                         LabeledContent("Network", value: ssid)
                         LabeledContent("Security", value: security)
                         if let password {
                             LabeledContent("Password", value: password)
                         }
-                        Button("Join Network", systemImage: "wifi") {
+                        Button("Join Network", fjordIcon: "wifi") {
                             joinWiFi(ssid: ssid, password: password, security: security, hidden: hidden)
                         }
                         .accessibilityIdentifier("qr-join-wifi")
                         if let password {
-                            Button("Copy Password", systemImage: "doc.on.doc") {
+                            Button("Copy Password", fjordIcon: "doc.on.doc") {
                                 UIPasteboard.general.string = password
                                 statusMessage = "Password copied."
                             }
                         }
+                    } header: {
+                        FjordGroupHeading("Wi-Fi Network")
                     }
                 case .contact(let name, let phone, let email, _):
-                    Section("Contact") {
+                    Section {
                         if !name.isEmpty { LabeledContent("Name", value: name) }
                         if let phone { LabeledContent("Phone", value: phone) }
                         if let email { LabeledContent("Email", value: email) }
-                        Button("Copy Contact", systemImage: "doc.on.doc") {
+                        Button("Copy Contact", fjordIcon: "doc.on.doc") {
                             UIPasteboard.general.string = code.raw
                             statusMessage = "Contact copied."
                         }
+                    } header: {
+                        FjordGroupHeading("Contact")
                     }
                 case .haldenPairing(let link):
-                    Section("Halden Server") {
-                        Text(link).font(.footnote.monospaced())
-                        Button("Copy Pairing Link", systemImage: "doc.on.doc") {
+                    Section {
+                        Text(link).font(.fjord(.mono))
+                        Button("Copy Pairing Link", fjordIcon: "doc.on.doc") {
                             UIPasteboard.general.string = link
                             statusMessage = "Pairing link copied."
                         }
+                    } header: {
+                        FjordGroupHeading("Halden Server")
                     }
                 case .text(let text):
-                    Section("QR Text") {
+                    Section {
                         Text(text).textSelection(.enabled)
-                        Button("Copy Text", systemImage: "doc.on.doc") {
+                        Button("Copy Text", fjordIcon: "doc.on.doc") {
                             UIPasteboard.general.string = text
                             statusMessage = "Text copied."
                         }
+                    } header: {
+                        FjordGroupHeading("QR Text")
                     }
                 }
                 if let statusMessage {
                     Section {
                         Text(statusMessage)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .font(.fjord(.small))
+                            .foregroundStyle(.fjord(.textMuted))
                     }
                 }
             }
+            .fjordPage()
             .navigationTitle("QR Code")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -130,6 +140,7 @@ struct ScannedQRSheet: View {
                     Button("Done") { dismiss() }
                         .accessibilityIdentifier("qr-sheet-done")
                 }
+                .sharedBackgroundVisibility(.hidden)
             }
         }
     }
@@ -165,24 +176,25 @@ struct DetectedTextSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     Text(text)
-                        .font(.body)
+                        .font(.fjord(.body))
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding()
-                        .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 12))
+                        .fjordFill(.field, .panel)
                         .accessibilityIdentifier("detected-text-content")
                     Button {
                         UIPasteboard.general.string = text
                         copied = true
                     } label: {
-                        Label(copied ? "Copied" : "Copy Text", systemImage: copied ? "checkmark" : "doc.on.doc")
+                        Label(copied ? "Copied" : "Copy Text", fjordIcon: copied ? "checkmark" : "doc.on.doc")
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.fjord(.primary))
                     .accessibilityIdentifier("copy-detected-text")
                 }
                 .padding()
             }
+            .fjordPage()
             .navigationTitle("Detected Text")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -190,6 +202,7 @@ struct DetectedTextSheet: View {
                     Button("Done") { dismiss() }
                         .accessibilityIdentifier("detected-text-done")
                 }
+                .sharedBackgroundVisibility(.hidden)
             }
         }
     }

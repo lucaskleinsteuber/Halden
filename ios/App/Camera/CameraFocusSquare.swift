@@ -1,4 +1,5 @@
 import HaldenKit
+import HaldenUI
 import SwiftUI
 
 /// The square where the picture was tapped, with the exposure sun beside it; gone after a
@@ -14,18 +15,17 @@ struct CameraFocusSquare: View {
                     let sunOnRight = focusPoint.x < geo.size.width - 72
                     let sunOffset = -camera.manual.exposureBias / 2.0 * 32.0
                     ZStack {
-                        Rectangle()
-                            .strokeBorder(.yellow, lineWidth: 1.5)
+                        FocusCorners()
+                            .stroke(.white, lineWidth: 2)
                             .frame(width: 72, height: 72)
                         ZStack {
                             Rectangle()
-                                .fill(.yellow.opacity(0.65))
+                                .fill(.white.opacity(0.65))
                                 .frame(width: 1.5, height: 72)
-                            Image(systemName: "sun.max.fill")
-                                .font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(.yellow)
+                            FjordIcon("sun.max.fill", size: 22)
+                                .foregroundStyle(.white)
                                 .padding(3)
-                                .background(.black.opacity(0.45), in: .circle)
+                                .background(Color.cameraShade, in: .circle)
                                 .offset(y: sunOffset)
                         }
                         .offset(x: sunOnRight ? 52 : -52)
@@ -43,5 +43,21 @@ struct CameraFocusSquare: View {
             try? await Task.sleep(for: .seconds(2.0))
             if !Task.isCancelled, !camera.backend.state.focusLocked { ui.focusPoint = nil }
         }
+    }
+}
+
+/// Four corners instead of a whole frame.
+private struct FocusCorners: Shape {
+    func path(in rect: CGRect) -> Path {
+        let arm: CGFloat = 16
+        var path = Path()
+        for (x, y) in [(rect.minX, rect.minY), (rect.maxX, rect.minY), (rect.maxX, rect.maxY), (rect.minX, rect.maxY)] {
+            let inX = x == rect.minX ? arm : -arm
+            let inY = y == rect.minY ? arm : -arm
+            path.move(to: CGPoint(x: x, y: y + inY))
+            path.addLine(to: CGPoint(x: x, y: y))
+            path.addLine(to: CGPoint(x: x + inX, y: y))
+        }
+        return path
     }
 }

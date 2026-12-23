@@ -1,4 +1,5 @@
 import HaldenKit
+import HaldenUI
 import SwiftUI
 
 /// The row under the lens buttons: the modes, or the camera's controls while they are open
@@ -13,22 +14,18 @@ struct CameraModeRow: View {
         if camera.recording || camera.burstCount > 0 || camera.isPanoramaCapturing {
             Color.clear.frame(height: CameraLayout.modeHeight)
         } else if ui.showControls {
-            // Like Apple's camera: the controls take the place of the modes while open.
-            CameraDrawer(
-                camera: camera, settings: settings, update: update,
-                expanded: Binding(get: { ui.drawerPanel }, set: { ui.drawerPanel = $0 }), part: .chips
-            )
-            .frame(height: CameraLayout.modeHeight)
-            .transition(.opacity)
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 18)
-                    .onEnded { value in
-                        guard abs(value.translation.height) > abs(value.translation.width),
-                            value.translation.height > 24
-                        else { return }
-                        withAnimation(.snappy(duration: 0.2)) { ui.showControls = false }
-                    }
-            )
+            CameraDrawer(camera: camera, settings: settings, update: update, ui: ui, part: .chips)
+                .frame(height: CameraLayout.modeHeight)
+                .transition(.opacity)
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 18)
+                        .onEnded { value in
+                            guard abs(value.translation.height) > abs(value.translation.width),
+                                value.translation.height > 24
+                            else { return }
+                            ui.closeControls()
+                        }
+                )
         } else {
             CameraModeStrip(camera: camera)
                 .frame(height: CameraLayout.modeHeight)
@@ -39,14 +36,8 @@ struct CameraModeRow: View {
                             guard !camera.recording,
                                 abs(value.translation.height) > abs(value.translation.width)
                             else { return }
-                            withAnimation(.snappy(duration: 0.2)) {
-                                if value.translation.height < -24 {
-                                    ui.showControls = true
-                                    ui.showManual = false
-                                } else if value.translation.height > 24 {
-                                    ui.showControls = false
-                                }
-                            }
+                            let hasControls = camera.mode != .panorama && camera.mode != .dual
+                            if value.translation.height < -24, hasControls { ui.openControls() }
                         }
                 )
         }
@@ -55,7 +46,9 @@ struct CameraModeRow: View {
 
 struct CameraModeStrip: View {
     let camera: CameraModel
-    @ScaledMetric(relativeTo: .footnote) private var textScale = 1.0
+    /// The fill that glides to the chosen mode.
+    @Namespace private var chosenMode
+    @ScaledMetric(relativeTo: .subheadline) private var textScale = 1.0
 
     private var state: CameraState { camera.backend.state }
 
@@ -81,11 +74,19 @@ struct CameraModeStrip: View {
                         Button {
                             camera.switchTo(mode)
                         } label: {
-                            Text(mode.title.uppercased())
-                                .font(.footnote.weight(.semibold))
+                            Text(mode.title)
+                                .font(.fjord(mode == camera.mode ? .captionEmphasis : .caption))
                                 .lineLimit(1)
                                 .fixedSize()
-                                .foregroundStyle(mode == camera.mode ? .yellow : .white)
+                                .foregroundStyle(mode == camera.mode ? .fjord(.onAccent) : .fjord(.text))
+                                .padding(.horizontal, 12)
+                                .frame(minHeight: 32)
+                                .background {
+                                    if mode == camera.mode {
+                                        Color.clear.fjordFill(.accent, .control)
+                                            .matchedGeometryEffect(id: "mode", in: chosenMode)
+                                    }
+                                }
                                 .frame(width: widths[index], height: 44)
                                 .contentShape(.rect)
                         }
@@ -96,7 +97,7 @@ struct CameraModeStrip: View {
                 }
                 .fixedSize()
                 .offset(x: shift)
-                .animation(.snappy(duration: 0.25), value: camera.mode)
+                .animation(FjordMotion.standard, value: camera.mode)
             }
             .clipped()
             .mask(

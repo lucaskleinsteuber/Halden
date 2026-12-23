@@ -1,8 +1,9 @@
 import HaldenKit
+import HaldenUI
 import SwiftUI
 
-/// Apple-style Photographic Style selector with a 2D Tone / Color control pad and a Palette
-/// intensity slider. Shared between the in-camera control drawer and the photo editor (`EditView`).
+/// The photographic styles with a pad for tone and colour and a slider for how strong they are.
+/// Shared between the camera's panel and the photo editor (`EditView`).
 struct StylePadView: View {
     @Binding var style: PhotographicStyle?
     var compact: Bool = true
@@ -28,19 +29,22 @@ struct StylePadView: View {
                             }
                         } label: {
                             Text(preset.title)
-                                .font(.caption.bold())
+                                .font(.fjord(.caption))
                                 .lineLimit(1)
-                                .foregroundStyle(selected ? .black : .white)
-                                .padding(.horizontal, 12)
+                                .padding(.horizontal, 14)
                                 .frame(minWidth: 44, minHeight: 44)
-                                .background(selected ? Color.yellow : Color.white.opacity(0.14), in: .capsule)
+                                .fjordChoice(selected)
                         }
+                        .buttonStyle(.fjordPlain)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
                         .accessibilityIdentifier("style-preset-\(preset.rawValue)")
                     }
                 }
-                .padding(.horizontal, 12)
+                .padding(.horizontal, compact ? 14 : 0)
             }
-            .frame(height: 44)
+            .frame(minHeight: 44)
+            // The names may run to the panel's edge.
+            .padding(.horizontal, compact ? -14 : 0)
 
             // 2D Tone / Color pad + Palette slider
             HStack(spacing: 12) {
@@ -48,23 +52,25 @@ struct StylePadView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Text("Tone \(signed(current.tone))")
-                            .font(.caption2.monospacedDigit())
-                            .foregroundStyle(.white.opacity(0.85))
                         Spacer()
                         // Black and white has no colour to turn up or down.
                         if !current.preset.isMonochrome {
-                            Text("Color \(signed(current.color))")
-                                .font(.caption2.monospacedDigit())
-                                .foregroundStyle(.white.opacity(0.85))
+                            Text("Colour \(signed(current.color))")
                         }
                     }
+                    .font(.fjord(.small))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .foregroundStyle(.fjord(.textMuted))
                     // Standard has no character of its own for the palette to scale.
                     if current.preset != .standard {
                         HStack(spacing: 6) {
-                            Text("Palette")
-                                .font(.caption2.bold())
-                                .foregroundStyle(.white.opacity(0.85))
-                            Slider(
+                            Text("Strength")
+                                .font(.fjord(.small))
+                                .foregroundStyle(.fjord(.textMuted))
+                            FjordSlider(
+                                "Style palette",
                                 value: Binding(
                                     get: { current.palette },
                                     set: { value in
@@ -74,29 +80,23 @@ struct StylePadView: View {
                                     }),
                                 in: 0...1
                             )
-                            .tint(.yellow)
-                            .accessibilityLabel("Style palette")
                             .accessibilityIdentifier("style-palette-slider")
                         }
                     }
                     Button {
                         style = nil
                     } label: {
-                        Text("Reset Style")
-                            .font(.caption.bold())
-                            .foregroundStyle(current.isDefault ? .white.opacity(0.45) : .yellow)
+                        Text("Reset style")
+                            .font(.fjord(.caption))
                             .frame(maxWidth: .infinity, minHeight: 44)
-                            .background(.white.opacity(0.12), in: .capsule)
+                            .fjordChoice(false)
                     }
+                    .buttonStyle(.fjordPlain)
                     .disabled(current.isDefault)
                     .accessibilityIdentifier("style-reset")
                 }
             }
-            .padding(.horizontal, 12)
         }
-        .padding(.vertical, 8)
-        .background(.black.opacity(compact ? 0.72 : 0.45), in: .rect(cornerRadius: 14))
-        .padding(.horizontal, compact ? 12 : 0)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("style-pad")
     }
@@ -109,8 +109,7 @@ struct StylePadView: View {
             let x = CGFloat((current.color + 1) / 2) * w
             let y = CGFloat((1 - current.tone) / 2) * h
             ZStack {
-                RoundedRectangle(cornerRadius: 10)
-                    .fill(.white.opacity(0.08))
+                Color.clear.fjordFill(.field, .artwork)
                 // Subtle 3×3 grid inside pad
                 Path { path in
                     for frac in [0.25, 0.5, 0.75] {
@@ -120,12 +119,12 @@ struct StylePadView: View {
                         path.addLine(to: CGPoint(x: w, y: h * frac))
                     }
                 }
-                .stroke(.white.opacity(0.18), lineWidth: 0.5)
+                .stroke(.fjord(.line), lineWidth: 1)
                 Circle()
-                    .fill(.yellow)
-                    .frame(width: 14, height: 14)
-                    .shadow(color: .black.opacity(0.5), radius: 2)
-                    .position(x: min(max(x, 7), w - 7), y: min(max(y, 7), h - 7))
+                    .fill(.fjord(.accentText))
+                    .overlay { Circle().strokeBorder(.white, lineWidth: 2) }
+                    .frame(width: 20, height: 20)
+                    .position(x: min(max(x, 10), w - 10), y: min(max(y, 10), h - 10))
             }
             .contentShape(.rect)
             .gesture(
@@ -142,8 +141,8 @@ struct StylePadView: View {
         }
         .frame(width: size, height: size)
         .accessibilityElement()
-        .accessibilityLabel("Tone and Color pad")
-        .accessibilityValue("Tone \(signed(current.tone)), Color \(signed(current.color))")
+        .accessibilityLabel("Tone and colour pad")
+        .accessibilityValue("Tone \(signed(current.tone)), colour \(signed(current.color))")
         .accessibilityIdentifier("style-tone-color-pad")
     }
 
@@ -176,10 +175,10 @@ struct FilterStripView: View {
                         tile(item, title: item.title, id: "filter-\(item.rawValue)")
                     }
                 }
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 14)
             }
         }
-        .frame(height: pictures ? 84 : 44)
+        .frame(height: pictures ? 90 : 44)
         .task(id: TileKey(sample: sample.map(ObjectIdentifier.init), style: style)) {
             await tiles.render(sample: sample, style: style)
         }
@@ -198,39 +197,38 @@ struct FilterStripView: View {
             filter = item
         } label: {
             if pictures {
-                VStack(spacing: 3) {
+                VStack(spacing: 5) {
                     ZStack {
-                        Color.white.opacity(0.1)
+                        Rectangle().fill(.fjord(.field))
                         if let image = tiles.images[item?.rawValue ?? "original"] {
                             Image(decorative: image, scale: 1).resizable().aspectRatio(contentMode: .fill)
-                                .frame(width: 56, height: 56)
+                                .frame(width: 64, height: 64)
                                 .allowsHitTesting(false)
                         }
                     }
-                    .frame(width: 56, height: 56)
-                    .clipShape(.rect(cornerRadius: 8))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8).strokeBorder(selected ? Color.yellow : .clear, lineWidth: 2))
+                    .frame(width: 64, height: 64)
+                    .fjordClip(.artwork)
+                    .fjordRing(selected)
                     Text(title)
-                        .font(.caption2.weight(selected ? .bold : .regular))
+                        .font(.fjordFixed(13, emphasized: selected))
                         .lineLimit(1)
                         .fixedSize()
-                        .foregroundStyle(selected ? .yellow : .white)
+                        .foregroundStyle(selected ? .fjord(.accentText) : .fjord(.text))
                 }
-                .frame(minWidth: 56)
+                .frame(minWidth: 64)
                 .contentShape(.rect)
                 .accessibilityElement(children: .ignore)
             } else {
                 Text(title)
-                    .font(.caption.bold())
+                    .font(.fjord(.caption))
                     .lineLimit(1)
                     .fixedSize()
-                    .foregroundStyle(selected ? .black : .white)
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, 14)
                     .frame(minWidth: 44, minHeight: 44)
-                    .background(selected ? Color.yellow : Color.black.opacity(0.65), in: .capsule)
+                    .fjordChoice(selected)
             }
         }
+        .buttonStyle(.fjordPlain)
         .accessibilityLabel(title)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier(id)

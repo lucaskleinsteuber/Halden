@@ -1,5 +1,6 @@
 import CoreMotion
 import HaldenKit
+import HaldenUI
 import Observation
 import SwiftUI
 
@@ -129,7 +130,7 @@ final class MotionTracker {
     }
 }
 
-/// Apple-style camera level overlay: a thin broken horizon bar that snaps yellow when straight,
+/// The level: a thin broken horizon bar that turns blue when straight,
 /// or twin crosshairs when aiming straight down / up (flat-lay).
 struct LevelOverlay: View {
     let reading: LevelReading
@@ -152,14 +153,14 @@ struct LevelOverlay: View {
     }
 
     private func horizon(degrees: Double, aligned: Bool) -> some View {
-        let color: Color = aligned ? .yellow : .white
+        let color: Color = aligned ? .fjord(.accentText) : .white
         return ZStack {
             // Stationary side reference ticks
             HStack(spacing: aligned ? 0 : 72) {
                 Rectangle().fill(color.opacity(aligned ? 0 : 0.85)).frame(width: 24, height: 1.5)
                 Rectangle().fill(color.opacity(aligned ? 0 : 0.85)).frame(width: 24, height: 1.5)
             }
-            // Rotating horizon bar (merges into one continuous yellow line when aligned)
+            // Rotating horizon bar (merges into one continuous line when aligned)
             Rectangle()
                 .fill(color)
                 .frame(width: aligned ? 120 : 62, height: 1.5)
@@ -173,11 +174,11 @@ struct LevelOverlay: View {
     }
 
     private func overhead(dx: Double, dy: Double, aligned: Bool) -> some View {
-        let color: Color = aligned ? .yellow : .white
+        let color: Color = aligned ? .fjord(.accentText) : .white
         return ZStack {
             crosshair(color: color.opacity(aligned ? 1 : 0.75))
             if !aligned {
-                crosshair(color: .yellow)
+                crosshair(color: .fjord(.accentText))
                     .offset(x: dx * 32, y: dy * 32)
             }
         }
@@ -196,8 +197,8 @@ struct LevelOverlay: View {
     }
 }
 
-/// Apple-style Night Mode capture overlay: stationary white crosshair + live yellow drift crosshair
-/// and "Hold still" guidance while short exposures are captured and stacked.
+/// Night Mode while capturing: a still white crosshair, a blue one that drifts with the hand,
+/// and "Hold still" while short exposures are captured and stacked.
 struct NightHoldStillOverlay: View {
     let offset: CGPoint
     let secondsLeft: Int?
@@ -206,23 +207,19 @@ struct NightHoldStillOverlay: View {
         VStack(spacing: 14) {
             ZStack {
                 crosshair(color: .white.opacity(0.75))
-                crosshair(color: .yellow)
+                crosshair(color: .fjord(.accentText))
                     .offset(x: offset.x * 26, y: offset.y * 26)
             }
             .shadow(color: .black.opacity(0.65), radius: 2)
 
             HStack(spacing: 6) {
-                Image(systemName: "moon.stars.fill")
+                FjordIcon("moon.stars.fill", size: 18)
                 Text("Hold still")
                 if let secondsLeft, secondsLeft > 0 {
                     Text("\(secondsLeft)s").monospacedDigit()
                 }
             }
-            .font(.caption.bold())
-            .foregroundStyle(.black)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(.yellow, in: .capsule)
+            .cameraBadge()
         }
         .allowsHitTesting(false)
         .accessibilityElement(children: .combine)

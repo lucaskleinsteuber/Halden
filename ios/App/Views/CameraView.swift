@@ -1,4 +1,5 @@
 import HaldenKit
+import HaldenUI
 import SwiftUI
 
 /// The app's camera tab. Instead of the system tab bar (which took 83 points of the screen) it
@@ -7,6 +8,8 @@ import SwiftUI
 struct CameraView: View {
     @Environment(AppModel.self) private var app
     @State private var watchBridge = WatchCameraBridge()
+    /// Points the tab bar needs beyond the bottom safe area.
+    private static let tabBarRoom: CGFloat = 18
 
     var body: some View {
         CameraScreen(camera: app.camera, settings: app.settings) { change in
@@ -15,11 +18,11 @@ struct CameraView: View {
             LastPhotoButton(camera: app.camera)
         }
         // Room for the slim tab bar beyond the home indicator's own space.
-        .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: CameraTabBar.extraHeight) }
+        .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: Self.tabBarRoom) }
         .overlay(alignment: .bottom) {
             TabBarOverCamera(camera: app.camera)
         }
-        .toolbar(.hidden, for: .tabBar)
+        .tabBarHidden()
         .background { WatchLink(camera: app.camera, bridge: watchBridge) }
     }
 }
@@ -37,13 +40,25 @@ private struct TabBarOverCamera: View {
     }
 
     var body: some View {
-        CameraTabBar(capturing: capturing) {
-            app.showPhotos()
-        } settings: {
-            app.showSettings()
-        } search: {
-            app.showSearch()
+        ZStack {
+            // Gone while recording (not only invisible), so nothing can tap or read it.
+            if !capturing {
+                HaldenTabBar(selected: .camera, compact: true) { screen in
+                    switch screen {
+                    case .camera: break
+                    case .photos: app.showPhotos()
+                    case .settings: app.showSettings()
+                    case .search: app.showSearch()
+                    }
+                }
+                .transition(.opacity)
+            }
         }
+        .frame(height: HaldenTabBar.compactHeight)
+        .padding(.bottom, 6)
+        .animation(FjordMotion.standard, value: capturing)
+        .ignoresSafeArea(edges: .bottom)
+        .environment(\.colorScheme, .dark)
     }
 }
 
@@ -70,71 +85,11 @@ private struct WatchLink: View {
     }
 }
 
-/// The camera's own tab bar: three symbols, no labels, 44 points high just above the home
-/// indicator, and the search button on its own beside it (as the system bar has it). The camera
-/// tab is the one shown.
-struct CameraTabBar: View {
-    /// Points the bar needs beyond the bottom safe area.
-    static let extraHeight: CGFloat = 18
-    let capturing: Bool
-    let photos: () -> Void
-    let settings: () -> Void
-    let search: () -> Void
-
-    var body: some View {
-        ZStack {
-            // Gone while recording (not only invisible), so nothing can tap or read it.
-            if !capturing {
-                HStack(spacing: 0) {
-                    item("camera.fill", label: "Camera", selected: true, id: "camera-tab-camera") {}
-                    item(
-                        "photo.on.rectangle", label: "Photos", selected: false, id: "camera-tab-photos",
-                        action: photos)
-                    item("gear", label: "Settings", selected: false, id: "camera-tab-settings", action: settings)
-                }
-                .padding(.horizontal, 6)
-                .frame(height: 44)
-                .background(.white.opacity(0.1), in: .capsule)
-                .overlay(alignment: .trailing) {
-                    item(
-                        "magnifyingglass", label: "Search", selected: false, id: "camera-tab-search", width: 44,
-                        action: search
-                    )
-                    .background(.white.opacity(0.1), in: .circle)
-                        .offset(x: 44 + 10)
-                }
-                .transition(.opacity)
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("camera-tab-bar")
-            }
-        }
-        .frame(height: 44)
-        .padding(.bottom, 6)
-        .animation(.easeOut(duration: 0.2), value: capturing)
-        .ignoresSafeArea(edges: .bottom)
-    }
-
-    private func item(
-        _ symbol: String, label: String, selected: Bool, id: String, width: CGFloat = 64,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(selected ? .yellow : .white.opacity(0.85))
-                .frame(width: width, height: 44)
-                .contentShape(.rect)
-        }
-        .accessibilityLabel(label)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityIdentifier(id)
-    }
-}
-
 /// Left of the shutter: the newest photo or video. A tap shows it full screen, from where "All
 /// Photos" leads to the library; with no photos yet it leads there at once.
 private struct LastPhotoButton: View {
     @Environment(AppModel.self) private var app
+    @Environment(FjordAppearanceStore.self) private var look
     let camera: CameraModel
     @State private var picture: CGImage?
     @State private var shown: Shown?
@@ -156,17 +111,16 @@ private struct LastPhotoButton: View {
             }
         } label: {
             ZStack {
-                Color.white.opacity(0.12)
+                Rectangle().fill(.fjord(.field))
                 if let image = camera.lastShot ?? picture {
                     Image(decorative: image, scale: 1).resizable().scaledToFill()
-                        .transition(.opacity.combined(with: .scale(scale: 0.6)))
+                        .transition(.opacity)
                 } else if newest == nil {
-                    Image(systemName: "photo.on.rectangle").font(.title3).foregroundStyle(.white.opacity(0.8))
+                    FjordIcon("photo", size: 24).foregroundStyle(.fjord(.textMuted))
                 }
             }
             .frame(width: 52, height: 52)
-            .clipShape(.rect(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.white.opacity(0.5), lineWidth: 1))
+            .fjordClip(.artwork)
         }
         .accessibilityLabel(newest == nil ? "Photos" : "Last photo")
         .accessibilityValue(camera.lastShot ?? picture == nil ? "" : "shown")
@@ -197,6 +151,7 @@ private struct LastPhotoButton: View {
                             Button("Done") { self.shown = nil }
                                 .accessibilityIdentifier("close-photo")
                         }
+                        .sharedBackgroundVisibility(.hidden)
                         ToolbarItem(placement: .topBarTrailing) {
                             Button("All Photos") {
                                 self.shown = nil
@@ -204,11 +159,12 @@ private struct LastPhotoButton: View {
                             }
                             .accessibilityIdentifier("all-photos")
                         }
+                        .sharedBackgroundVisibility(.hidden)
                     }
             }
-            // The camera's white controls must not color the photo screen.
-            .tint(Color.accentColor)
-            .foregroundStyle(Color.primary)
+            // The camera is always dark; the photo looks like the rest of the app.
+            .fjordRoot(look.appearance)
+            .foregroundStyle(.fjord(.text))
         }
     }
 

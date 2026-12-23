@@ -1,4 +1,5 @@
 import HaldenKit
+import HaldenUI
 import SwiftUI
 
 /// The shutter between the last photo and the button that turns the camera around (pause and
@@ -20,11 +21,10 @@ struct CameraShutterRow<Gallery: View>: View {
                 Button {
                     camera.togglePauseRecording()
                 } label: {
-                    Image(systemName: camera.isRecordingPaused ? "play.fill" : "pause.fill")
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(camera.isRecordingPaused ? .yellow : .white)
+                    FjordIcon(camera.isRecordingPaused ? "play.fill" : "pause.fill", size: 24)
+                        .foregroundStyle(camera.isRecordingPaused ? .fjord(.accentText) : .fjord(.text))
                         .frame(width: 52, height: 52)
-                        .background(.white.opacity(0.18), in: .circle)
+                        .background(.fjord(.field), in: .circle)
                 }
                 .accessibilityLabel(camera.isRecordingPaused ? "Resume recording" : "Pause recording")
                 .accessibilityIdentifier("pause-recording")
@@ -50,11 +50,9 @@ struct CameraShutterRow<Gallery: View>: View {
                 .accessibilityLabel("Take photo while recording")
                 .accessibilityIdentifier("capture-still")
             } else if camera.isQuickTake && !camera.isQuickTakeLocked {
-                Image(systemName: "lock.open")
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(.white)
+                FjordIcon("lock.open", size: 24)
                     .frame(width: 52, height: 52)
-                    .background(.white.opacity(0.22), in: .circle)
+                    .background(.fjord(.field), in: .circle)
                     .accessibilityIdentifier("quicktake-lock-target")
             } else if camera.recording || camera.burstCount > 0 {
                 Color.clear.frame(width: 52, height: 52)
@@ -62,10 +60,9 @@ struct CameraShutterRow<Gallery: View>: View {
                 Button {
                     camera.flip()
                 } label: {
-                    Image(systemName: "arrow.triangle.2.circlepath")
-                        .font(.title3.weight(.semibold))
+                    FjordIcon("camera.rotate", size: 26)
                         .frame(width: 52, height: 52)
-                        .background(.white.opacity(0.15), in: .circle)
+                        .background(.fjord(.field), in: .circle)
                 }
                 .disabled(!state.canFlip)
                 .accessibilityLabel("Switch camera")
@@ -92,36 +89,35 @@ struct CameraShutterRow<Gallery: View>: View {
                 if let progress = camera.nightCaptureProgress {
                     Circle()
                         .trim(from: 0, to: progress)
-                        .stroke(.yellow, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                        .stroke(.fjord(.accentText), style: StrokeStyle(lineWidth: 4, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                         .frame(width: 72, height: 72)
                         .accessibilityIdentifier("night-progress")
-                    Circle().fill(.yellow.opacity(0.22)).frame(width: 60, height: 60)
-                    Image(systemName: "moon.stars.fill")
-                        .font(.title3.bold())
-                        .foregroundStyle(.yellow)
+                    Circle().fill(.fjord(.field)).frame(width: 60, height: 60)
+                    FjordIcon("moon.stars.fill", size: 26)
                 } else if camera.panoramaStitching {
                     Circle().fill(.white.opacity(0.22)).frame(width: 64, height: 64)
-                    ProgressView().tint(.yellow)
+                    ProgressView().tint(.fjord(.text))
                 } else if camera.isPanoramaCapturing {
                     RoundedRectangle(cornerRadius: 6).fill(.white).frame(width: 30, height: 30)
                 } else if camera.burstCount > 0 {
-                    Circle().fill(.yellow).frame(width: 64, height: 64)
+                    Circle().fill(.fjord(.accent)).frame(width: 64, height: 64)
                     Text("\(camera.burstCount)")
-                        .font(.title2.bold().monospacedDigit())
-                        .foregroundStyle(.black)
+                        .font(.fjordFixed(22, emphasized: true))
+                        .monospacedDigit()
+                        .foregroundStyle(.fjord(.onAccent))
                 } else {
                     // One shape that changes: white circle (photo), red circle (video), red square
                     // (recording), so switching modes or starting a video morphs instead of jumping.
                     let video =
                         camera.recording || camera.mode.records || (camera.mode == .dual && camera.dualKind == .video)
                     RoundedRectangle(cornerRadius: camera.recording ? 6 : 32)
-                        .fill(video ? Color.red : Color.white)
+                        .fill(video ? Color.fjord(.record) : Color.white)
                         .frame(width: camera.recording ? 30 : 62, height: camera.recording ? 30 : 62)
                 }
             }
-            .animation(.snappy(duration: 0.22), value: camera.recording)
-            .animation(.easeInOut(duration: 0.2), value: camera.mode.records)
+            .animation(FjordMotion.standard, value: camera.recording)
+            .animation(FjordMotion.standard, value: camera.mode.records)
         }
         .disabled(!state.ready)
         .simultaneousGesture(shutterGesture)

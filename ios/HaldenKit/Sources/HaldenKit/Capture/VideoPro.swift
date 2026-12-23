@@ -19,9 +19,9 @@ public enum AudioChannelMode: String, Codable, Sendable, CaseIterable, Identifia
 
     public var shortLabel: String {
         switch self {
-        case .spatial: "SPATIAL"
-        case .stereo: "STEREO"
-        case .mono: "MONO"
+        case .spatial: "Spatial"
+        case .stereo: "Stereo"
+        case .mono: "Mono"
         }
     }
 }

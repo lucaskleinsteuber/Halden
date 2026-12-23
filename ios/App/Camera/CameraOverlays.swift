@@ -1,4 +1,5 @@
 import HaldenKit
+import HaldenUI
 import SwiftUI
 
 // Parts of the camera screen that show values changing many times a second (the zoom, the
@@ -25,16 +26,15 @@ struct ZoomButtons: View {
         ZStack {
             if dialShown {
                 ZoomDial(zoom: zoom, range: state.zoomRange, presets: state.presets)
-                    .transition(.opacity.combined(with: .scale(scale: 0.95, anchor: .bottom)))
+                    .transition(.opacity)
             } else {
-                HStack(spacing: 0) {
+                HStack(spacing: 4) {
                     ForEach(state.presets, id: \.self) { preset in
                         button(preset, active: active == preset, zoom: zoom)
                     }
                 }
                 .padding(.horizontal, 2)
-                .background(.black.opacity(0.25), in: .capsule)
-                .animation(.snappy(duration: 0.22), value: active)
+                .animation(FjordMotion.standard, value: active)
                 .transition(.opacity)
             }
         }
@@ -42,7 +42,7 @@ struct ZoomButtons: View {
         .contentShape(.rect)
         .highPriorityGesture(dialDrag)
         .sensoryFeedback(.selection, trigger: active)
-        .animation(.easeOut(duration: 0.16), value: dialShown)
+        .animation(FjordMotion.quick, value: dialShown)
         .task(id: dialTouches) {
             // The dial goes away a moment after the finger left it.
             guard dialShown, dialStart == nil else { return }
@@ -54,7 +54,7 @@ struct ZoomButtons: View {
     private func button(_ preset: Double, active isActive: Bool, zoom: Double) -> some View {
         Button {
             if let badge = camera.tapZoomPreset(preset) {
-                withAnimation(.snappy(duration: 0.2)) { focalBadge = badge }
+                withAnimation(FjordMotion.standard) { focalBadge = badge }
                 focalBadgeTicks += 1
             } else {
                 focalBadge = nil
@@ -62,20 +62,19 @@ struct ZoomButtons: View {
         } label: {
             ZStack {
                 // One highlight that glides to the chosen lens.
+                Circle().fill(Color.cameraShade).frame(width: 34, height: 34)
                 if isActive {
-                    Circle().fill(.black.opacity(0.55))
+                    Circle().fill(.fjord(.accent))
                         .matchedGeometryEffect(id: "lens", in: lens)
-                        .frame(width: 38, height: 38)
-                } else {
-                    Circle().fill(.black.opacity(0.3)).frame(width: 28, height: 28)
+                        .frame(width: 40, height: 40)
                 }
                 // The number follows the zoom directly (no counting animation, which lagged
                 // behind a pinch).
                 Text(isActive ? Zoom.text(zoom) + "×" : Zoom.text(preset))
-                    .font(.system(size: isActive ? 12 : 10, weight: .bold).monospacedDigit())
+                    .font(.fjordFixed(13, emphasized: isActive))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
-                    .foregroundStyle(isActive ? .yellow : .white)
+                    .foregroundStyle(isActive ? .fjord(.onAccent) : .fjord(.text))
                     .frame(width: 36)
             }
             .frame(width: 44, height: 44)
@@ -165,7 +164,7 @@ struct CameraHints: View {
             if let shown { hint(shown).transition(.opacity) }
         }
         .frame(minHeight: shown == nil ? 0 : 44)
-        .animation(.easeOut(duration: 0.18), value: shown)
+        .animation(FjordMotion.standard, value: shown)
         .task(id: wanted) {
             guard wanted != shown else { return }
             if let wanted, wanted.immediate {
@@ -184,47 +183,33 @@ struct CameraHints: View {
             Button {
                 smudgeDismissed = true
             } label: {
-                Label("Clean Camera Lens", systemImage: "sparkles")
-                    .font(.caption.bold())
-                    .foregroundStyle(.yellow)
-                    .padding(.horizontal, 12)
+                Label("Clean the camera lens", fjordIcon: "sparkles")
+                    .cameraBadge()
                     .frame(minWidth: 44, minHeight: 44)
-                    .background(.black.opacity(0.75), in: .capsule)
+                    .contentShape(.rect)
             }
             .accessibilityIdentifier("lens-smudge-hint")
         case .focusLock:
-            Text("AE/AF LOCK")
-                .font(.caption.bold())
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(.yellow, in: .rect(cornerRadius: 4))
-                .foregroundStyle(.black)
+            Label("Focus and exposure locked", fjordIcon: "lock")
+                .cameraBadge()
                 .accessibilityIdentifier("focus-lock-badge")
         case .actionLight:
-            capsule(Label(ActionModeRules.lowLightHint, systemImage: "figure.run"), id: "action-low-light-hint")
+            capsule(Label(ActionModeRules.lowLightHint, fjordIcon: "figure.run"), id: "action-low-light-hint")
         case .portrait(let text):
             capsule(Text(text), id: "portrait-hint")
         case .depth:
-            Label("Depth", systemImage: "f.cursive.circle.fill")
-                .font(.caption2.bold())
-                .foregroundStyle(.yellow)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
-                .background(.black.opacity(0.6), in: .capsule)
+            Label("Depth", fjordIcon: "f.cursive")
+                .cameraBadge()
                 .accessibilityLabel("Automatic portrait depth active")
                 .accessibilityIdentifier("portrait-auto-depth")
         case .night:
             nightBadge
         case .spatial:
             capsule(
-                Label("Rotate iPhone to landscape for Spatial Video", systemImage: "view.3d"), id: "spatial-hint")
+                Label("Turn the iPhone sideways for spatial video", fjordIcon: "view.3d"), id: "spatial-hint")
         case .externalStorage(let text):
-            Label(text, systemImage: "externaldrive.connected.to.line.below")
-                .font(.caption2.bold())
-                .foregroundStyle(.yellow)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
-                .background(.black.opacity(0.65), in: .capsule)
+            Label(text, fjordIcon: "externaldrive")
+                .cameraBadge()
                 .accessibilityLabel("Recording to external storage")
                 .accessibilityIdentifier("external-storage-badge")
         }
@@ -232,27 +217,21 @@ struct CameraHints: View {
 
     private func capsule(_ content: some View, id: String) -> some View {
         content
-            .font(.caption.bold())
-            .foregroundStyle(.black)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(.yellow, in: .capsule)
+            .cameraBadge()
             .accessibilityIdentifier(id)
     }
 
     private var nightBadge: some View {
         let activeSeconds = camera.nightActiveSeconds
         return Button(action: openNight) {
-            HStack(spacing: 4) {
-                Image(systemName: "moon.stars.fill")
+            HStack(spacing: 6) {
+                FjordIcon("moon.stars.fill", size: 18)
                 Text(settings.nightMode.label(suggested: camera.nightSuggestedSeconds, onTripod: camera.isOnTripod))
                     .monospacedDigit()
             }
-            .font(.caption.bold())
-            .foregroundStyle(activeSeconds > 0 ? .yellow : .white)
-            .padding(.horizontal, 12)
+            .cameraBadge()
             .frame(minWidth: 44, minHeight: 44)
-            .background(.black.opacity(0.65), in: .capsule)
+            .contentShape(.rect)
         }
         .accessibilityLabel(activeSeconds > 0 ? "Night Mode \(activeSeconds) seconds" : "Night Mode off")
         .accessibilityIdentifier("night-mode-badge")

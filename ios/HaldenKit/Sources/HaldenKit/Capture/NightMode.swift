@@ -25,13 +25,13 @@ public enum NightModeSetting: Codable, Sendable, Equatable {
     public func label(suggested: Int?, onTripod: Bool) -> String {
         switch self {
         case .off:
-            return "OFF"
+            return "Off"
         case .auto:
-            if let suggested { return "\(suggested)s" }
-            return "AUTO"
+            if let suggested { return "\(suggested) s" }
+            return "Auto"
         case .seconds(let value):
             let clamped = min(max(value, 0), NightMath.maxSeconds(onTripod: onTripod))
-            return clamped == 0 ? "OFF" : "\(clamped)s"
+            return clamped == 0 ? "Off" : "\(clamped) s"
         }
     }
 }

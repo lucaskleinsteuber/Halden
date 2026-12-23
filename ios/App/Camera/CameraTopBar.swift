@@ -1,4 +1,5 @@
 import HaldenKit
+import HaldenUI
 import SwiftUI
 
 /// The controls pinned to the top, with the recording time, burst counter or the chevron for
@@ -30,25 +31,27 @@ struct CameraTopBar: View {
             }
             topMiddle.frame(maxWidth: 180)
         }
-        .font(.title3)
         .frame(height: CameraLayout.topBarHeight)
         .padding(.horizontal, 12)
         // Where the picture goes up to the top (videos, 16:9), a band behind the buttons keeps
         // them readable and the picture's edge from cutting through them.
         .background {
             if !camera.mode.isStill || settings.photoAspectRatio == .sixteenByNine {
-                LinearGradient(colors: [.black.opacity(0.7), .black.opacity(0)], startPoint: .top, endPoint: .bottom)
-                    .padding(.bottom, -28)
-                    .ignoresSafeArea(edges: .top)
-                    // Only a shade: touches go through to what lies under it.
-                    .allowsHitTesting(false)
+                LinearGradient(
+                    colors: [.fjord(.camera).opacity(0.8), .fjord(.camera).opacity(0)], startPoint: .top,
+                    endPoint: .bottom
+                )
+                .padding(.bottom, -28)
+                .ignoresSafeArea(edges: .top)
+                // Only a shade: touches go through to what lies under it.
+                .allowsHitTesting(false)
             }
         }
     }
 
     @ViewBuilder private func topControlView(_ control: TopBarControl) -> some View {
         switch control {
-        case .flash: lightButton.frame(width: 44, height: 44)
+        case .flash: lightButton.frame(minWidth: 44, minHeight: 44)
         case .manual: manualButton.frame(width: 44, height: 44)
         case .timer: timerButton.frame(height: 44)
         case .grid: gridButton.frame(width: 44, height: 44)
@@ -62,17 +65,12 @@ struct CameraTopBar: View {
 
     private var drawerToggleButton: some View {
         Button {
-            withAnimation(.snappy(duration: 0.2)) {
-                ui.showControls.toggle()
-                if ui.showControls { ui.showManual = false }
-            }
+            if ui.showControls { ui.closeControls() } else { ui.openControls() }
         } label: {
-            Image(systemName: ui.showControls ? "chevron.down" : "chevron.up")
-                .font(.body.weight(.semibold))
-                .foregroundStyle(ui.showControls ? .yellow : .white)
+            FjordIcon(ui.showControls ? "chevron.down" : "chevron.up", size: 22)
+                .foregroundStyle(ui.showControls ? .fjord(.accentText) : .fjord(.text))
                 .frame(width: 44, height: 44)
-                .background(.white.opacity(0.14), in: .circle)
-                .frame(width: 44, height: 44)
+                .contentShape(.rect)
         }
         .accessibilityLabel(ui.showControls ? "Hide camera controls" : "Show camera controls")
         .accessibilityIdentifier("camera-controls-toggle")
@@ -80,16 +78,13 @@ struct CameraTopBar: View {
 
     private var exposureTopButton: some View {
         Button {
-            withAnimation(.snappy(duration: 0.2)) {
-                ui.showControls = true
-                ui.showManual = false
-                ui.drawerPanel = .exposure
-            }
+            if ui.drawerPanel == .exposure { ui.closeControls() } else { ui.openControls(.exposure) }
         } label: {
             let bias = camera.manual.exposureBias
             Text(bias == 0 ? "±" : ManualText.bias(bias))
-                .font(.caption.bold().monospacedDigit())
-                .foregroundStyle(bias != 0 ? .yellow : .white)
+                .font(.fjord(.caption))
+                .monospacedDigit()
+                .foregroundStyle(bias != 0 ? .fjord(.accentText) : .fjord(.text))
                 .frame(minWidth: 44, minHeight: 44)
         }
         .accessibilityLabel("Exposure \(ManualText.bias(camera.manual.exposureBias))")
@@ -103,8 +98,9 @@ struct CameraTopBar: View {
             update { $0.photoAspectRatio = next }
         } label: {
             Text(settings.photoAspectRatio.label)
-                .font(.caption.bold().monospacedDigit())
-                .foregroundStyle(settings.photoAspectRatio != .fourByThree ? .yellow : .white)
+                .font(.fjord(.caption))
+                .monospacedDigit()
+                .foregroundStyle(settings.photoAspectRatio != .fourByThree ? .fjord(.accentText) : .fjord(.text))
                 .frame(minWidth: 44, minHeight: 44)
         }
         .accessibilityLabel("Aspect ratio \(settings.photoAspectRatio.label)")
@@ -119,9 +115,10 @@ struct CameraTopBar: View {
             update { $0.photoResolution = next }
             camera.settingsChanged()
         } label: {
-            Text("\(settings.photoResolution.shortLabel)MP")
-                .font(.caption2.bold().monospacedDigit())
-                .foregroundStyle(settings.photoResolution == .mp48 ? .yellow : .white)
+            Text("\(settings.photoResolution.shortLabel) MP")
+                .font(.fjord(.caption))
+                .monospacedDigit()
+                .foregroundStyle(settings.photoResolution == .mp48 ? .fjord(.accentText) : .fjord(.text))
                 .frame(minWidth: 44, minHeight: 44)
         }
         .accessibilityLabel("Resolution \(settings.photoResolution.label)")
@@ -138,8 +135,8 @@ struct CameraTopBar: View {
                 camera.settingsChanged()
             } label: {
                 Text("RAW")
-                    .font(.caption2.bold())
-                    .foregroundStyle(settings.captureRAW ? .yellow : .white)
+                    .font(.fjord(.caption))
+                    .foregroundStyle(settings.captureRAW ? .fjord(.accentText) : .fjord(.text))
                     .frame(minWidth: 44, minHeight: 44)
             }
             .accessibilityLabel(settings.captureRAW ? "RAW on" : "RAW off")
@@ -161,9 +158,12 @@ struct CameraTopBar: View {
                     }
                 update { $0.flash = next }
             } label: {
-                Image(systemName: flashSymbol)
-                    .foregroundStyle(settings.flash == .on ? .yellow : .white)
-                    .frame(width: 44, height: 44)
+                HStack(spacing: 4) {
+                    FjordIcon(flashSymbol, size: 24)
+                    if settings.flash == .auto { Text("Auto").font(.fjord(.caption)).fixedSize() }
+                }
+                .foregroundStyle(settings.flash == .on ? .fjord(.accentText) : .fjord(.text))
+                .frame(minWidth: 44, minHeight: 44)
             }
             .disabled(!state.hasFlash)
             .accessibilityLabel("Flash \(settings.flash.rawValue)")
@@ -172,8 +172,8 @@ struct CameraTopBar: View {
             Button {
                 camera.setTorch(!camera.torch)
             } label: {
-                Image(systemName: camera.torch ? "flashlight.on.fill" : "flashlight.off.fill")
-                    .foregroundStyle(camera.torch ? .yellow : .white)
+                FjordIcon(camera.torch ? "flashlight.on.fill" : "flashlight.off.fill", size: 24)
+                    .foregroundStyle(camera.torch ? .fjord(.accentText) : .fjord(.text))
                     .frame(width: 44, height: 44)
             }
             .disabled(!state.hasTorch)
@@ -182,20 +182,19 @@ struct CameraTopBar: View {
         }
     }
 
-    /// Shows or hides the manual values; yellow while any is set.
+    private var manualOpen: Bool { ui.showControls && ui.drawerPanel == .manual }
+
+    /// Shows or hides the manual values; blue while any is set.
     @ViewBuilder private var manualButton: some View {
         if state.manualLimits != nil {
             Button {
-                withAnimation(.snappy(duration: 0.2)) {
-                    ui.showManual.toggle()
-                    if ui.showManual { ui.showControls = false }
-                }
+                if manualOpen { ui.closeControls() } else { ui.openControls(.manual) }
             } label: {
-                Image(systemName: "slider.horizontal.3")
-                    .foregroundStyle(camera.manual.isAutomatic ? .white : .yellow)
+                FjordIcon("slider.horizontal.3", size: 24)
+                    .foregroundStyle(camera.manual.isAutomatic ? .fjord(.text) : .fjord(.accentText))
                     .frame(width: 44, height: 44)
             }
-            .accessibilityLabel(ui.showManual ? "Hide manual settings" : "Manual settings")
+            .accessibilityLabel(manualOpen ? "Hide manual settings" : "Manual settings")
             .accessibilityValue(camera.manual.isAutomatic ? "automatic" : "set")
             .accessibilityIdentifier("manual")
         } else {
@@ -208,10 +207,10 @@ struct CameraTopBar: View {
             camera.timer = CameraControls.nextTimer(after: camera.timer)
         } label: {
             HStack(spacing: 3) {
-                Image(systemName: "timer")
-                if camera.timer > 0 { Text("\(camera.timer)s").font(.footnote.bold().monospacedDigit()) }
+                FjordIcon("timer", size: 24)
+                if camera.timer > 0 { Text("\(camera.timer) s").font(.fjord(.caption)).monospacedDigit().fixedSize() }
             }
-            .foregroundStyle(camera.timer > 0 ? .yellow : .white)
+            .foregroundStyle(camera.timer > 0 ? .fjord(.accentText) : .fjord(.text))
             .frame(minWidth: 44, minHeight: 44)
         }
         .accessibilityLabel(camera.timer == 0 ? "Self-timer off" : "Self-timer \(camera.timer) seconds")
@@ -222,8 +221,8 @@ struct CameraTopBar: View {
         Button {
             update { $0.showGrid.toggle() }
         } label: {
-            Image(systemName: "grid")
-                .foregroundStyle(settings.showGrid ? .yellow : .white)
+            FjordIcon("grid", size: 24)
+                .foregroundStyle(settings.showGrid ? .fjord(.accentText) : .fjord(.text))
                 .frame(width: 44, height: 44)
         }
         .accessibilityLabel(settings.showGrid ? "Hide grid" : "Show grid")
@@ -241,8 +240,8 @@ struct CameraTopBar: View {
                 camera.settingsChanged()
             } label: {
                 let active = settings.livePhotos && !settings.captureRAW
-                Image(systemName: active ? "livephoto" : "livephoto.slash")
-                    .foregroundStyle(active ? .yellow : .white)
+                FjordIcon(active ? "livephoto" : "livephoto.slash", size: 24)
+                    .foregroundStyle(active ? .fjord(.accentText) : .fjord(.text))
                     .frame(width: 44, height: 44)
             }
             .accessibilityLabel(settings.livePhotos && !settings.captureRAW ? "Live Photo on" : "Live Photo off")
@@ -262,24 +261,27 @@ struct CameraTopBar: View {
                     now: context.date)
                 HStack(spacing: 4) {
                     if camera.isRecordingPaused {
-                        Image(systemName: "pause.fill").font(.caption2)
+                        FjordIcon("pause.fill", size: 16)
                     }
                     Text(Duration.seconds(elapsed).formatted(.time(pattern: .minuteSecond)))
                 }
-                .font(.body.monospacedDigit())
-                .padding(.horizontal, 8)
-                .padding(.vertical, 2)
-                .background(camera.isRecordingPaused ? Color.gray : Color.red, in: .rect(cornerRadius: 4))
+                .font(.fjord(.bodyEmphasis))
+                .monospacedDigit()
+                .foregroundStyle(.white)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 32)
+                .fjordFill(camera.isRecordingPaused ? .field : .danger, .control)
             }
             .accessibilityLabel(camera.isRecordingPaused ? "Recording paused" : "Recording time")
             .accessibilityIdentifier("recording-time")
         } else if camera.burstCount > 0 {
             Text("\(camera.burstCount)")
-                .font(.body.bold().monospacedDigit())
-                .foregroundStyle(.black)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 2)
-                .background(.yellow, in: .capsule)
+                .font(.fjord(.bodyEmphasis))
+                .monospacedDigit()
+                .foregroundStyle(.fjord(.onAccent))
+                .padding(.horizontal, 12)
+                .frame(minHeight: 32)
+                .fjordFill(.accent, .control)
                 .accessibilityLabel("Burst \(camera.burstCount) photos")
                 .accessibilityIdentifier("burst-counter")
         } else if camera.mode == .panorama || camera.mode == .dual {
@@ -361,13 +363,13 @@ struct CameraVideoFormatMenu: View {
             }
         } label: {
             Text(state.videoFormat ?? "Video")
-                .font(.caption2.bold())
+                .font(.fjord(.caption))
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .minimumScaleFactor(0.8)
                 .foregroundStyle(.white)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
-                .background(.black.opacity(0.5), in: .capsule)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 32)
+                .background(Color.cameraShade, in: .capsule)
                 .frame(minHeight: 44)
                 .contentShape(.rect)
         }

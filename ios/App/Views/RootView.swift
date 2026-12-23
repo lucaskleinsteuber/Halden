@@ -59,8 +59,6 @@ struct RootView: View {
     private func page(@ViewBuilder _ content: () -> some View) -> some View {
         content()
             .toolbar(.hidden, for: .tabBar)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                Color.clear.frame(height: tabBar.isHidden ? 0 : HaldenTabBar.height + 2 * Self.barGap)
-            }
+            .background { TabBarRoom(height: tabBar.isHidden ? 0 : HaldenTabBar.height + 2 * Self.barGap) }
     }
 }

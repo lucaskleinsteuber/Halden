@@ -1,4 +1,5 @@
 import HaldenKit
+import HaldenUI
 import SwiftUI
 
 /// The lens buttons and the zoom dial, with the macro button beside them.
@@ -37,11 +38,10 @@ private struct CameraMacroButton: View {
                 update { $0.macroMode = macroOn ? .off : .on }
                 camera.settingsChanged()
             } label: {
-                Image(systemName: "camera.macro")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(macroOn ? .black : .white)
+                FjordIcon("camera.macro", size: 22)
+                    .foregroundStyle(macroOn ? .fjord(.onAccent) : .fjord(.text))
                     .frame(width: 44, height: 44)
-                    .background(macroOn ? Color.yellow : Color.black.opacity(0.55), in: .circle)
+                    .background(macroOn ? Color.fjord(.accent) : .cameraShade, in: .circle)
             }
             .padding(.leading, 16)
             .accessibilityLabel(macroOn ? "Macro on" : "Macro off")

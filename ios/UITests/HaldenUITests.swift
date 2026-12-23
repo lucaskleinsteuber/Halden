@@ -136,7 +136,10 @@ final class HaldenUITests: XCTestCase {
         XCTAssertEqual(iso.value as? String, "automatic")
         XCTAssertEqual(iso.label, "ISO 100", "what the camera does now")
         iso.tap()
-        app.sliders.firstMatch.adjust(toNormalizedSliderPosition: 0.9)
+        // The scale under the mark: dragged to the left for more.
+        let ruler = app.descendants(matching: .any)["manual-ruler"]
+        let middle = ruler.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5))
+        middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: -90, dy: 0)))
         expectation(for: NSPredicate(format: "value == 'set'"), evaluatedWith: iso)
         waitForExpectations(timeout: 5)
         XCTAssertNotEqual(iso.label, "ISO 100")
