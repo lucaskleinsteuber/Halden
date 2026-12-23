@@ -13,6 +13,9 @@ configFiles:
 packages:
   HaldenKit:
     path: HaldenKit
+  # Colours, type, icons and controls (docs/DESIGN.md).
+  HaldenUI:
+    path: HaldenUI
   # Needs ONNX Runtime: `ios/fetch-onnxruntime.sh` (run by generate.sh and ui-tests.sh).
   HaldenFaces:
     path: HaldenFaces
@@ -38,6 +41,7 @@ targets:
       - package: HaldenKit
       - package: HaldenKit
         product: HaldenWatchProtocol
+      - package: HaldenUI
       - package: HaldenFaces
       - target: HaldenWidgets
       - target: HaldenLockedCamera
@@ -80,6 +84,8 @@ targets:
     sources:
       - path: Widgets
       - path: Shared
+    dependencies:
+      - package: HaldenUI
     info:
       path: Widgets/Info.plist
       properties:
@@ -106,6 +112,7 @@ targets:
       - path: App/Camera
     dependencies:
       - package: HaldenKit
+      - package: HaldenUI
     info:
       path: LockedCamera/Info.plist
       properties:
@@ -135,6 +142,7 @@ targets:
     dependencies:
       - package: HaldenKit
         product: HaldenWatchProtocol
+      - package: HaldenUI
     info:
       path: Watch/Info.plist
       properties:

@@ -9,12 +9,13 @@ the design comes after that. What works today is described below.
 | Folder | What |
 |---|---|
 | `ios/HaldenKit` | Swift package with everything that isn't a screen: the API client with the pinned certificate, pairing, the local database (GRDB), uploads that survive restarts, sync, thumbnails. Builds for iOS and macOS, so its tests run on the Mac, and the Mac app can use it later. |
+| `ios/HaldenUI` | Swift package with the design (`docs/DESIGN.md`): colours, theme, type, icons and controls, for the iPhone app, its extensions, the Watch and the Mac app. |
 | `ios/App` | The app: screens, camera, QR scanner. `App/Camera` is shared with the lock-screen camera. |
 | `ios/Shared` | What the app and its extensions share: the Live Activity's data and the camera intent. |
 | `ios/Widgets` | Widget extension: the Live Activity for uploads and the camera control. |
 | `ios/LockedCamera` | The camera on a locked iPhone (LockedCameraCapture extension). |
 | `ios/UITests` | The screens in the simulator. |
-| `ios/Icon` | `make_icon.py` makes the app icon (`App/AppIcon.icon`, Icon Composer's layered format) and a flat `preview.svg`. |
+| `ios/Icon` | `make_icon.py` makes the app icon (`App/AppIcon.icon`, Icon Composer's format), the mark alone (`mark.svg`) and a flat `preview.svg`. |
 | `ios/HaldenFaces` | Finds faces and tells people apart on the iPhone with the server's two models (YuNet, SFace). Needs ONNX Runtime (MIT, from Microsoft's NuGet package), which `ios/fetch-onnxruntime.sh` fetches into `HaldenFaces/Vendor`; `generate.sh` and `ui-tests.sh` run it. After a fresh clone, run it once before opening the project in Xcode. To measure on an iPhone: copy JPEGs into the app's `Documents/Measure` and start it with `-measure-reading` (`devicectl device process launch --console`). |
 | `ios/project.yml` | Describes the Xcode project; `ios/generate.sh` (XcodeGen) makes `Halden.xcodeproj` from it. Both are committed. |
 

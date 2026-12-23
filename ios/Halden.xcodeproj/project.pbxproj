@@ -21,15 +21,17 @@
 		299B6118DFEFE47B7455EA1A /* CameraDrawer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B405A03771F3024F2993A6B7 /* CameraDrawer.swift */; };
 		2FC21580503AA05DA2CE5660 /* LiveScopesOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03A0B903E3DD0F9A06FFCC70 /* LiveScopesOverlay.swift */; };
 		33FC786591B0D663F43ACB8B /* HaldenWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A31E2ABB99EEF381106B7264 /* HaldenWatchApp.swift */; };
+		35EE30910746273155C06540 /* HaldenUI in Frameworks */ = {isa = PBXBuildFile; productRef = 614388F2D01F34D204E83B65 /* HaldenUI */; };
 		37F925158E23D1CAA5D4D0DC /* FavoritesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E5EA3F4C848AC07584D55B4 /* FavoritesView.swift */; };
 		3A627F7D466686A834D7958D /* MetalPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E3DE58031AEAD039C3BB51A /* MetalPreviewView.swift */; };
 		3AAF8055F9AD167AAA48A7AB /* TimeLapseRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 627A73F43AA825EA877229B8 /* TimeLapseRecorder.swift */; };
 		3AF202FA2DC7FE6CA81F399B /* PanoramaOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9C5B922F2543AB6ECF603DB /* PanoramaOverlay.swift */; };
 		3DAEFCB4BCCF0F1420801D9D /* PhotoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDEB459ACF35A5382B17B06 /* PhotoView.swift */; };
+		41B458CA8CB989D013C76705 /* HaldenFaces in Frameworks */ = {isa = PBXBuildFile; productRef = 951B14EACCCCEB6D16A7AFCF /* HaldenFaces */; };
 		41B53AF02D73AB8EE6107451 /* HaldenWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = C021AAFC98EA6F297083D1E9 /* HaldenWidgets.swift */; };
 		422CFA8A20C096A1D924802F /* PeopleReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8A20212A95EF5AD6281DE29 /* PeopleReader.swift */; };
 		423C29A696E7F844F445ADA2 /* LayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A956D2E7B37916DA28E53461 /* LayoutTests.swift */; };
-		424877B4C02B2B34369B6096 /* HaldenFaces in Frameworks */ = {isa = PBXBuildFile; productRef = 951B14EACCCCEB6D16A7AFCF /* HaldenFaces */; };
+		424877B4C02B2B34369B6096 /* HaldenUI in Frameworks */ = {isa = PBXBuildFile; productRef = DEA2C56869B2ADCB7549A770 /* HaldenUI */; };
 		442C9FD29309011799EB92F9 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80A08A19CFB7DE203B87EE2F /* SettingsView.swift */; };
 		4801728014D39FCD4EFF6A2F /* ScannerOverlays.swift in Sources */ = {isa = PBXBuildFile; fileRef = A69BEE38CE200F5262571FEE /* ScannerOverlays.swift */; };
 		49FC6542BD2AE2DE9BB10B29 /* HaldenUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 330BB49007FE4A8212AE2A53 /* HaldenUITests.swift */; };
@@ -72,6 +74,8 @@
 		A27ED16E636B9BB2F48E1B3D /* DualPreviewOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB1407A7DBAEDCA8B0C214FA /* DualPreviewOverlay.swift */; };
 		A892FFFF61DE9485CF41799F /* SlowMotionEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 532104EC85F41EC2AD8621D1 /* SlowMotionEditor.swift */; };
 		AA82230915F831C6D9D65998 /* LivePhotoEffectSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 704F616C4017148E39E611D5 /* LivePhotoEffectSheet.swift */; };
+		AAEF6045237B71239E91A5C0 /* HaldenUI in Frameworks */ = {isa = PBXBuildFile; productRef = DD3A227FA1B99C65B7E63766 /* HaldenUI */; };
+		AC0E00D8D07340E9751227B2 /* HaldenUI in Frameworks */ = {isa = PBXBuildFile; productRef = F6F2A0079AD10DA50DDA9EA6 /* HaldenUI */; };
 		AC905610DA82DFA5531F1278 /* AdminViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70F615205779FE0156F57C22 /* AdminViews.swift */; };
 		B26514E18BDCEA39A54F586F /* TripFinder.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5C9036B1E68F05F767BA225 /* TripFinder.swift */; };
 		B4C60806494ADA5885D13347 /* ScannerOverlays.swift in Sources */ = {isa = PBXBuildFile; fileRef = A69BEE38CE200F5262571FEE /* ScannerOverlays.swift */; };
@@ -217,6 +221,7 @@
 		5E3DE58031AEAD039C3BB51A /* MetalPreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalPreviewView.swift; sourceTree = "<group>"; };
 		627A73F43AA825EA877229B8 /* TimeLapseRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimeLapseRecorder.swift; sourceTree = "<group>"; };
 		62E1A8A22DAC6A515A2252D0 /* UploadActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UploadActivity.swift; sourceTree = "<group>"; };
+		66412187EEDE035E44FE7943 /* HaldenUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = HaldenUI; path = HaldenUI; sourceTree = SOURCE_ROOT; };
 		67B0944126C4C16E7A100E2A /* RetouchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RetouchView.swift; sourceTree = "<group>"; };
 		6DD877D2F81600FDB2E6B24E /* HaldenWidgets.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = HaldenWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		704F616C4017148E39E611D5 /* LivePhotoEffectSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LivePhotoEffectSheet.swift; sourceTree = "<group>"; };
@@ -275,6 +280,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				D1BD2C37C0451C99F4543E88 /* HaldenWatchProtocol in Frameworks */,
+				AAEF6045237B71239E91A5C0 /* HaldenUI in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -284,7 +290,8 @@
 			files = (
 				1507F9546D33EB1C65CC511B /* HaldenKit in Frameworks */,
 				6312064EC9B4F466FC3CE630 /* HaldenWatchProtocol in Frameworks */,
-				424877B4C02B2B34369B6096 /* HaldenFaces in Frameworks */,
+				424877B4C02B2B34369B6096 /* HaldenUI in Frameworks */,
+				41B458CA8CB989D013C76705 /* HaldenFaces in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -293,6 +300,15 @@
 			buildActionMask = 2147483647;
 			files = (
 				E3BA005A93D6AF34E0722BFD /* HaldenKit in Frameworks */,
+				AC0E00D8D07340E9751227B2 /* HaldenUI in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		59AA33D68D080FF0AB658BDA /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				35EE30910746273155C06540 /* HaldenUI in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -478,6 +494,7 @@
 			children = (
 				2A1B74A13CD86C2A9BEF3A76 /* HaldenFaces */,
 				55672CECD6E6AE01CA6058FE /* HaldenKit */,
+				66412187EEDE035E44FE7943 /* HaldenUI */,
 			);
 			name = Packages;
 			sourceTree = "<group>";
@@ -518,6 +535,7 @@
 			packageProductDependencies = (
 				39727BD7D6BBCF314DCA2E69 /* HaldenKit */,
 				0E30AFF812215277A6D0EC7E /* HaldenWatchProtocol */,
+				DEA2C56869B2ADCB7549A770 /* HaldenUI */,
 				951B14EACCCCEB6D16A7AFCF /* HaldenFaces */,
 			);
 			productName = Halden;
@@ -538,6 +556,7 @@
 			name = HaldenWatch;
 			packageProductDependencies = (
 				C24AF1E2E28EB603B1E3E146 /* HaldenWatchProtocol */,
+				DD3A227FA1B99C65B7E63766 /* HaldenUI */,
 			);
 			productName = HaldenWatch;
 			productReference = 2B4B4DDD5E44F75F8230CF15 /* HaldenWatch.app */;
@@ -566,6 +585,7 @@
 			buildConfigurationList = 3EF22EA72FD38AE5CF52C858 /* Build configuration list for PBXNativeTarget "HaldenWidgets" */;
 			buildPhases = (
 				5A395D3CFB7D3CC99A74DA54 /* Sources */,
+				59AA33D68D080FF0AB658BDA /* Frameworks */,
 			);
 			buildRules = (
 			);
@@ -573,6 +593,7 @@
 			);
 			name = HaldenWidgets;
 			packageProductDependencies = (
+				614388F2D01F34D204E83B65 /* HaldenUI */,
 			);
 			productName = HaldenWidgets;
 			productReference = 6DD877D2F81600FDB2E6B24E /* HaldenWidgets.appex */;
@@ -610,6 +631,7 @@
 			name = HaldenLockedCamera;
 			packageProductDependencies = (
 				52C9458930B85A4D8D21B7D8 /* HaldenKit */,
+				F6F2A0079AD10DA50DDA9EA6 /* HaldenUI */,
 			);
 			productName = HaldenLockedCamera;
 			productReference = 5C6A70B0F5041CC14CECE7FA /* HaldenLockedCamera.appex */;
@@ -656,6 +678,7 @@
 			packageReferences = (
 				AA1D0FF827AE75A98E09CE08 /* XCLocalSwiftPackageReference "HaldenFaces" */,
 				FFEE9288824848AF98204ED1 /* XCLocalSwiftPackageReference "HaldenKit" */,
+				D1CD46CE351D2D72871A7EBC /* XCLocalSwiftPackageReference "HaldenUI" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = B19AEB1285F84C88FDC5B412 /* Products */;
@@ -1261,6 +1284,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = HaldenFaces;
 		};
+		D1CD46CE351D2D72871A7EBC /* XCLocalSwiftPackageReference "HaldenUI" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = HaldenUI;
+		};
 		FFEE9288824848AF98204ED1 /* XCLocalSwiftPackageReference "HaldenKit" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = HaldenKit;
@@ -1280,6 +1307,10 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = HaldenKit;
 		};
+		614388F2D01F34D204E83B65 /* HaldenUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = HaldenUI;
+		};
 		951B14EACCCCEB6D16A7AFCF /* HaldenFaces */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = HaldenFaces;
@@ -1287,6 +1318,18 @@
 		C24AF1E2E28EB603B1E3E146 /* HaldenWatchProtocol */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = HaldenWatchProtocol;
+		};
+		DD3A227FA1B99C65B7E63766 /* HaldenUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = HaldenUI;
+		};
+		DEA2C56869B2ADCB7549A770 /* HaldenUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = HaldenUI;
+		};
+		F6F2A0079AD10DA50DDA9EA6 /* HaldenUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = HaldenUI;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

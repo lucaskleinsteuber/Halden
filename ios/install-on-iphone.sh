@@ -1,6 +1,7 @@
 #!/bin/bash
 # Builds the app and installs it on your iPhone (cable or Wi-Fi). The signing team comes from
 # Config/Local.xcconfig. With a free developer account the app runs 7 days, then install again.
+# Always the optimised Release build: a Debug build runs Swift code many times slower.
 #
 #   ios/install-on-iphone.sh            the first connected iPhone
 #   ios/install-on-iphone.sh <udid>     this one (`xcrun devicectl list devices`)
@@ -13,7 +14,7 @@ fi
 [ -n "$device" ] || { echo "No iPhone found. Connect it by cable once and turn on Developer Mode." >&2; exit 1; }
 [ -f Config/Local.xcconfig ] || { echo "Put DEVELOPMENT_TEAM = <your team id> into ios/Config/Local.xcconfig first." >&2; exit 1; }
 build=$(mktemp -d)
-xcodebuild -project Halden.xcodeproj -scheme Halden -configuration Debug -destination "generic/platform=iOS" \
+xcodebuild -project Halden.xcodeproj -scheme Halden -configuration Release -destination "generic/platform=iOS" \
   -derivedDataPath "$build" -allowProvisioningUpdates build -quiet
-xcrun devicectl device install app --device "$device" "$build/Build/Products/Debug-iphoneos/Halden.app"
+xcrun devicectl device install app --device "$device" "$build/Build/Products/Release-iphoneos/Halden.app"
 echo "Halden is on the iPhone. Open it there."

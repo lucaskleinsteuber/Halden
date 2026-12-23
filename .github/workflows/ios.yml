@@ -36,6 +36,9 @@ jobs:
           export PATH="/tmp/xcodegen/xcodegen/bin:$PATH"
           ./generate.sh
           git diff --exit-code -- Halden.xcodeproj
+      - name: HaldenUI (colours, icons and controls)
+        working-directory: ios/HaldenUI
+        run: swift test
       - name: HaldenKit (with the chain against the real server)
         working-directory: ios/HaldenKit
         timeout-minutes: 15
